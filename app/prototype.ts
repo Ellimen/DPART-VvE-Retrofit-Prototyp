@@ -5,14 +5,14 @@ export type FeasibilityView =
   | "feasibility-4"
   | "feasibility-5";
 
-export type View = "dashboard" | "workflow" | "feasibility" | "chat" | FeasibilityView;
+export type View = "dashboard" | "workflow" | "assessment" | "feasibility" | "chat" | FeasibilityView;
 
 export const feasibilitySteps = [
   {
     id: "2.1.1",
     view: "feasibility-1",
     title: "Review the building and energy advice",
-    description: "Use the building assessment from 1.3, the maintenance plan and any available energy advice.",
+    description: "Review the building assessment, the existing MJOP or DMJOP, and any available energy advice. Identify missing or outdated information.",
   },
   {
     id: "2.1.2",
@@ -50,7 +50,7 @@ export type StepId = FeasibilityStep["id"];
 
 export function resolveView(hash: string): View {
   const view = hash.replace(/^#/, "");
-  if (view === "workflow" || view === "feasibility" || view === "chat") return view;
+  if (view === "workflow" || view === "assessment" || view === "feasibility" || view === "chat") return view;
   return feasibilitySteps.find((step) => step.view === view)?.view ?? "dashboard";
 }
 
@@ -210,3 +210,4 @@ export const initialProject: ProjectState = {
 export function nextStep(completed: StepId[]) {
   return feasibilitySteps.find((step) => !completed.includes(step.id));
 }
+

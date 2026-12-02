@@ -1,40 +1,13 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import {
   feasibilitySteps,
   type FeasibilityStep, type FeasibilityView, type ProjectState, type StepId,
 } from "./prototype";
-import { Dialog } from "./project-ui";
+import { BuildingReview } from "./assessment";
+import { useAssessment } from "./assessment-state";
 import {
-  baselineDocuments, costRange, guidance, preferredScenario, project, scenarioProposal, scenarios,
+  costRange, guidance, preferredScenario, project, scenarioProposal, scenarios,
 } from "./story";
-
-function BuildingReview() {
-  const [document, setDocument] = useState<(typeof baselineDocuments)[number]>(baselineDocuments[0]);
-  const dialog = useRef<HTMLDialogElement>(null);
-
-  return (
-    <>
-      <p>The board starts with three records for {project.name}, a building with {project.homes} homes in {project.city}.</p>
-      <dl className="evidence-list">
-        {baselineDocuments.map((item) => (
-          <div key={item.id}>
-            <dt>{item.title}</dt>
-            <dd>{item.summary}</dd>
-            <dd><button className="source" type="button" onClick={() => {
-              setDocument(item);
-              dialog.current?.showModal();
-            }}>Read sample extract<span className="sr-only"> from {item.title}</span></button></dd>
-          </div>
-        ))}
-      </dl>
-      <p className="example-output"><strong>Board note.</strong> The planned roof work creates an opportunity to add insulation. The board will also consider wall insulation and glazing.</p>
-      <Dialog id="building-record" title={document.title} dialogRef={dialog}>
-        <p>{document.text}</p>
-        <p className="muted">Fictional document extract</p>
-      </Dialog>
-    </>
-  );
-}
 
 function ScenarioDefinition() {
   return (
@@ -134,7 +107,7 @@ const stepContent: Record<StepId, () => React.JSX.Element> = {
 };
 
 const exampleTitles: Record<StepId, string> = {
-  "2.1.1": "What the board already knows",
+  "2.1.1": "Building information from 1.3",
   "2.1.2": "Three renovation scenarios",
   "2.1.3": "Checks for each scenario",
   "2.1.4": "Rough costs and annual savings",
@@ -183,6 +156,8 @@ export function Feasibility({
   const Content = step && stepContent[step.id];
   const done = step && state.completed.includes(step.id);
   const [showHint, setShowHint] = useState(false);
+  const { record } = useAssessment();
+  const review = step?.id === "2.1.1";
 
   return (
     <section id={view} className="view" aria-labelledby={view + "-title"}>
@@ -196,15 +171,16 @@ export function Feasibility({
           <h1 id={view + "-title"} tabIndex={-1}>{step?.title ?? "Study feasibility"}</h1>
           <p className="subtitle">{step?.description ?? "Compare renovation scenarios and prepare the decision on which option to study in more detail."}</p>
         </div>
-        <span className="status demo">Fictional example</span>
+        <span className="status demo">{review && record?.building.isExample === false ? "Saved building record" : "Fictional example"}</span>
       </div>
       <div className="feasibility-grid">
         <div className="feasibility-main">
           {step && Content ? (
             <>
               <section className="card example-card" aria-labelledby="example-title">
-                <p className="eyebrow">{project.name} · {project.city}</p>
+                <p className="eyebrow">{review ? record?.building.name ?? "Building record" : project.name} · {review ? record?.building.city ?? "" : project.city}</p>
                 <h2 id="example-title">{exampleTitles[step.id]}</h2>
+                {!review && record?.building.isExample === false && <p className="example-output"><strong>Sample scenario.</strong> The packages and estimates below belong to the original fictional VvE Den Hof case. They are not recalculated from your edited building record. Use <a href="#feasibility-1">2.1.1</a> to review your saved data.</p>}
                 <Content />
               </section>
               <section className="card attention" aria-labelledby="guidance-title">
@@ -246,3 +222,4 @@ export function Feasibility({
     </section>
   );
 }
+

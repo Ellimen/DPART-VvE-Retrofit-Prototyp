@@ -4,3 +4,8 @@
 /next-env.d.ts
 *.tsbuildinfo
 .env*
+
+data/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal

@@ -4,7 +4,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Renovatie · VvE workspace",
-  description: "Follow a fictional VvE through the five substeps of a retrofit feasibility study.",
+  description: "Record a VvE building assessment and use its evidence to prepare a renovation feasibility study.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
@@ -14,3 +14,4 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     </html>
   );
 }
+

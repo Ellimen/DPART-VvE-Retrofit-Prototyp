@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { VveChat } from "./chat";
 import { Feasibility } from "./feasibility";
+import { BuildingAssessment } from "./assessment";
+import { AssessmentProvider, useAssessment } from "./assessment-state";
 import {
   feasibilitySteps, initialProject, nextStep, phases, resolveView, workflowNotes,
   type ProjectState, type StepId, type View,
@@ -34,22 +36,25 @@ function readProject(): ProjectState {
 
 function Dashboard({ state }: { state: ProjectState }) {
   const next = nextStep(state.completed);
+  const { record } = useAssessment();
+  const building = record?.building;
 
   return (
     <section id="dashboard" className="view" aria-labelledby="dashboard-title">
-      <p className="eyebrow">{project.name} · {project.city}</p>
+      <p className="eyebrow">{building?.name ?? project.name} · {building?.city ?? project.city}</p>
       <h1 id="dashboard-title" tabIndex={-1}>Dashboard</h1>
       <div className="dashboard-project">
         <article className="project-hero">
           <div className="project-intro">
-            <span className="status demo">Fictional example</span>
-            <h2>Insulating a shared apartment building</h2>
-            <p>The board is using its planned roof replacement to explore three insulation packages for {project.homes} homes.</p>
+            <span className="status demo">{building?.isExample === false ? "Building record" : "Fictional example"}</span>
+            <h2>Prepare your building renovation</h2>
+            <p>Record the building’s condition in 1.3, then use the saved information to start the feasibility study in 2.1.</p>
+            <a className="secondary" href="#assessment">Open 1.3 Assess the building</a>{" "}
             <a className="primary" href="#workflow">Open project workflow</a>
           </div>
           <dl className="project-facts">
-            <div><dt>Homes</dt><dd>{project.homes}</dd></div>
-            <div><dt>Space-heating baseline</dt><dd>{project.heatingBaselineMwh} MWh/year</dd></div>
+            <div><dt>Homes</dt><dd>{building ? building.homes ?? "Unknown" : "Loading…"}</dd></div>
+            <div><dt>Building record</dt><dd>{record ? record.components.length + " components" : "Loading…"}</dd></div>
             <div><dt>Current step</dt><dd>2.1 Study feasibility</dd></div>
           </dl>
         </article>
@@ -78,11 +83,12 @@ function Dashboard({ state }: { state: ProjectState }) {
 }
 
 export function Workflow({ completed }: { completed: StepId[] }) {
+  const { record } = useAssessment();
   return (
     <section id="workflow" className="view" aria-labelledby="workflow-title">
-      <p className="eyebrow">{project.name} · Retrofit project</p>
+      <p className="eyebrow">{record?.building.name ?? project.name} · Retrofit project</p>
       <h1 id="workflow-title" tabIndex={-1}>Project workflow</h1>
-      <p className="subtitle">The four phases show the usual order. Open any substep under 2.1 to follow the example.</p>
+      <p className="subtitle">Open 1.3 to add building data. Continue in 2.1 to review the saved record and explore the feasibility steps.</p>
       <ul className="workflow-legend" aria-label="Decision types">
         <li className="marker decision">{markerLabels.decision}</li>
         <li className="marker conditional">{markerLabels.conditional}</li>
@@ -93,7 +99,6 @@ export function Workflow({ completed }: { completed: StepId[] }) {
           <article key={title} className={index === 1 ? "phase active" : "phase"}>
             <div className="phase-head">
               <p>Phase {index + 1}</p>
-              {index === 0 && <span className="status done phase-status">✓ Completed</span>}
               <h2>{title}</h2>
             </div>
             <ol>
@@ -114,6 +119,11 @@ export function Workflow({ completed }: { completed: StepId[] }) {
                           </li>
                         ))}
                       </ol>
+                    </>
+                  ) : step.id === "1.3" ? (
+                    <>
+                      <span className="step-id">{step.id}</span>
+                      <div><a className="workflow-assessment-link" href="#assessment">{step.title}</a><p className="workflow-description">{step.description}</p><a className="source" href="#assessment">Add or edit building data</a></div>
                     </>
                   ) : (
                     <>
@@ -143,7 +153,7 @@ export function Workflow({ completed }: { completed: StepId[] }) {
   );
 }
 
-export function Workspace() {
+function WorkspaceContent() {
   const [view, setView] = useState<View>("dashboard");
   const [state, setState] = useState(initialProject);
   const [loaded, setLoaded] = useState(false);
@@ -204,7 +214,8 @@ export function Workspace() {
       <main className="shell">
         {view === "dashboard" && <Dashboard state={state} />}
         {view === "workflow" && <Workflow completed={state.completed} />}
-        {view !== "dashboard" && view !== "workflow" && view !== "chat" && (
+        {view === "assessment" && <BuildingAssessment />}
+        {view !== "dashboard" && view !== "workflow" && view !== "chat" && view !== "assessment" && (
           <Feasibility key={view} view={view} state={state}
             onToggle={toggleCompleted}
             onReset={() => setState((current) => ({ ...current, completed: [] }))}
@@ -228,3 +239,8 @@ export function Workspace() {
     </>
   );
 }
+
+export function Workspace() {
+  return <AssessmentProvider><WorkspaceContent /></AssessmentProvider>;
+}
+

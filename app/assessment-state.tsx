@@ -1,0 +1,67 @@
+"use client";
+
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import type { Assessment } from "../lib/assessment-model";
+
+function useBuildingRecord() {
+  const [record, setRecord] = useState<Assessment | null>(null);
+  const [draft, setDraft] = useState<Assessment | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [savedMessage, setSavedMessage] = useState("");
+  const dirty = Boolean(draft && record && JSON.stringify(draft) !== JSON.stringify(record));
+
+  const reload = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const response = await fetch("/api/assessment", { cache: "no-store" });
+      if (!response.ok) throw new Error("Could not load the building record.");
+      const data: Assessment = await response.json();
+      setRecord(data);
+      setDraft(data);
+    } catch (error) { setError(error instanceof Error ? error.message : "Could not load the building record."); }
+    finally { setLoading(false); }
+  }, []);
+
+  useEffect(() => { void reload(); }, [reload]);
+  useEffect(() => {
+    if (!dirty) return;
+    const beforeUnload = (event: BeforeUnloadEvent) => { event.preventDefault(); };
+    window.addEventListener("beforeunload", beforeUnload);
+    return () => window.removeEventListener("beforeunload", beforeUnload);
+  }, [dirty]);
+
+  async function save() {
+    if (!draft || saving) return;
+    setSaving(true);
+    setError("");
+    setSavedMessage("");
+    try {
+      const response = await fetch("/api/assessment", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(draft) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error ?? "Could not save the building record.");
+      setRecord(data);
+      setDraft(data);
+      setSavedMessage("Building data saved. Step 2.1.1 now uses this record.");
+    } catch (error) { setError(error instanceof Error ? error.message : "Could not save. Please try again."); }
+    finally { setSaving(false); }
+  }
+
+  function discard() { setDraft(record); setError(""); setSavedMessage(""); }
+  return { record, draft, setDraft, loading, saving, error, savedMessage, dirty, reload, save, discard };
+}
+
+const AssessmentContext = createContext<ReturnType<typeof useBuildingRecord> | null>(null);
+
+export function AssessmentProvider({ children }: { children: ReactNode }) {
+  const value = useBuildingRecord();
+  return <AssessmentContext.Provider value={value}>{children}</AssessmentContext.Provider>;
+}
+
+export function useAssessment() {
+  const context = useContext(AssessmentContext);
+  if (!context) throw new Error("AssessmentProvider is missing.");
+  return context;
+}
