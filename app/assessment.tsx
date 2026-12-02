@@ -6,6 +6,7 @@ import {
   type Assessment, type Component, type Maintenance, type EnergyRecord, type BuildingNote, type ExtraProperty,
 } from "../lib/assessment-model";
 import { useAssessment } from "./assessment-state";
+import { MjopImport } from "./mjop-import";
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return <label className="assessment-field"><span>{label}</span>{children}</label>;
@@ -67,6 +68,7 @@ export function BuildingAssessment() {
       <div className="view-heading"><div><p className="eyebrow">1.3 · BUILDING RECORD</p><h1 id="assessment-title" tabIndex={-1}>Assess the building</h1><p className="subtitle">Record the building’s condition, maintenance and energy use. Step 2.1.1 uses your saved information.</p></div><span className="status">{record?.building.isExample ? "Example starting record" : "Building record"}</span></div>
       {loading && <p role="status">Loading building data…</p>}
       {error && <div className="card form-error" role="alert"><p>{error}</p><button className="secondary" type="button" onClick={() => void reload()}>{draft ? "Reload saved record and discard edits" : "Try loading again"}</button></div>}
+      {draft && !loading && <MjopImport onApplied={() => setTab("Building")} />}
       {draft && b && !loading && <form onSubmit={(event) => { event.preventDefault(); void save(); }}>
         <div className="assessment-toolbar card"><div><strong>{b.name || "Building record"}</strong><p className="muted" role="status" aria-live="polite">{saving ? "Saving…" : dirty ? "Unsaved changes — retained while you move between steps" : savedMessage || (b.updatedAt ? "Last saved " + new Date(b.updatedAt).toLocaleString("en-GB") : "Fictional example data. Edit and save to start your record.")}</p></div><div className="assessment-buttons"><button type="submit" className="primary" disabled={saving || !dirty}>Save building data</button>{dirty && <button className="secondary" type="button" disabled={saving} onClick={discard}>Discard edits</button>}<a className="secondary" href="#feasibility-1">Review in 2.1.1</a></div></div>
         <fieldset className="assessment-editable" disabled={saving}>

@@ -59,6 +59,28 @@ button:disabled { cursor:default; opacity:.6; }
 .building-facts dd { margin:3px 0 0; font-weight:650; overflow-wrap:anywhere; }
 .record-summary-heading .secondary { margin-bottom:12px; }
 .record-summary-heading p { max-width:70ch; }
+.mjop-import { margin-bottom:22px; max-width:1140px; }
+.mjop-import .row { flex-wrap:wrap; gap:8px; }
+.mjop-import .row h2 { margin:0; }
+.mjop-import > p { max-width:85ch; }
+.import-upload { display:grid; gap:14px; margin-top:18px; }
+.import-upload input[type="file"] { max-width:100%; padding:10px; border:1px dashed #9ab8aa; border-radius:8px; background:#f7faf8; }
+.import-upload input::file-selector-button { font:inherit; margin-right:12px; padding:7px 10px; background:white; border:1px solid #b6c9c2; border-radius:6px; cursor:pointer; }
+.import-setup { padding:16px; background:#f4f7f5; border:1px solid var(--line); border-radius:8px; }
+.import-setup p { margin:8px 0 12px; }
+.import-message { margin:14px 0 0; color:var(--accent); font-weight:650; }
+.import-message:empty { display:none; }
+.import-error { padding:14px; border:1px solid #c8796e; border-radius:8px; margin-top:14px; }
+.import-preview { border-top:1px solid var(--line); padding-top:22px; margin-top:22px; }
+.import-fresh,.import-choice { display:flex; align-items:flex-start; gap:10px; }
+.import-fresh { margin:18px 0 12px; }
+.import-fresh input,.import-choice input { flex:none; margin-top:5px; width:18px; height:18px; accent-color:var(--accent); }
+.import-section { border:1px solid var(--line); border-radius:9px; margin-top:14px; overflow:hidden; }
+.import-section summary { cursor:pointer; padding:14px 16px; font-weight:700; background:#f3f8f5; }
+.import-candidate { padding:16px; border-top:1px solid var(--line); overflow-wrap:anywhere; }
+.import-candidate p { margin:10px 0 8px; }
+.import-candidate blockquote { margin:12px 0; padding:8px 12px; border-left:3px solid #a2bdae; background:#f7faf8; color:var(--muted); font-size:.875rem; white-space:pre-wrap; }
+.import-apply { display:flex; flex-wrap:wrap; gap:10px; margin-top:20px; }
 .example-card .evidence-list dd { overflow-wrap:anywhere; }
 @media(max-width:650px) {
   .assessment-fields,.building-facts { grid-template-columns:1fr; }

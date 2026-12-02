@@ -1,0 +1,125 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { applyMjopImport, importCandidates } from "../lib/mjop-import";
+import { maxPdfBytes, maxPdfPages, type ImportPreview } from "../lib/mjop-schema";
+import { useAssessment } from "./assessment-state";
+
+type Configuration = { configured: boolean; provider: string; model: string };
+
+export function MjopImport({ onApplied }: { onApplied: () => void }) {
+  const { draft, setDraft, loading, saving } = useAssessment();
+  const [configuration, setConfiguration] = useState<Configuration | null>(null);
+  const [configError, setConfigError] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [pdfUrl, setPdfUrl] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [preview, setPreview] = useState<ImportPreview | null>(null);
+  const [checked, setChecked] = useState<string[]>([]);
+  const [fresh, setFresh] = useState(false);
+  const controller = useRef<AbortController | null>(null);
+  const statusRef = useRef<HTMLParagraphElement>(null);
+  const latestDraft = useRef(draft);
+  const [previewBase, setPreviewBase] = useState("");
+  useEffect(() => { latestDraft.current = draft; }, [draft]);
+
+  async function checkConfiguration() {
+    setConfigError("");
+    try {
+      const response = await fetch("/api/mjop-import", { cache: "no-store" });
+      if (!response.ok) throw new Error("Could not check the import configuration.");
+      setConfiguration(await response.json());
+    } catch { setConfigError("Could not check whether AI import is configured. Please retry."); }
+  }
+  useEffect(() => { void checkConfiguration(); return () => controller.current?.abort(); }, []);
+  useEffect(() => {
+    if (!file) { setPdfUrl(""); return; }
+    const url = URL.createObjectURL(file);
+    setPdfUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+
+  async function analyse() {
+    if (!file || !draft || busy || saving) return;
+    setError(""); setMessage(""); setPreview(null); setFresh(false);
+    if (!file.name.toLowerCase().endsWith(".pdf") || !file.size || file.size > maxPdfBytes) { setError("Choose a non-empty PDF of 10 MB or less."); return; }
+    const currentController = new AbortController();
+    controller.current = currentController;
+    setBusy(true);
+    try {
+      const body = new FormData(); body.append("file", file);
+      const response = await fetch("/api/mjop-import", { method: "POST", body, signal: currentController.signal });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error ?? "The MJOP analysis failed.");
+      if (currentController.signal.aborted) return;
+      const result = data as ImportPreview;
+      const currentDraft = latestDraft.current ?? draft;
+      setPreview(result);
+      setPreviewBase(JSON.stringify(currentDraft));
+      setChecked(importCandidates(currentDraft, result).filter((r) => r.selected).map((r) => r.id));
+      setMessage("Analysis complete. Check the proposals and their source pages before applying them.");
+      requestAnimationFrame(() => statusRef.current?.focus());
+    } catch (error) {
+      if (!currentController.signal.aborted) setError(error instanceof Error ? error.message : "The MJOP analysis failed. No data was changed.");
+    } finally { if (controller.current === currentController) { controller.current = null; setBusy(false); } }
+  }
+
+  function apply() {
+    if (!draft || !preview || !checked.length) return;
+    if (JSON.stringify(draft) !== previewBase) {
+      setPreviewBase(JSON.stringify(draft));
+      setChecked(importCandidates(draft, preview, fresh).filter((r) => r.selected).map((r) => r.id));
+      setError("The building draft changed while this preview was open. The proposals have been refreshed; review your selection again before applying.");
+      return;
+    }
+    try {
+      const result = applyMjopImport(draft, preview, checked, fresh);
+      setDraft(result);
+      setPreview(null);
+      setError("");
+      setMessage("Selected MJOP information added to the draft. Review 1.3, then use Save building data to update 2.1.1.");
+      onApplied();
+      requestAnimationFrame(() => statusRef.current?.focus());
+    } catch (error) { setError(error instanceof Error ? error.message : "The selected data could not be applied. Your existing draft is unchanged."); }
+  }
+
+  const candidates = draft && preview ? importCandidates(draft, preview, fresh) : [];
+  const sections = [...new Set(candidates.map((r) => r.section))];
+
+  return <section className="card mjop-import" aria-labelledby="mjop-import-title">
+    <div className="row"><h2 id="mjop-import-title">Import an MJOP or DMJOP</h2><span className="status">AI-assisted import</span></div>
+    <p>Upload a maintenance report to prepare building data. You choose which extracted values to add before saving.</p>
+    <p className="muted">The PDF is sent to OpenAI for analysis. Only the values you apply and save are stored in the building record. Keep the original PDF for future reference.</p>
+    {!configuration && !configError && <p role="status">Checking import availability…</p>}
+    {configError && <p role="alert">{configError} <button type="button" className="quiet" onClick={() => void checkConfiguration()}>Retry</button></p>}
+    {configuration && !configuration.configured && <div className="import-setup"><strong>AI import needs to be enabled on the server.</strong><p>Add <code>OPENAI_API_KEY</code> to <code>.env.local</code>, following <code>.env.example</code>, then restart the app. Keep the key on the server; do not enter it into a building field.</p><button type="button" className="secondary" onClick={() => void checkConfiguration()}>Check again</button></div>}
+    <form className="import-upload" onSubmit={(event) => { event.preventDefault(); void analyse(); }}>
+      <label className="assessment-field"><span>MJOP PDF · up to 10 MB and {maxPdfPages} pages</span><input type="file" accept="application/pdf,.pdf" disabled={busy || saving || loading} onChange={(event) => { setFile(event.target.files?.[0] ?? null); setPreview(null); setChecked([]); setError(""); setMessage(""); setFresh(false); }} /></label>
+      <div className="assessment-buttons"><button type="submit" className="primary" disabled={!file || !configuration?.configured || busy || saving || !draft}>{busy ? "Analyzing PDF…" : "Analyze PDF"}</button>{busy && <button type="button" className="secondary" onClick={() => { controller.current?.abort(); setMessage("Analysis cancelled. No building data was changed."); }}>Cancel analysis</button>}{pdfUrl && <a className="secondary" href={pdfUrl} target="_blank" rel="noopener noreferrer">Open selected PDF</a>}</div>
+    </form>
+    <p className="import-message" role="status" aria-live="polite" ref={statusRef} tabIndex={-1}>{busy ? "Reading the report and preparing proposals. This can take a few minutes." : message}</p>
+    {error && <div className="form-error import-error" role="alert">{error}</div>}
+    {preview && draft && <div className="import-preview">
+      <h3>Review extracted information</h3>
+      <p className="muted">{preview.document.filename} · {preview.document.pageCount} pages · {preview.model}. Source quotes and page references are AI-generated; compare them with the PDF.</p>
+      {!!preview.extraction.warnings.length && <aside className="example-output"><strong>Document checks</strong><ul>{preview.extraction.warnings.map((warning, i) => <li key={i}>{warning}</li>)}</ul></aside>}
+      <label className="import-fresh"><input type="checkbox" checked={fresh} onChange={(event) => { const value = event.target.checked; setFresh(value); setChecked(importCandidates(draft, preview, value).filter((r) => r.selected).map((r) => r.id)); }} /><span>Start a new building record from this MJOP. This replaces the current draft, including example data, when you apply the selection.</span></label>
+      {!fresh && <p>Existing building values are unchecked by default. Check a value to replace it. Matching components only receive missing information; existing entries are retained.</p>}
+      {fresh && <p className="example-output">The saved record stays unchanged until you save the new draft. Unselected and missing information will be empty in the new record.</p>}
+      <div className="assessment-buttons"><button type="button" className="secondary" onClick={() => setChecked(candidates.filter((r) => r.selected).map((r) => r.id))}>Select suggested entries</button><button type="button" className="quiet" onClick={() => setChecked([])}>Clear selection</button></div>
+      {!candidates.length && <p>No usable building information was found. Read the document checks above or try another report.</p>}
+      {sections.map((section) => <details className="import-section" key={section} open={section === "Building"}>
+        <summary>{section} · {candidates.filter((r) => r.section === section && checked.includes(r.id)).length} selected / {candidates.filter((r) => r.section === section).length} found</summary>
+        {candidates.filter((r) => r.section === section).map((r) => <article className="import-candidate" key={r.id}>
+          <label className="import-choice"><input type="checkbox" checked={checked.includes(r.id)} onChange={(event) => setChecked((current) => event.target.checked ? [...current, r.id] : current.filter((id) => id !== r.id))} /><strong>{r.title}</strong></label>
+          <p><strong>From PDF:</strong> {r.proposed}</p><p className="muted"><strong>Current:</strong> {r.existing}</p>
+          <blockquote>{r.quote}</blockquote>
+          {pdfUrl && <a href={pdfUrl + "#page=" + r.page} className="source" target="_blank" rel="noopener noreferrer">Check PDF page {r.page}</a>}
+        </article>)}
+      </details>)}
+      <div className="import-apply"><button type="button" className="primary" disabled={!checked.length || saving} onClick={apply}>Apply {checked.length} selected {checked.length === 1 ? "entry" : "entries"} to draft</button><button type="button" className="secondary" onClick={() => { setPreview(null); setMessage("Import preview dismissed. No building data was changed."); }}>Dismiss preview</button></div>
+    </div>}
+  </section>;
+}
