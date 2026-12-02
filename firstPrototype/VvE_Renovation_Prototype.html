@@ -1,0 +1,718 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Renovatie · VvE workspace</title><meta name="description" content="A VvE prototype for comparing fictional solar offers."><style>
+:root{font-family:"Segoe UI",system-ui,sans-serif;line-height:1.5;color:#192f35;background:#f3f6f4;--ink:#19393a;--muted:#526764;--line:#d9e3df;--accent:#135b4b;--green:#e7f3ec;--paper:#fff}*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0}a{color:var(--accent)}button,input{font:inherit}button{cursor:pointer}a:focus-visible,button:focus-visible,summary:focus-visible,input:focus-visible,[tabindex="0"]:focus-visible{outline:3px solid #aa560c;outline-offset:3px}h1,h2,h3,p{margin:0 0 12px}h1{font-size:clamp(30px,4vw,49px);line-height:1.1;letter-spacing:-.046em}h2{font-size:21px;line-height:1.25;letter-spacing:-.02em}h3{font-size:17px;margin-bottom:6px}ul{padding-left:24px}.eyebrow{font-size:13px;font-weight:750;letter-spacing:.09em;color:var(--accent);margin-bottom:8px}.muted,.subtitle{color:var(--muted)}.muted{font-size:14px}.subtitle{margin:8px 0 22px}.top{background:white;border-bottom:1px solid var(--line)}.top-inner{max-width:1390px;margin:auto;min-height:76px;display:flex;align-items:center;gap:22px;padding:9px clamp(13px,4vw,46px)}.brand{display:flex;align-items:center;gap:10px;color:var(--ink);font-weight:800;text-decoration:none;font-size:21px;line-height:1.15}.brand small{display:block;color:var(--muted);font-size:12px;font-weight:500;margin-top:3px}.brand-mark{display:grid;place-items:center;width:40px;height:40px;border-radius:9px;color:white;background:var(--accent);font-size:23px}.top nav{display:flex;gap:4px;margin:0 auto}.top nav a{font-weight:650;text-decoration:none;color:var(--muted);padding:9px 12px;border-radius:7px}.top nav a[aria-current]{background:var(--green);color:var(--accent)}.shell{max-width:1390px;margin:auto;padding:clamp(20px,4vw,46px) clamp(13px,4vw,46px) 105px}.primary,.secondary,.quiet{display:inline-flex;justify-content:center;align-items:center;gap:8px;border-radius:8px;font-weight:700;text-decoration:none;line-height:1.25;padding:10px 14px}.primary{background:var(--accent);color:white;border:1px solid var(--accent)}.primary:hover{background:#104d40}.secondary{background:white;color:var(--ink);border:1px solid #b6c9c2}.secondary:hover{background:#eef6f0}.quiet{color:var(--accent);background:transparent;border:0;padding:8px 0;text-decoration:underline;text-underline-offset:3px}.status{display:inline-flex;font-size:13px;font-weight:700;border-radius:999px;padding:4px 9px;line-height:1.3;white-space:nowrap;color:#375754;background:#edf3ef}.status.demo,.status.done{background:#dbefe4;color:#174e3e}.status.sim{background:#faeaca;color:#704713}.project-hero{max-width:1000px;min-height:270px;margin-top:24px;display:grid;grid-template-columns:1.1fr 1fr;background:#e2efe8;border:1px solid #cedfd6;border-radius:18px;overflow:hidden}.project-intro{align-self:center;padding:clamp(20px,4vw,42px)}.project-intro h2{font-size:clamp(23px,3vw,34px);margin-top:12px}.project-intro p{max-width:41ch;color:#455e55;margin-bottom:20px}.graphic{position:relative;overflow:hidden;background:linear-gradient(150deg,#d0e8dd,#b7d6c9);min-height:190px}.sun{position:absolute;width:76px;height:76px;right:18%;top:18%;background:#f2cd78;border-radius:50%}.roof{position:absolute;background:#2c6558;bottom:-90px;right:-8%;width:110%;height:190px;transform:skewY(-14deg);border-top:10px solid #498071}.panel{position:absolute;z-index:1;bottom:20%;left:16%;height:98px;width:58%;background:repeating-linear-gradient(90deg,transparent 0 calc(25% - 2px),#88aaa8 calc(25% - 2px) 25%),repeating-linear-gradient(0deg,#19454e 0 calc(33.33% - 2px),#88aaa8 calc(33.33% - 2px) 33.33%);border:3px solid #88aaa8;border-radius:4px;transform:skewY(-14deg) rotate(0deg);box-shadow:0 12px 0 #1b423b55}.phase-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}.phase{background:white;border:1px solid var(--line);border-radius:13px;overflow:hidden}.phase-head{padding:14px 15px;background:#e9f0ed;min-height:92px}.phase-head p{color:var(--muted);font-size:13px;font-weight:700;margin-bottom:4px}.phase-head h2{font-size:18px;margin:0}.phase.active .phase-head{background:#194e44;color:white}.phase.active .phase-head p{color:#d0e8dd}.phase ol{list-style:none;margin:0;padding:10px}.phase li{padding:11px 6px;font-size:14px;border-bottom:1px solid #e6eeea}.phase li:last-child{border-bottom:0}.phase li.current{padding:0}.phase li a{display:flex;gap:8px;align-items:baseline;padding:11px 9px;background:var(--green);border:1px solid #c2dece;border-radius:8px;color:var(--accent);font-weight:750;text-decoration:none}.step-id{font-weight:750;color:var(--accent);margin-right:5px}.phase li.milestone{color:#65523a}.phase li small{display:block;color:var(--muted);margin-top:2px}.breadcrumb{display:flex;gap:9px;color:var(--muted);font-size:14px;margin-bottom:17px}.view-heading{display:flex;justify-content:space-between;align-items:start;gap:10px}.step-grid{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(260px,1fr);gap:18px}.step-main,.step-side{display:grid;align-content:start;gap:16px;min-width:0}.card,dialog{border:1px solid var(--line);border-radius:13px;background:var(--paper);padding:18px}.attention{border-left:4px solid #bb8b35}.row,.dialog-head{display:flex;justify-content:space-between;align-items:start;gap:9px}.attention p{margin-bottom:7px}.attention .primary{margin-top:10px}.tasks{list-style:none;margin:0;padding:0}.tasks li{display:flex;gap:10px;padding:9px 0;border-bottom:1px solid #e6eeea;font-size:15px}.tasks li:last-child{border-bottom:0}.task-icon{width:25px;height:25px;flex:none;display:grid;place-items:center;border-radius:50%;background:#ecf2ee;font-weight:750}.task-icon.current{background:#faeaca}.task-icon.done{background:#dbefe4}.task-state{display:block;color:var(--muted);font-size:13px}.doc-link{border:0;background:none;width:100%;display:flex;justify-content:space-between;gap:8px;font:inherit;font-weight:650;text-align:left;color:var(--accent);border-bottom:1px solid var(--line);padding:9px 0}.doc-link span:last-child{font-size:13px;white-space:nowrap}.docs{margin-bottom:13px}.source{border:0;background:none;color:var(--accent);text-decoration:underline;text-underline-offset:2px;padding:3px 0;display:block;font-size:13px;text-align:left}.table-wrap{overflow:auto}table{border-collapse:collapse;width:100%;min-width:450px;text-align:left;font-size:15px}th,td{vertical-align:top;padding:10px 8px;border-bottom:1px solid var(--line)}thead th{background:#edf5f0;color:var(--ink);width:38%}thead th:first-child{width:24%}thead small{display:block;font-weight:550;color:var(--muted)}tbody th{color:#344c49;font-size:14px}tbody tr:last-child>*{border-bottom:0}.open-text{font-weight:750;color:#754e10}.reset{justify-self:start}dialog{width:min(560px,calc(100vw - 26px));color:#192f35;max-height:calc(100dvh - 24px);overflow:auto}dialog::backdrop{background:#172d3960}.dialog-head{margin-bottom:13px}.dialog-head h2{margin:0 0 4px}fieldset{border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin:0 0 13px}fieldset legend{font-weight:700}fieldset label{display:block;padding:4px 0}fieldset p{margin:5px 0}.doc-text{white-space:pre-line}.message{max-width:92%;width:fit-content;margin:0 0 8px;border-radius:9px;padding:8px 10px;overflow-wrap:anywhere;font-size:15px}.message.answer{background:#edf4ef}.message.question{background:#dceddf;margin-left:auto}.message p{margin:0 0 5px}.suggestions{display:flex;gap:5px;flex-wrap:wrap;margin:9px 0}.suggestions button{font-size:13px;padding:5px 7px}#chat-form label{display:block;font-size:14px;font-weight:700}.chat-input{display:flex;gap:6px}.chat-input input{min-width:0;flex:1;border:1px solid #afc1bb;border-radius:8px;padding:8px;color:var(--ink)}@media(max-width:850px){.phase-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.step-grid{grid-template-columns:1fr}.step-main,.step-side{display:contents}.attention{order:-3}.step-side section:first-child{order:-2}.step-side section:nth-child(2){order:-1}.reset{order:3}}@media(max-width:490px){.top-inner{display:grid;grid-template-columns:1fr auto;gap:8px}.top nav{grid-row:2;grid-column:1/-1;margin:0}.settings{justify-self:end;padding:8px}.project-hero{grid-template-columns:1fr}.graphic{height:140px;min-height:0}.panel{height:55px}.sun{height:48px;width:48px}.phase-grid{grid-template-columns:1fr}.phase-head{min-height:0}.view-heading{display:block}.view-heading .status{margin-bottom:10px}.card{padding:13px}}
+
+
+.phase-head{position:relative}.phase-status{position:absolute;right:11px;top:11px}
+
+.dashboard-next{max-width:1000px;margin-top:16px}.dashboard-next h3{margin-bottom:0}.dashboard-next p{margin:8px 0 0}.dashboard-sources{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.dashboard-sources .source{margin:0}.dashboard-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;margin-top:8px}
+
+.dashboard-project{max-width:1000px;margin-top:24px;border:1px solid #cedfd6;border-radius:18px;overflow:hidden;background:white}
+.dashboard-project .project-hero{margin:0;border:0;border-radius:0;min-height:240px}
+.dashboard-project .dashboard-next{margin:0;border:0;border-top:1px solid #cedfd6;border-radius:0;padding:clamp(16px,3vw,28px)}
+.dashboard-next .project-context{margin:0 0 4px;color:var(--accent);font-size:13px;font-weight:750}
+.workflow-row{display:grid;grid-template-columns:24px minmax(0,1fr);align-items:start;gap:6px}
+.workflow-row .step-id{margin:0}
+.milestone-icon{display:grid;place-items:center;width:23px;height:23px;line-height:1;font-size:16px;border-radius:6px;background:#f4eadd;color:#634918}
+.milestone-icon.conditional{background:#faeaca;font-weight:700}
+.row-completed{display:block;margin-top:3px;font-size:12px;color:var(--accent);font-weight:700}
+.comparison-note{margin-bottom:10px}
+.comparison-actions,.doc-actions{display:flex;flex-wrap:wrap;gap:8px 15px;align-items:center;margin-top:11px}
+.comparison-actions{justify-content:space-between}
+.supporting-docs summary{cursor:pointer;font-weight:700}
+.supporting-docs .docs{margin:7px 0 0}
+.three-offers{min-width:580px}
+.three-offers thead th{width:25%}
+td.open-cell{background:#fff4db}
+.manual-tag{display:block;width:fit-content;font-weight:650;border-radius:5px;margin-top:4px;padding:1px 5px;color:#465c56;background:#eaf1ed}
+.edit-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
+#edit-form label{display:block;font-size:14px;font-weight:650}
+#edit-form input,#edit-form select{min-width:0;max-width:100%;display:block;margin-top:5px;border:1px solid #afc1bb;border-radius:8px;padding:8px;color:var(--ink);font:inherit;background:white}
+#edit-form input{width:100%;font-weight:400}
+.chat-page-heading{justify-content:flex-start;align-items:center;gap:12px;flex-wrap:wrap}
+.chat-page-heading h1{margin:0}
+.chat-layout{display:grid;grid-template-columns:minmax(215px,1fr) minmax(0,3fr);gap:16px;max-width:1140px;align-items:start}
+.chat-history .row{align-items:center;margin-bottom:10px}
+.chat-history h2{margin:0;font-size:17px}
+.chat-history .secondary{font-size:13px;white-space:nowrap;padding:7px 9px}
+.chat-history p{margin:12px 0 0}
+#chat-threads{display:grid;gap:4px;max-height:350px;overflow:auto;padding:3px}
+.thread-button{display:block;background:transparent;border:1px solid transparent;border-radius:8px;padding:9px;color:var(--ink);font-weight:650;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.thread-button[aria-current]{background:var(--green);border-color:#c3dccf;color:var(--accent)}
+.thread-button:hover{background:#f0f5f1}
+.chat-conversation{display:flex;flex-direction:column;min-height:clamp(455px,68dvh,760px)}
+.chat-conversation h2{overflow-wrap:anywhere}
+#chat-log{flex:1;min-height:210px;max-height:57dvh;overflow:auto;padding:12px 2px;scroll-padding:8px;border-block:1px solid var(--line)}
+.chat-conversation .message{max-width:min(90%,66ch);padding:11px 14px;margin-bottom:12px}
+.chat-conversation .message p:last-child{margin-bottom:0}
+.chat-conversation .message .secondary{display:block;margin-top:8px;padding:7px 9px;font-size:13px}
+.chat-file{display:block;margin-top:6px;font-weight:650;font-size:13px}
+.import-status{margin-top:8px;color:var(--accent);font-weight:650}
+.chat-composer .suggestions{gap:7px;margin:12px 0}
+.chat-composer .suggestions button{padding:6px 9px;text-align:left}
+.chat-input input{width:100%;min-height:42px}
+.chat-attach{margin-top:5px;font-size:14px}
+@media(max-width:680px){.chat-layout{grid-template-columns:1fr}.chat-history .row{justify-content:space-between}.chat-conversation{min-height:0}#chat-threads{max-height:140px}#chat-log{max-height:54dvh}}
+@media(max-width:490px){.top nav{flex-wrap:wrap}.top nav a{font-size:14px;padding:7px 9px}.edit-fields{grid-template-columns:1fr}.dashboard-project .project-hero{min-height:0}}
+
+</style></head>
+<body>
+<header class="top"><div class="top-inner">
+ <a class="brand" href="#dashboard"><span class="brand-mark" aria-hidden="true">▥</span><span>Renovatie<small>VvE workspace</small></span></a>
+ <nav aria-label="Main navigation"><a href="#dashboard" data-nav="dashboard">Dashboard</a><a href="#workflow" data-nav="workflow">Project workflow</a><a href="#chat" data-nav="chat">VvE chat</a></nav>
+ <button class="secondary settings" id="open-settings" aria-haspopup="dialog">Settings</button>
+</div></header>
+<main class="shell">
+ <section id="dashboard" class="view" aria-labelledby="dashboard-title">
+  <p class="eyebrow">VvE DEN HOF · EINDHOVEN</p><h1 id="dashboard-title" tabindex="-1">Dashboard</h1>
+  <div class="dashboard-project">
+  <article class="project-hero">
+   <div class="project-intro"><span class="status demo">Fictional demo</span><h2>Solar panels for the shared roof</h2><p>The board of a homeowners’ association (VvE) in Eindhoven is comparing two offers for solar panels on a building with 24 flats.</p><a class="primary" href="#workflow">Open project workflow</a></div>
+   <div class="graphic" aria-hidden="true"><div class="sun"></div><div class="panel"></div><div class="roof"></div></div>
+  </article>
+  <section class="card dashboard-next" aria-labelledby="dashboard-next-title">
+   <p class="project-context">Solar project · VvE Den Hof</p>
+   <div class="row"><h2 id="dashboard-next-title" tabindex="-1">Your next to-do</h2><span class="status sim">Simulated AI</span></div>
+   <div id="dashboard-hint" aria-live="polite"></div>
+   <div class="dashboard-actions"><button id="dashboard-show-hint" class="secondary" type="button" hidden>Show reason and sources</button><a class="quiet" href="#feasibility">Open step 2.1</a></div>
+  </section>
+  </div>
+ </section>
+ <section id="workflow" class="view" aria-labelledby="workflow-title" hidden>
+  <p class="eyebrow">VvE DEN HOF · SOLAR PROJECT</p><h1 id="workflow-title" tabindex="-1">Project workflow</h1><p class="subtitle">These four phases show the full process. You can work through step 2.1 in this demo.</p>
+  <div class="phase-grid" id="phase-grid"></div>
+ </section>
+ <section id="feasibility" class="view" aria-labelledby="feasibility-title" hidden>
+  <div class="breadcrumb"><a href="#workflow">Project workflow</a><span aria-hidden="true">/</span><span>Phase 2 · In-depth</span></div>
+  <div class="view-heading"><div><p class="eyebrow">2.1 STUDY FEASIBILITY</p><h1 id="feasibility-title" tabindex="-1">Review solar offers</h1><p class="subtitle">VvE Den Hof, Eindhoven · Prepare the vote on the preferred solar option</p></div><span class="status demo">Fictional offers</span></div>
+  <div class="step-grid">
+   <div class="step-main"><section class="card attention" aria-labelledby="next-title"><div class="row"><h2 id="next-title">Next step</h2><span class="status sim">Simulated AI</span></div><div id="hint" aria-live="polite"></div><button id="show-hint" class="primary" hidden>Show AI suggestion</button><button id="confirm" class="primary" hidden>Confirm as the board</button><button id="undo" class="quiet" hidden>Undo confirmation</button></section>
+    <section class="card" aria-labelledby="compare-title"><div class="row"><h2 id="compare-title">Compare options</h2><span class="muted" id="compare-mode"></span></div><p class="muted comparison-note">The demo AI fills the table from sample documents. You can edit the values yourself.</p><div class="table-wrap" role="region" aria-label="Solar offer comparison" tabindex="0"><table id="comparison"></table></div><div class="comparison-actions"><button id="toggle-compare" class="quiet"></button><button id="edit-values" class="secondary" type="button">Edit values</button></div></section>
+    <section class="card" id="brief" hidden aria-labelledby="brief-title"><div class="row"><h2 id="brief-title" tabindex="-1">Brief for the owners’ meeting</h2><span class="status done">Offer update checked</span></div><p><strong>Proposed decision</strong> · Which option should the board develop further?</p><ul id="brief-offers"></ul><p class="muted" id="brief-manual" hidden>Check any manual entries in the comparison before sharing the brief.</p><p class="muted">Sources · Offer A pp. 2–3, Offer B pp. 2–3 and the update to Offer B p. 1. <span id="brief-extra-source" hidden></span></p><p class="muted">Use this brief to choose a preferred option for further planning.</p></section>
+   </div>
+   <div class="step-side"><section class="card" aria-labelledby="tasks-title"><div class="row"><h2 id="tasks-title">Your to-dos</h2><span class="status" id="progress"></span></div><ol class="tasks" id="tasks"></ol></section>
+   <section class="card" aria-labelledby="docs-title"><h2 id="docs-title">Project documents</h2><div class="docs" id="docs"></div><div class="doc-actions"><button id="open-project-add" class="secondary" type="button">Add document</button><button id="remove-quote" class="quiet" type="button" hidden>Remove Offer C</button></div></section>
+   <details class="card supporting-docs"><summary>Supporting documents</summary><div class="docs" id="supporting-docs"></div></details>
+   <button class="quiet reset" id="reset">Reset demo</button></div>
+  </div>
+ </section>
+ <section id="chat" class="view" aria-labelledby="chat-title" hidden>
+  <p class="eyebrow">Solar project · VvE Den Hof</p>
+  <div class="row chat-page-heading"><h1 id="chat-title" tabindex="-1">VvE chat</h1><span class="status sim">Simulated AI</span></div>
+  <p class="subtitle">Ask about the solar project, the workflow or the documents.</p>
+  <div class="chat-layout">
+   <aside class="card chat-history" aria-labelledby="chat-history-title">
+    <div class="row"><h2 id="chat-history-title">Chat history</h2><button id="new-chat" class="secondary" type="button">New chat</button></div>
+    <div id="chat-threads"></div><p class="muted">Chats are saved in this browser.</p>
+   </aside>
+   <section class="card chat-conversation" aria-labelledby="thread-title">
+    <h2 id="thread-title" tabindex="-1"></h2>
+    <div id="chat-log" role="log" aria-label="Chat history" aria-live="polite"></div>
+    <div class="chat-composer">
+     <div class="suggestions" aria-label="Example questions"><button class="secondary" type="button" data-question="What should our VvE check before installing solar panels?">What should our VvE check before installing solar panels?</button><button class="secondary" type="button" data-question="What is the next step?">What is the next step?</button><button class="secondary" type="button" data-question="What should the brief for the owners’ meeting include?">What should the brief for the owners’ meeting include?</button></div>
+     <form id="chat-form"><label for="chat-input">Your question</label>
+      <div class="chat-input"><input id="chat-input" required maxlength="500" autocomplete="off" placeholder="Ask about the project or workflow …"><button class="primary" type="submit">Send</button></div>
+     </form>
+     <button class="quiet chat-attach" id="open-chat-attachment" type="button"><span aria-hidden="true">＋</span> Attach file (demo)</button>
+    </div>
+   </section>
+  </div>
+ </section>
+</main>
+<dialog id="preferences" aria-labelledby="preferences-title"><form method="dialog" class="dialog-head"><h2 id="preferences-title">Settings</h2><button class="quiet">Close</button></form>
+ <fieldset><legend>Level of detail</legend><label><input type="radio" name="detail" value="compact"> Quick view</label><label><input type="radio" name="detail" value="detailed"> Detailed view</label><p class="muted">You can open the details at any time. Both views show sources next to the information they support.</p></fieldset>
+ <fieldset><legend>AI suggestions</legend><label><input type="radio" name="delivery" value="auto"> Show automatically for the current step</label><label><input type="radio" name="delivery" value="manual"> Show only when requested</label></fieldset>
+ <fieldset><legend>Order of comparison</legend><label><input type="radio" name="sort" value="open"> Show open items first</label><label><input type="radio" name="sort" value="standard"> Standard order</label></fieldset>
+ <p class="muted">Your settings are saved in this browser.</p>
+</dialog>
+<dialog id="document" aria-labelledby="document-title"><form method="dialog" class="dialog-head"><h2 id="document-title"></h2><button class="quiet">Close</button></form><p id="document-page" class="eyebrow"></p><p id="document-text" class="doc-text"></p><p class="muted">Fictional document extract</p></dialog>
+<dialog id="project-add" aria-labelledby="project-add-title"><form method="dialog" class="dialog-head"><h2 id="project-add-title">Add project documents</h2><button class="quiet">Close</button></form>
+ <p>Choose a sample document for step 2.1.</p><div class="doc-actions"><button id="add-example" class="secondary" type="button">Add sample offer update</button><button id="remove-example" class="quiet" type="button" hidden>Remove update to Offer B</button><button id="manual-quote" class="secondary" type="button">Add sample Offer C</button></div>
+</dialog>
+<dialog id="chat-attachment" aria-labelledby="chat-attachment-title"><form method="dialog" class="dialog-head"><h2 id="chat-attachment-title">Attach a sample file</h2><button class="quiet">Close</button></form>
+ <p>Choose a sample file to try the workflow.</p><button id="attach-example-quote" class="secondary" type="button">Offer C · Solardach Fictief.pdf</button>
+</dialog>
+<dialog id="edit-comparison" aria-labelledby="edit-comparison-title">
+ <form method="dialog" class="dialog-head"><h2 id="edit-comparison-title">Edit comparison values</h2><button class="quiet">Close</button></form>
+ <p class="muted">Change any value below. Manual entries are marked in the table.</p>
+ <form id="edit-form">
+  <label for="edit-offer">Offer</label><select id="edit-offer"></select>
+  <div class="edit-fields" id="edit-fields"></div>
+  <div class="doc-actions"><button class="primary" type="submit">Save values</button><button id="restore-offer" class="quiet" type="button">Restore document values</button></div>
+ </form>
+</dialog>
+<script>
+"use strict";
+
+const documents = {
+  energy: {name:"Solar potential report", page:2, text:"VvE Den Hof, Eindhoven (fictional). The solar panels would supply shared areas such as the lift and hallway lighting. Option A uses 36 panels, and Option B uses 48. Both offers use 450 Wp panels."},
+  a: {name:"Offer A · Zonnelus Fictief", page:"2–3", text:"p. 2 · 36 panels, 450 Wp each, with a total capacity of 16.2 kWp. Estimated output: 13,800 kWh per year. The offer assumes the system supplies shared areas.\np. 3 · €21,800 including VAT. This includes panels, an inverter, installation, scaffolding and the planned work on the meter cabinet. Panel warranty: 25 years. Estimated installation time: 3 working days."},
+  b: {name:"Offer B · Daklicht Fictief", page:"2–3", text:"p. 2 · 48 panels, 450 Wp each, with a total capacity of 21.6 kWp. Estimated output: 18,200 kWh per year. The offer assumes the system supplies shared areas.\np. 3 · €28,900 including VAT. This includes panels, an inverter, installation and scaffolding. The offer does not say if it includes work on the meter cabinet. Panel warranty: 30 years. Estimated installation time: 4 working days."},
+  add: {name:"Offer B update", page:1, text:"Daklicht Fictief confirms that Offer B includes the planned work on the meter cabinet. The total price stays at €28,900 including VAT."}
+};
+const phases = [
+  ["Onboarding", [["1.1","Recognise the need"],["1.2","Gather information"],["D1","Mandate to investigate or commission a plan"],["1.3","Assess the building"]]],
+  ["In-depth", [["2.1","Study feasibility"],["D2","Vote on a scenario"],["2.2","Plan the finances"],["D3","Decide the investment amount"],["2.3","Specify the plan"]]],
+  ["Transaction", [["3.1","Identify finance"],["3.2","Arrange funding"],["3.3","Arrange permissions"],["C1","If applicable"]]],
+  ["Implementation and use", [["4.1","Prepare the work"],["D4","Approve the renovation and project expenditure"],["4.2","Carry out renovation"],["4.3","Use and evaluate"]]]
+];
+const ui = {
+  "quoteFile": "Offer C · Solardach Fictief.pdf",
+  "prompts": [
+    "What should our VvE check before installing solar panels?",
+    "What is the next step?",
+    "What should the brief for the owners’ meeting include?"
+  ],
+  "intro": "Ask a question or try an example.",
+  "newTitle": "New chat",
+  "solarThread": "Solar panels for the VvE",
+  "quoteThread": "Compare a solar offer",
+  "imported": "Offer C is now in the comparison in step 2.1 and in Project documents.",
+  "import": "Add to comparison in step 2.1",
+  "view": "Open comparison in step 2.1",
+  "quoteQuestion": "Can you compare this solar offer with the others in step 2.1?",
+  "quoteAnswer": "The sample offer from Solardach Fictief offers 42 panels, a capacity of 18.9 kWp and a total price of €25,400 including VAT. It includes work on the meter cabinet. You can add Offer C to the comparison in step 2.1.",
+  "solarAnswer": "Check if the roof is suitable for solar panels, if roof work is planned soon, and how much electricity the VvE uses in shared areas. Verbeterjehuis also explains the options for shared and private use.",
+  "solarGuide": "Verbeterjehuis · Solar panels for your VvE (Dutch)",
+  "done": "Completed",
+  "decision": "Decision",
+  "vote": "Vote",
+  "conditional": "If needed",
+  "headings": {
+    "D1": "Decide whether to start a study or order a plan",
+    "D2": "Vote on the preferred renovation option",
+    "D3": "Decide the investment amount",
+    "D4": "Approve the renovation and its budget",
+    "C1": "Arrange a loan or a change to the deed of division"
+  },
+  "doc": {
+    "name": "Offer C · Solardach Fictief",
+    "page": "2–3",
+    "text": "p. 2 · 42 panels, 450 Wp each, with a total capacity of 18.9 kWp. Estimated output: 16,000 kWh per year for shared areas.\np. 3 · €25,400 including VAT. This includes panels, an inverter, installation, scaffolding and work on the meter cabinet. Panel warranty: 25 years. Estimated installation time: 4 working days."
+  },
+  "offer": {
+    "price": "€25,400",
+    "capacity": "18.9 kWp",
+    "output": "about 16,000 kWh",
+    "included": "Included",
+    "items": "Panels, inverter, installation and scaffolding",
+    "warranty": "25 years",
+    "time": "4 working days"
+  },
+  "briefSource": "Also see Offer C pp. 2–3.",
+  "offerA": "Offer A",
+  "offerB": "Offer B",
+  "offerC": "Offer C",
+  "annex": "Update to Offer B",
+  "report": "Solar potential report",
+  "manual": "Manual entry",
+  "workflowLink": "Open project workflow",
+  "stepLink": "Open step 2.1",
+  "stepCaption": "Review solar offers",
+  "rows": [
+    "Total price including VAT",
+    "Panels",
+    "System capacity",
+    "Estimated yearly output",
+    "Work on the meter cabinet",
+    "Other items included",
+    "Panel product warranty",
+    "Estimated installation time"
+  ],
+  "aPrice": "€21,800",
+  "bPrice": "€28,900",
+  "aCapacity": "16.2 kWp",
+  "bCapacity": "21.6 kWp",
+  "aOutput": "about 13,800 kWh",
+  "bOutput": "about 18,200 kWh",
+  "bWarranty": "30 years",
+  "aTime": "3 working days",
+  "checked": "Included · checked",
+  "needsCheck": "Included in the update · needs checking",
+  "missing": "Information missing",
+  "criterion": "Criterion",
+  "detailed": "Detailed view",
+  "compact": "Quick view",
+  "more": "Show all criteria",
+  "fewer": "Show fewer criteria"
+};
+documents.c = ui.doc;
+const byId = id => document.getElementById(id);
+const initial = {supplement:false,confirmed:false,detail:"compact",delivery:"auto",sort:"open",quoteAdded:false,manualValues:{}};
+const storageKey = "renovatie-eindhoven-en-v1";
+let state = readState();
+let revealed = false;
+let expanded = null;
+
+function readState() {
+  try { return {...initial,...JSON.parse(localStorage.getItem(storageKey) || "{}")}; }
+  catch { return {...initial}; }
+}
+function update(changes) {
+  state = {...state,...changes};
+  try { localStorage.setItem(storageKey,JSON.stringify(state)); } catch {}
+  renderStep();
+}
+function route() {
+  const requested = location.hash.slice(1);
+  return ["dashboard","workflow","feasibility","chat"].includes(requested) ? requested : "dashboard";
+}
+function showView(focus = false) {
+  const current = route();
+  document.querySelectorAll(".view").forEach(el => { el.hidden = el.id !== current; });
+  document.querySelectorAll("[data-nav]").forEach(link => {
+    if (link.dataset.nav === (current === "feasibility" ? "workflow" : current)) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  });
+  if (focus) {
+    window.scrollTo(0,0);
+    byId(current + "-title").focus({preventScroll:true});
+  }
+}
+function openDocument(key, page) {
+  const doc = documents[key];
+  byId("document-title").textContent = doc.name;
+  byId("document-page").textContent = "Page " + (page || doc.page);
+  byId("document-text").textContent = doc.text;
+  byId("document").showModal();
+}
+function sourceButton(key,page,full) {
+  const doc = documents[key];
+  const name = ({energy:ui.report,a:ui.offerA,b:ui.offerB,c:ui.offerC,add:ui.annex})[key];
+  return '<button type="button" class="'+(full?"doc-link":"source")+'" data-doc="'+key+'" data-page="'+(page || doc.page)+'"><span>'+name+'</span> <span>p. '+(page || doc.page)+'</span></button>';
+}
+function nextStep(s) {
+  if (s.confirmed) return {title:"Review the brief for the owners’ meeting", text:"The board has confirmed the update. The brief for the owners’ meeting is ready.", details:"Check that the question for the meeting is clear and that owners can understand both options.", refs:[["add",1]]};
+  if (s.supplement) return {title:"Check and confirm the offer update", text:"The update says that Offer B includes work on the meter cabinet. The price stays at €28,900.", details:"Compare the update with Offer B, then confirm the information as the board.", refs:[["add",1],["b",3]]};
+  return {title:"Check if Offer B includes work on the meter cabinet", text:"Offer A includes this work. Offer B does not say if it is included.", details:"Ask Daklicht Fictief if the work is included in the €28,900 price. In this demo, you can add the sample offer update.", refs:[["a",3],["b",3]]};
+}
+const offers = {
+  a:{label:ui.offerA,company:"Zonnelus Fictief"},
+  b:{label:ui.offerB,company:"Daklicht Fictief"},
+  c:{label:ui.offerC,company:"Solardach Fictief"}
+};
+function activeOffers() {
+  return state.quoteAdded ? ["a","b","c"] : ["a","b"];
+}
+function comparisonRows() {
+  const [price,panels,capacity,output,meter,items,warranty,time] = ui.rows;
+  return [
+    {id:"price",label:price,a:ui.aPrice,b:ui.bPrice,c:ui.offer.price,page:3,core:true},
+    {id:"panels",label:panels,a:"36 × 450 Wp",b:"48 × 450 Wp",c:"42 × 450 Wp",page:2,core:true},
+    {id:"capacity",label:capacity,a:ui.aCapacity,b:ui.bCapacity,c:ui.offer.capacity,page:2,core:true},
+    {id:"output",label:output,a:ui.aOutput,b:ui.bOutput,c:ui.offer.output,page:2,core:true},
+    {id:"meter",label:meter,a:ui.offer.included,b:state.confirmed?ui.checked:state.supplement?ui.needsCheck:ui.missing,c:ui.offer.included,page:3,core:true,open:!state.confirmed},
+    {id:"items",label:items,a:ui.offer.items,b:ui.offer.items,c:ui.offer.items,page:3},
+    {id:"warranty",label:warranty,a:ui.offer.warranty,b:ui.bWarranty,c:ui.offer.warranty,page:3},
+    {id:"time",label:time,a:ui.aTime,b:ui.offer.time,c:ui.offer.time,page:3}
+  ];
+}
+function valueFor(row,key) {
+  return state.manualValues[key]?.[row.id] ?? row[key];
+}
+function renderComparison() {
+  const keys = activeOffers();
+  const rows = comparisonRows();
+  const detailed = expanded ?? (state.detail === "detailed");
+  const visibleRows = detailed ? rows : rows.filter(row=>row.core);
+  if (state.sort === "open") visibleRows.sort((a,b)=>Number(!!b.open)-Number(!!a.open));
+  const table = byId("comparison");
+  table.classList.toggle("three-offers",keys.length===3);
+  const header = table.createTHead();
+  header.replaceChildren();
+  const heading = header.insertRow();
+  function addHeading(text,scope,parent) {
+    const cell = document.createElement("th");
+    cell.scope = scope;
+    cell.textContent = text;
+    parent.append(cell);
+    return cell;
+  }
+  addHeading(ui.criterion,"col",heading);
+  for (const key of keys) {
+    const cell = addHeading("Option " + key.toUpperCase(),"col",heading);
+    const company = document.createElement("small");
+    company.textContent = offers[key].company;
+    cell.append(company);
+  }
+  const body = table.tBodies[0] || table.createTBody();
+  body.replaceChildren();
+  for (const row of visibleRows) {
+    const record = body.insertRow();
+    addHeading(row.label,"row",record);
+    for (const key of keys) {
+      const cell = record.insertCell();
+      const manual = Object.hasOwn(state.manualValues[key] || {},row.id);
+      const value = document.createElement("span");
+      value.textContent = valueFor(row,key) || "—";
+      if (row.open && key === "b") {
+        cell.classList.add("open-cell");
+        value.classList.add("open-text");
+      }
+      cell.append(value);
+      if (manual) {
+        const note = document.createElement("small");
+        note.className = "manual-tag";
+        note.textContent = ui.manual;
+        cell.append(note);
+      } else {
+        const annex = key === "b" && row.id === "meter" && state.supplement;
+        cell.insertAdjacentHTML("beforeend",sourceButton(annex?"add":key,annex?1:row.page));
+      }
+    }
+  }
+  byId("compare-mode").textContent = detailed ? ui.detailed : ui.compact;
+  const toggle = byId("toggle-compare");
+  toggle.textContent = detailed ? ui.fewer : ui.more;
+  toggle.setAttribute("aria-expanded",String(detailed));
+}
+
+function renderEditor() {
+  const key = byId("edit-offer").value;
+  const fields = byId("edit-fields");
+  fields.replaceChildren();
+  for (const row of comparisonRows()) {
+    const label = document.createElement("label");
+    label.textContent = row.label;
+    const input = document.createElement("input");
+    input.name = row.id;
+    input.maxLength = 150;
+    input.value = valueFor(row,key);
+    label.append(input);
+    fields.append(label);
+  }
+}
+function openEditor() {
+  const select = byId("edit-offer");
+  select.replaceChildren();
+  for (const key of activeOffers()) {
+    const option = document.createElement("option");
+    option.value = key;
+    option.textContent = offers[key].label + " · " + offers[key].company;
+    select.append(option);
+  }
+  renderEditor();
+  byId("edit-comparison").showModal();
+}
+function saveManualEntries(entries) {
+  const key = byId("edit-offer").value;
+  update({manualValues:{...state.manualValues,[key]:entries}});
+}
+function renderDashboard(advice, shown) {
+  const detailed = state.detail === "detailed";
+  const details = detailed && shown
+    ? '<p>'+advice.text+'</p><p>'+advice.details+'</p><div class="dashboard-sources">'+advice.refs.map(([key,page])=>sourceButton(key,page)).join("")+'</div>'
+    : "";
+  byId("dashboard-hint").innerHTML = '<h3>'+advice.title+'</h3>'+details;
+  byId("dashboard-show-hint").hidden = !detailed || shown;
+}
+function renderStep() {
+  const advice = nextStep(state);
+  const shown = state.delivery === "auto" || revealed;
+  renderDashboard(advice, shown);
+  const tasks = [
+    ["Read the solar potential report","Done","✓","done"],
+    ["Compare solar offers",state.confirmed?"Done":"In progress",state.confirmed?"✓":"2",state.confirmed?"done":"current"],
+    ["Prepare the choice",state.confirmed?"Brief ready for review":"Open","3",state.confirmed?"current":""]
+  ];
+  byId("progress").textContent = (state.confirmed?2:1)+" out of 3 done";
+  byId("tasks").innerHTML = tasks.map(([title,status,symbol,style])=>'<li><span class="task-icon '+style+'" aria-hidden="true">'+symbol+'</span><div><strong>'+title+'</strong><span class="task-state">'+status+'</span></div></li>').join("");
+  byId("hint").innerHTML = shown ? '<h3>'+advice.title+'</h3><p>'+advice.text+'</p>'+advice.refs.map(([key,page])=>sourceButton(key,page)).join("")+'<details '+(state.detail==="detailed"?"open":"")+'><summary>Why this step?</summary><p>'+advice.details+'</p></details>' : '<p>Your settings show suggestions on request.</p>';
+  byId("show-hint").hidden = shown;
+  byId("confirm").hidden = !state.supplement || state.confirmed;
+  byId("undo").hidden = !state.confirmed;
+  byId("brief").hidden = !state.confirmed;
+  byId("add-example").hidden = state.supplement;
+  byId("remove-example").hidden = !state.supplement;
+  renderProjectDocuments();
+  renderChat();
+  document.querySelectorAll("#preferences input").forEach(input=>{input.checked = state[input.name] === input.value;});
+  renderComparison();
+}
+function chatAnswer(question) {
+  const q = question.toLowerCase();
+  if (/solar.{0,3}panels?|photovoltaic/.test(q) && /check|install|work|learn|start|information/.test(q)) return solarAnswer();
+  if (/meter cabinet|scaffold|missing|offer update|next|outstanding|what.*do|\b2\.1\b/.test(q)) {
+    const step = nextStep(state);
+    return {text:step.title+". "+step.text,refs:step.refs,destination:"feasibility"};
+  }
+  if (/owners.{0,2} meeting|owners.{0,2} vote|\balv\b|vot(e|ing)|\bd2\b|decision|brief/.test(q)) return {text:"The board prepares a choice between the two options for the owners’ meeting. The brief should explain both options, estimated costs, open questions and what owners are being asked to choose. In this demo, the brief appears after the board confirms the offer update.",refs:[["energy",2],["a",3],["b",3]],destination:"feasibility"};
+  if (/grants?|subsid|financ|funding|loans?|reserve/.test(q)) return {text:"Funding is part of the Transaction phase. Start with a cost estimate and ask the board what the VvE can pay from its savings. You can look for current grants for VvEs on the RVO website. Check the conditions for your own project.",links:[["RVO grant information","https://www.rvo.nl/subsidies-financiering"]],destination:"workflow"};
+  if (/permits?|permissions?|omgev|building rules|listed building/.test(q)) return {text:"Check permits in the Transaction phase. For a real project, enter the building’s address in Omgevingsloket to check local rules. You can also ask the city of Eindhoven.",links:[["Omgevingsloket","https://omgevingswet.overheid.nl/"],["City of Eindhoven","https://www.eindhoven.nl/"]],destination:"workflow"};
+  if (/warrant/.test(q)) return {text:"Zonnelus Fictief offers a 25-year panel warranty. Daklicht Fictief offers 30 years. See page 3 of each offer.",refs:[["a",3],["b",3]],destination:"feasibility"};
+  if (/roof|grid|load|risks?|asbestos|shade|consider|shared.*(areas|electricity)/.test(q)) return {text:"Check the roof condition, how much weight it can carry, shade, the electrical connection and how much power the shared areas use. Ask the installer which of these checks are included in the offer. The report shows what the system would supply in the demo.",refs:[["energy",2]],destination:"feasibility"};
+  if (/output|cost|price|compare|comparison|company|companies|installer|offers?|option|panels?|kwp|kwh/.test(q)) return {text:"Zonnelus Fictief offers 36 panels (16.2 kWp) for €21,800 in Option A. Daklicht Fictief offers 48 panels (21.6 kWp) for €28,900 in Option B. The estimated yearly output is 13,800 kWh for A and 18,200 kWh for B. Page 2 shows the output estimates. Page 3 shows prices and what each offer includes.",refs:[["a",2],["a",3],["b",2],["b",3]],destination:"feasibility"};
+  if (/phase|process|workflow|start|documents?|where.*(info|find)|onboarding/.test(q)) return {text:"The project has four phases. In Onboarding, the board learns what the building needs. In In-depth, the board compares options. In Transaction, it deals with funding and permissions. In the last phase, the building work starts and the board checks the results. Open step 2.1 for the sample report and offers.",refs:[["energy",2]],destination:"workflow"};
+  return {text:"This demo can answer questions about the project phases, the two offers, the next to-do and the owners’ meeting. Try asking: ‘What’s missing from Offer B?’"};
+}
+const solarGuideUrl = "https://www.verbeterjehuis.nl/huis-met-vve/verbeteropties/zonnepanelen-voor-je-vve-hoe-werkt-het";
+
+function solarAnswer() {
+  return {text: ui.solarAnswer,links:[[ui.solarGuide,solarGuideUrl]]};
+}
+function sampleQuoteExchange(question) {
+  return [
+    {kind:"question",text:question,attachment:ui.quoteFile},
+    {kind:"answer",text:ui.quoteAnswer,refs:[["c","2–3"]],offer:true}
+  ];
+}
+
+const chatStorageKey = storageKey + "-chats";
+let chat = readChats();
+
+function readChats() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(chatStorageKey));
+    if (saved?.threads?.some(thread=>thread.id===saved.active)) return saved;
+  } catch {}
+  return {active:"solar",threads:[
+    {id:"solar",title:ui.solarThread,messages:[
+      {kind:"question",text:ui.prompts[0]},
+      {kind:"answer",...solarAnswer()}
+    ]},
+    {id:"offer",title:ui.quoteThread,messages:sampleQuoteExchange(ui.quoteQuestion)}
+  ]};
+}
+function saveChats() {
+  try { localStorage.setItem(chatStorageKey,JSON.stringify(chat)); } catch {}
+  renderChat();
+}
+function activeThread() {
+  return chat.threads.find(thread=>thread.id===chat.active);
+}
+function appendMessage(log,message) {
+  const bubble = document.createElement("div");
+  bubble.className = "message " + message.kind;
+  const body = document.createElement("p");
+  body.textContent = message.text;
+  bubble.append(body);
+  if (message.attachment) {
+    const file = document.createElement("span");
+    file.className = "chat-file";
+    file.textContent = message.attachment;
+    bubble.append(file);
+  }
+  if (message.refs) bubble.insertAdjacentHTML("beforeend",message.refs.map(([key,page])=>sourceButton(key,page)).join(""));
+  for (const [label,url] of message.links ?? []) {
+    const link = document.createElement("a");
+    link.className = "source";
+    link.textContent = label;
+    link.href = url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    bubble.append(link);
+  }
+  if (message.offer && state.quoteAdded) {
+    const status = document.createElement("p");
+    status.className = "import-status";
+    status.textContent = ui.imported;
+    bubble.append(status);
+  }
+  if (message.destination || (message.offer && state.quoteAdded)) {
+    const destination = message.destination || "feasibility";
+    const link = document.createElement("a");
+    link.className = "source";
+    link.href = "#" + destination;
+    link.textContent = message.offer ? ui.view : destination === "workflow" ? ui.workflowLink : ui.stepLink;
+    bubble.append(link);
+  }
+  if (message.offer && !state.quoteAdded) {
+    const button = document.createElement("button");
+    button.className = "secondary";
+    button.type = "button";
+    button.dataset.importQuote = "";
+    button.textContent = ui.import;
+    bubble.append(button);
+  }
+  log.append(bubble);
+}
+function renderChat() {
+  const history = byId("chat-threads");
+  history.replaceChildren();
+  for (const thread of chat.threads) {
+    const item = document.createElement("button");
+    item.type = "button";
+    item.className = "thread-button";
+    item.dataset.thread = thread.id;
+    if (thread.id === chat.active) item.setAttribute("aria-current","true");
+    item.textContent = thread.title;
+    item.title = thread.title;
+    history.append(item);
+  }
+  const thread = activeThread();
+  byId("thread-title").textContent = thread.title;
+  const log = byId("chat-log");
+  log.replaceChildren();
+  if (!thread.messages.length) {
+    appendMessage(log,{kind:"answer",text:ui.intro});
+  }
+  for (const message of thread.messages) {
+    appendMessage(log,message);
+  }
+  log.scrollTop = log.scrollHeight;
+}
+function recordExchange(messages) {
+  const thread = activeThread();
+  if (!thread.messages.length) thread.title = messages[0].text;
+  thread.messages.push(...messages);
+  saveChats();
+}
+function sendQuestion(question) {
+  question = question.trim().slice(0,500);
+  if (!question) return;
+  recordExchange([{kind:"question",text:question},{kind:"answer",...chatAnswer(question)}]);
+  byId("chat-input").value = "";
+  byId("chat-input").focus();
+}
+function useSampleQuote() {
+  update({quoteAdded:true});
+}
+function renderProjectDocuments() {
+  byId("docs").innerHTML = activeOffers().map(key=>sourceButton(key,null,true)).join("");
+  byId("supporting-docs").innerHTML = (state.supplement?["energy","add"]:["energy"])
+    .map(key=>sourceButton(key,null,true)).join("");
+  byId("remove-quote").hidden = !state.quoteAdded;
+  byId("manual-quote").disabled = state.quoteAdded;
+  byId("add-example").hidden = state.supplement;
+  byId("remove-example").hidden = !state.supplement;
+
+  const list = byId("brief-offers");
+  list.replaceChildren();
+  const rows = comparisonRows().filter(row=>["panels","capacity","price"].includes(row.id));
+  const keys = activeOffers();
+  for (const key of keys) {
+    const item = document.createElement("li");
+    const name = document.createElement("strong");
+    name.textContent = offers[key].label + " · " + offers[key].company;
+    item.append(name," · " + rows.map(row=>valueFor(row,key) || "—").join(", "));
+    list.append(item);
+  }
+  byId("brief-manual").hidden = !keys.some(key=>Object.keys(state.manualValues[key] || {}).length);
+  byId("brief-extra-source").hidden = !state.quoteAdded;
+  byId("brief-extra-source").textContent = ui.briefSource;
+}
+function renderWorkflow() {
+  byId("phase-grid").innerHTML = phases.map(([title,steps],index)=>{
+    const done = index === 0;
+    const phaseBadge = done ? '<span class="status done phase-status">✓ '+ui.done+'</span>' : "";
+    const rows = steps.map(([id,name])=>{
+      if (id === "2.1") return '<li class="current"><a href="#feasibility"><span>'+id+'</span><span>'+name+'<small>'+ui.stepCaption+'</small></span></a></li>';
+      const decision = id.startsWith("D");
+      const conditional = id.startsWith("C");
+      const marker = decision || conditional
+        ? '<span class="milestone-icon'+(conditional?' conditional':'')+'" role="img" aria-label="'+(conditional?ui.conditional:id==="D2"||id==="D4"?ui.vote:ui.decision)+'" title="'+(conditional?ui.conditional:id==="D2"||id==="D4"?ui.vote:ui.decision)+'">'+(conditional?'◇':'🗳︎')+'</span>'
+        : '<span class="step-id">'+id+'</span>';
+      const completion = done ? '<span class="row-completed"><span aria-hidden="true">✓</span> '+ui.done+'</span>' : "";
+      return '<li class="workflow-row'+(decision||conditional?' milestone':'')+'">'+marker+'<div><span>'+ (ui.headings[id] || name) +'</span>'+ (conditional ? '<small>'+ui.conditional+'</small>' : '')+completion+'</div></li>';
+    }).join("");
+    return '<article class="phase'+(index===1?' active':'')+'"><div class="phase-head"><p>Phase '+(index+1)+'</p>'+phaseBadge+'<h2>'+title+'</h2></div><ol>'+rows+'</ol></article>';
+  }).join("");
+}
+
+renderWorkflow();
+function changeProject(changes) {
+  revealed = false;
+  update(changes);
+}
+byId("open-settings").addEventListener("click",()=>byId("preferences").showModal());
+byId("preferences").addEventListener("change",event=>{
+  const {name,value} = event.target;
+  if (name === "delivery") revealed = false;
+  if (name === "detail") expanded = null;
+  if (name) update({[name]:value});
+});
+byId("toggle-compare").addEventListener("click",()=>{
+  expanded = !(expanded ?? (state.detail === "detailed"));
+  renderComparison();
+});
+byId("show-hint").addEventListener("click",()=>{revealed=true;renderStep();byId("hint").querySelector("button")?.focus();});
+byId("dashboard-show-hint").addEventListener("click",()=>{
+  revealed = true;
+  renderStep();
+  byId("dashboard-next-title").focus();
+});
+byId("add-example").addEventListener("click",()=>{
+  changeProject({supplement:true});
+  byId("project-add").close();
+  byId("confirm").focus();
+});
+byId("remove-example").addEventListener("click",()=>{
+  changeProject({supplement:false,confirmed:false});
+  byId("project-add").close();
+  byId("open-project-add").focus();
+});
+byId("confirm").addEventListener("click",()=>{changeProject({confirmed:true});byId("brief-title").focus();});
+byId("undo").addEventListener("click",()=>{changeProject({confirmed:false});byId("confirm").focus();});
+byId("reset").addEventListener("click",()=>{expanded=null;changeProject({supplement:false,confirmed:false,quoteAdded:false,manualValues:{}});});
+
+byId("open-project-add").addEventListener("click",()=>byId("project-add").showModal());
+byId("manual-quote").addEventListener("click",()=>{
+  useSampleQuote();
+  byId("project-add").close();
+  byId("remove-quote").focus();
+});
+byId("remove-quote").addEventListener("click",()=>{
+  update({quoteAdded:false});
+  byId("open-project-add").focus();
+});
+byId("new-chat").addEventListener("click",()=>{
+  const id = String(Date.now()) + "-" + chat.threads.length;
+  chat.threads.unshift({id,title:ui.newTitle,messages:[]});
+  chat.active = id;
+  saveChats();
+  byId("chat-input").value = "";
+  byId("chat-input").focus();
+});
+byId("open-chat-attachment").addEventListener("click",()=>byId("chat-attachment").showModal());
+byId("attach-example-quote").addEventListener("click",()=>{
+  recordExchange(sampleQuoteExchange(ui.quoteQuestion));
+  byId("chat-attachment").close();
+  byId("chat-input").focus();
+});
+
+byId("edit-values").addEventListener("click",openEditor);
+byId("edit-offer").addEventListener("change",renderEditor);
+byId("edit-form").addEventListener("submit",event=>{
+  event.preventDefault();
+  const key = byId("edit-offer").value;
+  const fields = new FormData(event.currentTarget);
+  const entries = Object.fromEntries(comparisonRows().flatMap(row=>{
+    const typed = fields.get(row.id).trim();
+    return typed === row[key] ? [] : [[row.id,typed]];
+  }));
+  saveManualEntries(entries);
+  byId("edit-comparison").close();
+  byId("edit-values").focus();
+});
+byId("restore-offer").addEventListener("click",()=>{
+  saveManualEntries({});
+  renderEditor();
+  byId("edit-offer").focus();
+});
+byId("chat-form").addEventListener("submit",event=>{event.preventDefault();sendQuestion(byId("chat-input").value);});
+document.addEventListener("click",event=>{
+  const source = event.target.closest("button[data-doc]");
+  if (source) openDocument(source.dataset.doc,source.dataset.page);
+  const example = event.target.closest("button[data-question]");
+  if (example) sendQuestion(example.dataset.question);
+  const threadButton = event.target.closest("button[data-thread]");
+  if (threadButton) {
+    chat.active = threadButton.dataset.thread;
+    saveChats();
+    byId("thread-title").focus();
+  }
+  if (event.target.closest("button[data-import-quote]")) {
+    useSampleQuote();
+    byId("chat-log").querySelector('a[href="#feasibility"]')?.focus();
+  }
+});
+window.addEventListener("hashchange",()=>showView(true));
+showView();
+renderStep();
+
+
+
+</script>
+</body></html>
+
