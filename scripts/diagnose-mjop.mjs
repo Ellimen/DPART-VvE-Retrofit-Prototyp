@@ -6,7 +6,7 @@ import { maxPdfBytes } from "../lib/mjop-schema.ts";
 
 const args = process.argv.slice(2);
 if (args.length !== 1 || args[0] === "--help") {
-  console.log('Usage: npm run diagnose:mjop -- --self-test\n   or: npm run diagnose:mjop -- "path/to/report.pdf"\nUses local Ollama only. It never writes to SQLite or calls OpenAI.');
+  console.log('Usage: npm run diagnose:pdf -- --self-test\n   or: npm run diagnose:pdf -- "path/to/report.pdf"\nUses local Ollama only. It never writes to SQLite or calls OpenAI.');
   process.exitCode = args[0] === "--help" ? 0 : 1;
 } else {
   try {

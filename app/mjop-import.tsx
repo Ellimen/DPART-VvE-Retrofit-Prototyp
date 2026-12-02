@@ -53,7 +53,7 @@ export function MjopImport({ onApplied }: { onApplied: () => void }) {
       const body = new FormData(); body.append("file", file);
       const response = await fetch("/api/mjop-import", { method: "POST", body, signal: currentController.signal });
       const data = await response.json();
-      if (!response.ok) { setDiagnostics(data.diagnostics ?? null); throw new Error(data.error ?? "The MJOP analysis failed."); }
+      if (!response.ok) { setDiagnostics(data.diagnostics ?? null); throw new Error(data.error ?? "The PDF analysis failed."); }
       if (currentController.signal.aborted) return;
       const result = data as ImportPreview;
       const currentDraft = latestDraft.current ?? draft;
@@ -63,7 +63,7 @@ export function MjopImport({ onApplied }: { onApplied: () => void }) {
       setMessage("Analysis complete. Check the proposals and their source pages before applying them.");
       requestAnimationFrame(() => statusRef.current?.focus());
     } catch (error) {
-      if (!currentController.signal.aborted) setError(error instanceof Error ? error.message : "The MJOP analysis failed. No data was changed.");
+      if (!currentController.signal.aborted) setError(error instanceof Error ? error.message : "The PDF analysis failed. No data was changed.");
     } finally { if (controller.current === currentController) { controller.current = null; setBusy(false); } }
   }
 
@@ -80,7 +80,7 @@ export function MjopImport({ onApplied }: { onApplied: () => void }) {
       setDraft(result);
       setPreview(null);
       setError("");
-      setMessage("Selected MJOP information added to the draft. Review 1.3, then use Save building data to update 2.1.1.");
+      setMessage("Selected PDF information added to the draft. Review 1.3, then use Save building data to update 2.1.1.");
       onApplied();
       requestAnimationFrame(() => statusRef.current?.focus());
     } catch (error) { setError(error instanceof Error ? error.message : "The selected data could not be applied. Your existing draft is unchanged."); }
@@ -90,8 +90,8 @@ export function MjopImport({ onApplied }: { onApplied: () => void }) {
   const sections = [...new Set(candidates.map((r) => r.section))];
 
   return <section className="card mjop-import" aria-labelledby="mjop-import-title">
-    <div className="row"><h2 id="mjop-import-title">Import an MJOP or DMJOP</h2><span className="status">{configuration?.provider === "Ollama" ? "Local AI import" : "AI-assisted import"}</span></div>
-    <p>Upload a maintenance report to prepare building data. You choose which extracted values to add before saving.</p>
+    <div className="row"><h2 id="mjop-import-title">Import building information from PDF</h2><span className="status">{configuration?.provider === "Ollama" ? "Local AI import" : "AI-assisted import"}</span></div>
+    <p>Upload any PDF to extract relevant building information, such as a maintenance plan, energy report, inspection or quotation. You choose which extracted values to add before saving.</p>
     {configuration && <p className="muted">{configuration.provider === "Ollama" ? "PDF text is read on the app's computer and analyzed by its local Ollama model. No OpenAI key or API credits are needed. Scans need a searchable text layer (OCR) first." : configuration.provider === "OpenAI" ? "The PDF is sent to OpenAI for analysis. API usage costs apply." : "Choose Ollama or OpenAI in the server configuration before importing."} Only the values you apply and save are stored in the building record. Keep the original PDF for future reference.</p>}
     {!configuration && !configError && <p role="status">Checking import availability…</p>}
     {configError && <p role="alert">{configError} <button type="button" className="quiet" onClick={() => void checkConfiguration()}>Retry</button></p>}
@@ -106,7 +106,7 @@ export function MjopImport({ onApplied }: { onApplied: () => void }) {
       <button type="button" className="secondary" disabled={busy} onClick={() => void checkConfiguration()}>Check again</button>
     </div>}
     <form className="import-upload" onSubmit={(event) => { event.preventDefault(); void analyse(); }}>
-      <label className="assessment-field"><span>MJOP PDF · up to 10 MB and {maxPdfPages} pages</span><input type="file" accept="application/pdf,.pdf" disabled={busy || saving || loading} onChange={(event) => { setFile(event.target.files?.[0] ?? null); setPreview(null); setChecked([]); setError(""); setDiagnostics(null); setMessage(""); setFresh(false); }} /></label>
+      <label className="assessment-field"><span>PDF · up to 10 MB and {maxPdfPages} pages</span><input type="file" accept="application/pdf,.pdf" disabled={busy || saving || loading} onChange={(event) => { setFile(event.target.files?.[0] ?? null); setPreview(null); setChecked([]); setError(""); setDiagnostics(null); setMessage(""); setFresh(false); }} /></label>
       <div className="assessment-buttons"><button type="submit" className="primary" disabled={!file || !configuration?.configured || busy || saving || !draft}>{busy ? "Analyzing PDF…" : "Analyze PDF"}</button>{busy && <button type="button" className="secondary" onClick={() => { controller.current?.abort(); setMessage("Analysis cancelled. No building data was changed."); }}>Cancel analysis</button>}{pdfUrl && <a className="secondary" href={pdfUrl} target="_blank" rel="noopener noreferrer">Open selected PDF</a>}</div>
     </form>
     <p className="import-message" role="status" aria-live="polite" ref={statusRef} tabIndex={-1}>{busy ? configuration?.provider === "Ollama" ? "Reading PDF text and analyzing it in small sections on your computer. The first run loads the model; longer reports can take several minutes. You can cancel at any time." : "Reading the report and preparing proposals. This can take a few minutes." : message}</p>
@@ -126,7 +126,7 @@ export function MjopImport({ onApplied }: { onApplied: () => void }) {
       <h3>Review extracted information</h3>
       <p className="muted">{preview.document.filename} · {preview.document.pageCount} pages · {preview.provider ? preview.provider + " · " : ""}{preview.model}. Check every proposed value and source quote against the PDF.</p>
       {!!preview.extraction.warnings.length && <aside className="example-output"><strong>Document checks</strong><ul>{preview.extraction.warnings.map((warning, i) => <li key={i}>{warning}</li>)}</ul></aside>}
-      <label className="import-fresh"><input type="checkbox" checked={fresh} onChange={(event) => { const value = event.target.checked; setFresh(value); setChecked(importCandidates(draft, preview, value).filter((r) => r.selected).map((r) => r.id)); }} /><span>Start a new building record from this MJOP. This replaces the current draft, including example data, when you apply the selection.</span></label>
+      <label className="import-fresh"><input type="checkbox" checked={fresh} onChange={(event) => { const value = event.target.checked; setFresh(value); setChecked(importCandidates(draft, preview, value).filter((r) => r.selected).map((r) => r.id)); }} /><span>Start a new building record from this PDF. This replaces the current draft, including example data, when you apply the selection.</span></label>
       {!fresh && <p>Existing building values are unchecked by default. Check a value to replace it. Matching components only receive missing information; existing entries are retained.</p>}
       {fresh && <p className="example-output">The saved record stays unchanged until you save the new draft. Unselected and missing information will be empty in the new record.</p>}
       <div className="assessment-buttons"><button type="button" className="secondary" onClick={() => setChecked(candidates.filter((r) => r.selected).map((r) => r.id))}>Select suggested entries</button><button type="button" className="quiet" onClick={() => setChecked([])}>Clear selection</button></div>

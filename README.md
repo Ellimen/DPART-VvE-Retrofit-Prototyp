@@ -20,9 +20,13 @@ Open **Project workflow → 2.1 Study feasibility** to access the five substeps:
 
 The dashboard shows the saved building name, homes and component count, progress and the next step. The simulated VvE chat answers questions about the fictional example and links to the relevant substeps. **Scenarios A–C, their estimates and the chat remain illustrative and are not recalculated from edited building data.** The feasibility pages display this distinction after a record is edited.
 
-## MJOP PDF import
+## Building PDF import
 
-In **1.3 Assess the building**, choose an MJOP/DMJOP PDF and select **Analyze PDF**. **Local Ollama is now the default.** No OpenAI key, payment card or API credits are needed for a downloaded local model. The existing proposal preview and SQLite storage are shared by both providers.
+In **1.3 Assess the building**, choose any PDF containing building information (for example an MJOP/DMJOP, energy report, inspection, quotation or specification) and select **Analyze PDF**. **Local Ollama is now the default.** No OpenAI key, payment card or API credits are needed for a downloaded local model. The existing proposal preview and SQLite storage are shared by both providers.
+
+The input document type is unrestricted: an energy report or quote does not need to be an MJOP/DMJOP. The model extracts only supported information into the existing form fields and extra properties; missing information remains unknown. Quoted actions/costs can be proposed without inventing a schedule or approval. Irrelevant PDFs can return no proposals with an explanatory warning.
+
+The building's **maintenance plan type** is separate from the input document type. Unambiguous full names such as `Meerjarenonderhoudsplan` and `Duurzaam Meerjarenonderhoudsplan` are normalized to MJOP/DMJOP while preserving the original page/quote. Other non-empty document/plan descriptions are retained in a sourced extra property and do not overwrite or invent a maintenance plan type. The parser does not coerce other field types or skip source checks. Existing size/page limits and the local text-layer/OCR limitation still apply.
 
 ### Local setup (Windows, macOS or Linux)
 
@@ -35,7 +39,7 @@ In **1.3 Assess the building**, choose an MJOP/DMJOP PDF and select **Analyze PD
 
    This model's Q4_K_M download is about 9.3 GB. It is the starting choice for a machine with an RTX 4080 and 32 GB RAM; actual speed and GPU memory use depend on the context size and other running applications. If necessary, use the smaller `qwen3:8b` model instead (`ollama pull qwen3:8b` and `OLLAMA_MJOP_MODEL=qwen3:8b`).
 3. Run `npm install` after updating the project, then `npm run dev`. Existing installations need the new PDF text-extraction dependency as well.
-4. Open **1.3 → Import an MJOP or DMJOP → Check again**. The app checks Ollama connectivity and local model metadata without running an analysis or downloading a model.
+4. Open **1.3 → Import building information from PDF → Check again**. The app checks Ollama connectivity and local model metadata without running an analysis or downloading a model.
 
 No `.env.local` is required for the defaults. If you already have this file, keep unrelated settings and add or update:
 
@@ -61,12 +65,12 @@ Source quotes are checked for presence in the supplied local text section after 
 
 ### Diagnose a failed local import
 
-Being able to discuss a PDF in a chat does not prove that its output meets this import's typed schema, cross-references and source-evidence rules. A completed model answer can still fail validation. The app now shows **Import diagnostics** with the failing section number, physical PDF pages, validation stage, field path and rule. Use **Copy diagnostics** to share this report. It deliberately omits PDF text, model output, unexpected object keys and extracted building values. Up to ten schema issues are shown. Data validation remains unchanged; failures do not save any data.
+Being able to discuss a PDF in a chat does not prove that its output meets this import's typed schema, cross-references and source-evidence rules. A completed model answer can still fail validation. The app now shows **Import diagnostics** with the failing section number, physical PDF pages, validation stage, field path and rule. Use **Copy diagnostics** to share this report. It deliberately omits PDF text, model output, unexpected object keys and extracted building values. Up to ten schema issues are shown. Validation and source checks still apply; failures do not save any data.
 
 To isolate the local importer from the web UI, run this in another terminal in the project root (Ollama must be running; Next.js does not need to be running):
 
 ```bash
-npm run diagnose:mjop -- --self-test
+npm run diagnose:pdf -- --self-test
 ```
 
 This generates a small two-page synthetic MJOP in memory, calls the real local model and validates the full response. It additionally checks that the synthetic building name and construction year were extracted. It prints a safe summary or the same structured diagnostic as the app and returns exit code 1 on failure. A passing self-test only establishes that this small example worked; it does not validate accuracy on a real maintenance report.
@@ -74,10 +78,10 @@ This generates a small two-page synthetic MJOP in memory, calls the real local m
 Then test the actual report:
 
 ```bash
-npm run diagnose:mjop -- "C:/Users/YourName/Downloads/report.pdf"
+npm run diagnose:pdf -- "C:/Users/YourName/Downloads/report.pdf"
 ```
 
-This command always selects local Ollama, even if MJOP_PROVIDER is set to openai. It reads optional local-model settings from .env.local, processes the supplied PDF without writing it or updating SQLite, and prints record counts rather than extracted values. Press Ctrl+C to cancel. A failure identifies the first failing section; subsequent sections are not analyzed. The previously failed model response is not retained, so rerun the analysis after updating to collect these details.
+The original `diagnose:mjop` command remains an alias. This command always selects local Ollama, even if MJOP_PROVIDER is set to openai. It reads optional local-model settings from .env.local, processes the supplied PDF without writing it or updating SQLite, and prints record counts rather than extracted values. Press Ctrl+C to cancel. A failure identifies the first failing section; subsequent sections are not analyzed. The previously failed model response is not retained, so rerun the analysis after updating to collect these details.
 
 - **json:** the response was not valid JSON.
 - **schema:** a type, allowed value, date, one-value rule, unique key or component reference failed.
@@ -93,7 +97,7 @@ The existing OpenAI path remains available only when explicitly selected with `M
 
 The preview groups proposals into building facts, components, maintenance, energy, notes and extra properties. Existing building values are unchecked by default; explicitly check one to replace it. Matching components receive only missing values, and existing maintenance/notes/properties are retained. Apply the selection to your draft, review the form, then **Save building data**. If the draft changed while the preview was open, the selection is refreshed before application. Matching uses conservative names, locations, dates and import IDs, so differently named items may still need manual consolidation.
 
-For a different building or to remove the fictional starting entries, explicitly choose **Start a new building record from this MJOP** in the preview. Only applying this selection replaces the draft; the SQLite record is unchanged until saved. Missing values remain unknown. Costs preserve the document's stated VAT basis in their source reference instead of guessing tax amounts. AI-imported technical records are marked **To check**.
+For a different building or to remove the fictional starting entries, explicitly choose **Start a new building record from this PDF** in the preview. Only applying this selection replaces the draft; the SQLite record is unchanged until saved. Missing values remain unknown. Costs preserve the document's stated VAT basis in their source reference instead of guessing tax amounts. AI-imported technical records are marked **To check**.
 
 The API currently allows one import at a time per Node process. It is intended for this private/local prototype, not an unauthenticated public upload service. Keep API routes behind the same private access as the workspace when deploying.
 

@@ -58,8 +58,34 @@ export class ExtractionValidationError extends Error {
   }
 }
 
+// Document type and maintenance-plan type are different things. Recognize only
+// unambiguous plan labels; keep all other descriptions as sourced properties.
+function normalizedPlanType(value: string): "MJOP" | "DMJOP" | null {
+  const label = value.normalize("NFKC").toLowerCase().replace(/[\s\-‐‑–—]+/g, "");
+  for (const [code, names] of [
+    ["MJOP", ["meerjarenonderhoudsplan", "meerjarigonderhoudsplan"]],
+    ["DMJOP", ["duurzaammeerjarenonderhoudsplan", "duurzamemeerjarenonderhoudsplan", "duurzaammeerjarigonderhoudsplan"]],
+  ] as const) {
+    const short = code.toLowerCase();
+    if (label === short || names.some((name) => [name, `${name}(${short})`, `${short}(${name})`].includes(label))) return code;
+  }
+  return null;
+}
+
 export function parseMjopExtraction(input: unknown, pageCount: number): MjopExtraction {
   const result = mjopExtractionSchema.parse(input);
+  result.facts = result.facts.filter((row) => {
+    if (row.field !== "maintenancePlan" || row.valueText === null || row.valueNumber !== null || !row.valueText.trim()) return true;
+    const plan = normalizedPlanType(row.valueText);
+    if (plan) { row.valueText = plan; return true; }
+    // Unknown document classifications must not imply that no maintenance plan
+    // exists. They do not alter the building's existing maintenance-plan field.
+    if (["unknown", "onbekend", "unbekannt", "not specified", "n/a"].includes(row.valueText.trim().toLowerCase())) return false;
+    const property = { componentKey: null, name: "Document / plan description", valueText: row.valueText, valueNumber: null, unit: "", page: row.page, quote: row.quote };
+    if (!result.properties.some((p) => p.componentKey === null && p.name === property.name && p.valueText === property.valueText && p.page === property.page && p.quote === property.quote)) result.properties.push(property);
+    return false;
+  });
+  if (result.properties.length > 100) throw new ExtractionValidationError("properties", "The extracted properties exceed the 100-entry limit. Split the document into smaller PDFs.", "record_limit");
   const keys = new Set<string>();
   for (const [i, row] of result.components.entries()) {
     if (keys.has(row.key)) throw new ExtractionValidationError(`components[${i}].key`, "The extracted component references are not unique.", "duplicate_reference");

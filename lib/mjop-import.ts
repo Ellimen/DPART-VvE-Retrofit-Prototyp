@@ -6,6 +6,7 @@ const norm = (value: string) => value.trim().replace(/\s+/g, " ").toLowerCase();
 const display = (value: unknown) => value === null || value === "" || value === undefined ? "Not recorded" : String(value);
 const rowId = (preview: ImportPreview, group: string, index: number) => "mjop-" + preview.document.sha256.slice(0, 16) + "-" + group + "-" + index;
 const source = (preview: ImportPreview, row: { page: number; quote: string }) => preview.document.filename + ", PDF p. " + row.page + " — " + row.quote;
+const matchesProperty = (a: { name: string; valueText: string | null }, b: { name: string; valueText: string | null }) => norm(a.name) === norm(b.name) && (norm(b.name) !== "document / plan description" || norm(a.valueText ?? "") === norm(b.valueText ?? ""));
 
 function componentMatch(a: Assessment, r: ImportPreview["extraction"]["components"][number]) {
   return a.components.find((c) => c.kind === r.kind && norm(c.name) === norm(r.name) && norm(c.location) === norm(r.location));
@@ -25,7 +26,7 @@ export function importCandidates(current: Assessment, preview: ImportPreview, fr
   e.maintenance.forEach((r, i) => result.push({ id: "maintenance-" + i, section: "Maintenance", title: r.action, proposed: [r.year ?? "Year unknown", r.cost === null ? "Cost unknown" : "€" + r.cost + " · " + r.costBasis, r.cycleYears === null ? "" : "Cycle " + r.cycleYears + " years"].filter(Boolean).join(" · "), existing: a.maintenance.some((c) => c.id === rowId(preview, "maintenance", i) || norm(c.action) === norm(r.action) && c.year === r.year) ? "A matching action and year already exist; an existing entry will be kept." : "New maintenance item", page: r.page, quote: r.quote, selected: !a.maintenance.some((c) => c.id === rowId(preview, "maintenance", i) || norm(c.action) === norm(r.action) && c.year === r.year) }));
   e.energy.forEach((r, i) => result.push({ id: "energy-" + i, section: "Energy", title: r.carrier + " · " + r.scope, proposed: display(r.amount) + " " + r.unit + " · " + (r.periodStart || "Start unknown") + " to " + (r.periodEnd || "End unknown"), existing: a.energy.some((c) => c.id === rowId(preview, "energy", i)) ? "Already imported" : "New energy record", page: r.page, quote: r.quote, selected: !a.energy.some((c) => c.id === rowId(preview, "energy", i)) }));
   e.notes.forEach((r, i) => result.push({ id: "notes-" + i, section: "Notes", title: "Building note", proposed: r.text, existing: a.notes.some((c) => c.id === rowId(preview, "note", i) || norm(c.text) === norm(r.text)) ? "A matching note already exists" : "New note", page: r.page, quote: r.quote, selected: !a.notes.some((c) => c.id === rowId(preview, "note", i) || norm(c.text) === norm(r.text)) }));
-  e.properties.forEach((r, i) => result.push({ id: "properties-" + i, section: "Extra properties", title: r.name, proposed: display(r.valueNumber ?? r.valueText) + (r.unit ? " " + r.unit : ""), existing: a.properties.some((c) => c.id === rowId(preview, "property", i) || norm(c.name) === norm(r.name)) ? "A matching property already exists; its value will be kept" : "New property", page: r.page, quote: r.quote, selected: !a.properties.some((c) => c.id === rowId(preview, "property", i) || norm(c.name) === norm(r.name)) }));
+  e.properties.forEach((r, i) => result.push({ id: "properties-" + i, section: "Extra properties", title: r.name, proposed: display(r.valueNumber ?? r.valueText) + (r.unit ? " " + r.unit : ""), existing: a.properties.some((c) => c.id === rowId(preview, "property", i) || matchesProperty(c, r)) ? "A matching property already exists; its value will be kept" : "New property", page: r.page, quote: r.quote, selected: !a.properties.some((c) => c.id === rowId(preview, "property", i) || matchesProperty(c, r)) }));
   return result;
 }
 
@@ -80,7 +81,7 @@ export function applyMjopImport(current: Assessment, preview: ImportPreview, che
   });
   e.properties.forEach((r, i) => {
     const componentId = reference(r.componentKey), id = rowId(preview, "property", i);
-    if (!selected.has("properties-" + i) || a.properties.some((c) => c.id === id || norm(c.name) === norm(r.name) && c.componentId === componentId)) return;
+    if (!selected.has("properties-" + i) || a.properties.some((c) => c.id === id || matchesProperty(c, r) && c.componentId === componentId)) return;
     a.properties.push({ id, componentId, name: r.name, valueText: r.valueText, valueNumber: r.valueNumber, unit: r.unit, source: source(preview, r) });
   });
   return parseAssessment(a);

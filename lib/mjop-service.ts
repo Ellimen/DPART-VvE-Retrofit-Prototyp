@@ -18,7 +18,7 @@ function providerFor(options: ServiceOptions) {
 // OpenAI is used only when explicitly selected. There is no cloud fallback.
 async function extractWithOpenAI(bytes: Uint8Array, filename: string, signal: AbortSignal, options: ServiceOptions) {
   const apiKey = options.apiKey ?? process.env.OPENAI_API_KEY;
-  if (!apiKey) throw new ImportError("MJOP import needs a server API key. Add OPENAI_API_KEY to .env.local and restart the app. Never paste the key into this form.", 503);
+  if (!apiKey) throw new ImportError("OpenAI PDF import needs a server API key. Add OPENAI_API_KEY to .env.local and restart the app. Never paste the key into this form.", 503);
   const model = options.model ?? process.env.OPENAI_MJOP_MODEL ?? defaultImportModel;
   const schema = z.toJSONSchema(mjopExtractionSchema);
   delete schema.$schema;
@@ -32,7 +32,7 @@ async function extractWithOpenAI(bytes: Uint8Array, filename: string, signal: Ab
         model, store: false, instructions: extractionInstructions, reasoning: { effort: "low" }, max_output_tokens: 24000,
         input: [{ role: "user", content: [
           { type: "input_file", filename, file_data: "data:application/pdf;base64," + Buffer.from(bytes).toString("base64") },
-          { type: "input_text", text: "Extract the MJOP/DMJOP into the schema. Cite physical PDF pages and short verbatim evidence. Keep unknown data unknown." },
+          { type: "input_text", text: "Extract supported building information from this PDF into the schema, regardless of document type. Cite physical PDF pages and short verbatim evidence. Keep unknown data unknown." },
         ] }],
         text: { format: { type: "json_schema", name: "mjop_building_import", strict: true, schema } },
       }),
@@ -77,7 +77,7 @@ export function createMjopImportHandlers(options: ServiceOptions = {}) {
   }
   async function POST(request: Request) {
     if (request.headers.get("sec-fetch-site") === "cross-site") return Response.json({ error: "Start the import from the prototype itself." }, { status: 403, headers });
-    if (analysing) return Response.json({ error: "An MJOP analysis is already running. Wait for it to finish before starting another." }, { status: 429, headers });
+    if (analysing) return Response.json({ error: "A PDF analysis is already running. Wait for it to finish before starting another." }, { status: 429, headers });
     if (Number(request.headers.get("content-length")) > maxPdfBytes + 1_000_000) return Response.json({ error: "Use a PDF of 10 MB or less." }, { status: 413, headers });
     analysing = true;
     try {
