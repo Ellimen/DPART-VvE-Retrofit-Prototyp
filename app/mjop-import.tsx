@@ -5,7 +5,7 @@ import { applyMjopImport, importCandidates } from "../lib/mjop-import";
 import { maxPdfBytes, maxPdfPages, type ImportPreview } from "../lib/mjop-schema";
 import { useAssessment } from "./assessment-state";
 
-type Configuration = { configured: boolean; provider: string; model: string };
+type Configuration = { configured: boolean; provider: string; model: string; message?: string };
 
 export function MjopImport({ onApplied }: { onApplied: () => void }) {
   const { draft, setDraft, loading, saving } = useAssessment();
@@ -89,21 +89,30 @@ export function MjopImport({ onApplied }: { onApplied: () => void }) {
   const sections = [...new Set(candidates.map((r) => r.section))];
 
   return <section className="card mjop-import" aria-labelledby="mjop-import-title">
-    <div className="row"><h2 id="mjop-import-title">Import an MJOP or DMJOP</h2><span className="status">AI-assisted import</span></div>
+    <div className="row"><h2 id="mjop-import-title">Import an MJOP or DMJOP</h2><span className="status">{configuration?.provider === "Ollama" ? "Local AI import" : "AI-assisted import"}</span></div>
     <p>Upload a maintenance report to prepare building data. You choose which extracted values to add before saving.</p>
-    <p className="muted">The PDF is sent to OpenAI for analysis. Only the values you apply and save are stored in the building record. Keep the original PDF for future reference.</p>
+    {configuration && <p className="muted">{configuration.provider === "Ollama" ? "PDF text is read on the app's computer and analyzed by its local Ollama model. No OpenAI key or API credits are needed. Scans need a searchable text layer (OCR) first." : configuration.provider === "OpenAI" ? "The PDF is sent to OpenAI for analysis. API usage costs apply." : "Choose Ollama or OpenAI in the server configuration before importing."} Only the values you apply and save are stored in the building record. Keep the original PDF for future reference.</p>}
     {!configuration && !configError && <p role="status">Checking import availability…</p>}
     {configError && <p role="alert">{configError} <button type="button" className="quiet" onClick={() => void checkConfiguration()}>Retry</button></p>}
-    {configuration && !configuration.configured && <div className="import-setup"><strong>AI import needs to be enabled on the server.</strong><p>Add <code>OPENAI_API_KEY</code> to <code>.env.local</code>, following <code>.env.example</code>, then restart the app. Keep the key on the server; do not enter it into a building field.</p><button type="button" className="secondary" onClick={() => void checkConfiguration()}>Check again</button></div>}
+    {configuration && <div className="import-setup">
+      <p role="status"><strong>{configuration.configured ? configuration.provider + " ready · " + configuration.model : "Import is not ready yet."}</strong>{configuration.message && <> {configuration.message}</>}</p>
+      {configuration.provider === "Ollama" && <details open={!configuration.configured}><summary>Set up the local model</summary><ol>
+        <li>Install and start <a href="https://ollama.com/download" target="_blank" rel="noopener noreferrer">Ollama</a> on the same computer that runs this app.</li>
+        <li>In a terminal, download the configured model: <code>ollama pull {configuration.model}</code>. This is a one-time download; the default Qwen3 14B model is about 9.3 GB.</li>
+        <li>Select <strong>Check again</strong>. Once the model is ready, choose your PDF and analyze it.</li>
+      </ol><p>Local models only. This import blocks cloud models and never falls back to OpenAI. If you change the model, set <code>OLLAMA_MJOP_MODEL</code> in <code>.env.local</code> and restart the app.</p></details>}
+      {configuration.provider === "OpenAI" && !configuration.configured && <p>Add <code>OPENAI_API_KEY</code> to <code>.env.local</code> and restart the app, or set <code>MJOP_PROVIDER=ollama</code> to use a local model.</p>}
+      <button type="button" className="secondary" disabled={busy} onClick={() => void checkConfiguration()}>Check again</button>
+    </div>}
     <form className="import-upload" onSubmit={(event) => { event.preventDefault(); void analyse(); }}>
       <label className="assessment-field"><span>MJOP PDF · up to 10 MB and {maxPdfPages} pages</span><input type="file" accept="application/pdf,.pdf" disabled={busy || saving || loading} onChange={(event) => { setFile(event.target.files?.[0] ?? null); setPreview(null); setChecked([]); setError(""); setMessage(""); setFresh(false); }} /></label>
       <div className="assessment-buttons"><button type="submit" className="primary" disabled={!file || !configuration?.configured || busy || saving || !draft}>{busy ? "Analyzing PDF…" : "Analyze PDF"}</button>{busy && <button type="button" className="secondary" onClick={() => { controller.current?.abort(); setMessage("Analysis cancelled. No building data was changed."); }}>Cancel analysis</button>}{pdfUrl && <a className="secondary" href={pdfUrl} target="_blank" rel="noopener noreferrer">Open selected PDF</a>}</div>
     </form>
-    <p className="import-message" role="status" aria-live="polite" ref={statusRef} tabIndex={-1}>{busy ? "Reading the report and preparing proposals. This can take a few minutes." : message}</p>
+    <p className="import-message" role="status" aria-live="polite" ref={statusRef} tabIndex={-1}>{busy ? configuration?.provider === "Ollama" ? "Reading PDF text and analyzing it in small sections on your computer. The first run loads the model; longer reports can take several minutes. You can cancel at any time." : "Reading the report and preparing proposals. This can take a few minutes." : message}</p>
     {error && <div className="form-error import-error" role="alert">{error}</div>}
     {preview && draft && <div className="import-preview">
       <h3>Review extracted information</h3>
-      <p className="muted">{preview.document.filename} · {preview.document.pageCount} pages · {preview.model}. Source quotes and page references are AI-generated; compare them with the PDF.</p>
+      <p className="muted">{preview.document.filename} · {preview.document.pageCount} pages · {preview.provider ? preview.provider + " · " : ""}{preview.model}. Check every proposed value and source quote against the PDF.</p>
       {!!preview.extraction.warnings.length && <aside className="example-output"><strong>Document checks</strong><ul>{preview.extraction.warnings.map((warning, i) => <li key={i}>{warning}</li>)}</ul></aside>}
       <label className="import-fresh"><input type="checkbox" checked={fresh} onChange={(event) => { const value = event.target.checked; setFresh(value); setChecked(importCandidates(draft, preview, value).filter((r) => r.selected).map((r) => r.id)); }} /><span>Start a new building record from this MJOP. This replaces the current draft, including example data, when you apply the selection.</span></label>
       {!fresh && <p>Existing building values are unchecked by default. Check a value to replace it. Matching components only receive missing information; existing entries are retained.</p>}

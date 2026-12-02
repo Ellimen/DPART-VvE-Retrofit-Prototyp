@@ -2,7 +2,8 @@ import { createMjopImportHandlers } from "../../../lib/mjop-service.ts";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 180;
+// Local PDF batches may take several minutes; no cloud fallback is used.
+export const maxDuration = 1800;
 
 const handlers = createMjopImportHandlers();
 export const GET = handlers.GET;

@@ -22,18 +22,46 @@ The dashboard shows the saved building name, homes and component count, progress
 
 ## MJOP PDF import
 
-In **1.3 Assess the building**, choose an MJOP/DMJOP PDF and select **Analyze PDF**. The report is sent to OpenAI using the Responses API and strict Structured Outputs. The default model is `gpt-6.2-sol`; the provider call is isolated in `lib/mjop-service.ts`, so a local extractor can be added later without changing the preview or storage model. The first implementation uses OpenAI only.
+In **1.3 Assess the building**, choose an MJOP/DMJOP PDF and select **Analyze PDF**. **Local Ollama is now the default.** No OpenAI key, payment card or API credits are needed for a downloaded local model. The existing proposal preview and SQLite storage are shared by both providers.
 
-To enable it:
+### Local setup (Windows, macOS or Linux)
 
-1. Copy `.env.example` to `.env.local` in the project root.
-2. Set `OPENAI_API_KEY` to a key from your OpenAI API project. Keep the key on the server; never use a `NEXT_PUBLIC_` variable or commit the actual `.env.local` file.
-3. Optionally set `OPENAI_MJOP_MODEL` to another model that accepts PDF/image input, Structured Outputs and low reasoning effort.
-4. Restart `npm run dev` (or your production Node server).
+1. Install [Ollama](https://ollama.com/download) and start it on the **same computer as the Next.js server**.
+2. Download the default model once:
 
-The form shows whether an API key is configured; this does not verify its quota or model access. Model calls can incur API usage costs. There is no model call until the user starts analysis. The API request sets `store: false` and sends the PDF inline, without creating an OpenAI Files API upload. This setting does not imply zero provider-side retention; the API project's data handling settings still apply. The original PDF is not saved by this prototype. Keep your original file: the preview opens it locally, and accepted values retain its filename, PDF page and a short source extract.
+   ```bash
+   ollama pull qwen3:14b
+   ```
 
-The importer accepts PDFs up to **10 MB and 80 pages**, including scans if the model can read them. It validates PDF structure and page count before a model call, validates the extracted schema and source-page bounds afterwards, and rejects incomplete or malformed responses. Reading accuracy and source quotes still require review; they are not independently verified. An import may be incomplete even when its schema is valid. Review the report and warnings before using its values.
+   This model's Q4_K_M download is about 9.3 GB. It is the starting choice for a machine with an RTX 4080 and 32 GB RAM; actual speed and GPU memory use depend on the context size and other running applications. If necessary, use the smaller `qwen3:8b` model instead (`ollama pull qwen3:8b` and `OLLAMA_MJOP_MODEL=qwen3:8b`).
+3. Run `npm install` after updating the project, then `npm run dev`. Existing installations need the new PDF text-extraction dependency as well.
+4. Open **1.3 → Import an MJOP or DMJOP → Check again**. The app checks Ollama connectivity and local model metadata without running an analysis or downloading a model.
+
+No `.env.local` is required for the defaults. If you already have this file, keep unrelated settings and add or update:
+
+```dotenv
+MJOP_PROVIDER=ollama
+OLLAMA_BASE_URL=http://127.0.0.1:11434
+OLLAMA_MJOP_MODEL=qwen3:14b
+```
+
+Restart Next.js after changing these settings. A previously configured `OPENAI_API_KEY` is ignored in local mode. If `ollama` is not recognized in a Windows terminal after installation, open a new terminal. If Ollama is not already running as an app/service, start it with `ollama serve` in a separate terminal.
+
+Only loopback Ollama addresses and downloaded GGUF text models are accepted. The importer checks `/api/show` for remote-model metadata before sending any PDF text; cloud-tagged models and remote aliases are blocked. It never falls back to OpenAI. To disable cloud features for Ollama itself as well, set `OLLAMA_NO_CLOUD=1` in the environment of the **Ollama process**, then restart Ollama (setting it only in Next.js's `.env.local` does not configure a separately running Ollama app). See the [Ollama local FAQ](https://docs.ollama.com/faq).
+
+The local app reads each PDF page's text layer with `unpdf`, preserving physical page numbers. It sends small text sections sequentially to the local model with a strict JSON schema, then combines their results. It uses a 16,384-token context and disables Qwen's thinking output for this extraction task. Large pages are split with overlap instead of silently truncated. A section timeout, invalid response, unsupported source page, missing source quote or excessive combined record count rejects the whole analysis. Cancellation aborts the active model request. The overall local time limit is 30 minutes and each model section is limited to five minutes. Run this prototype directly on your computer; a hosted server cannot reach Ollama on your laptop through its own `localhost`.
+
+### PDF limitations and review
+
+Both providers accept PDFs up to **10 MB and 80 pages**. Local import additionally limits extracted text to 60,000 characters per page and 500,000 per document; split larger reports. The PDF bytes/text are processed in memory and the original PDF is not saved by this prototype. Keep your original file: the preview opens it locally, and accepted values retain its filename, PDF page and a short source extract.
+
+**Local import currently reads selectable PDF text only.** It does not interpret images, drawings or visual table layout. Image-only scans need local OCR first (export a searchable PDF, then import it). Pages with little/no text are explicitly listed in the preview warnings; reports without usable text are rejected. Table columns, maintenance years, quantities and VAT/cost bases must be checked against the original. This is especially important when extracting multi-column maintenance schedules.
+
+Source quotes are checked for presence in the supplied local text section after whitespace normalization; this does **not** verify the interpretation of a fact. Model output may still be wrong or incomplete. Repeated components are matched conservatively by kind, name and location; the first source is retained, and additional/conflicting details are flagged for manual review rather than attaching a misleading quote from another page. Conflicting building facts keep the first proposal and show a warning with both pages. Review all proposals before saving.
+
+### Optional OpenAI provider
+
+The existing OpenAI path remains available only when explicitly selected with `MJOP_PROVIDER=openai`. Set `OPENAI_API_KEY` and optionally `OPENAI_MJOP_MODEL` in the server's `.env.local`; never use a `NEXT_PUBLIC_` variable for keys or commit the actual `.env.local`. The default cloud model is `gpt-6.2-sol`. Cloud use sends the PDF inline to the Responses API and incurs API usage costs; it can also handle scans when the selected model can read them. Its request sets `store: false`, which does not imply zero provider-side retention. The API project's data handling settings still apply. The availability check for OpenAI confirms that a key is set, without verifying quota or model access.
 
 The preview groups proposals into building facts, components, maintenance, energy, notes and extra properties. Existing building values are unchecked by default; explicitly check one to replace it. Matching components receive only missing values, and existing maintenance/notes/properties are retained. Apply the selection to your draft, review the form, then **Save building data**. If the draft changed while the preview was open, the selection is refreshed before application. Matching uses conservative names, locations, dates and import IDs, so differently named items may still need manual consolidation.
 
@@ -58,7 +86,7 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000). Run `npm run build` to create a production build and `npm start` to serve it.
 
-Run `npm test` for persistence, concurrency, validation, transaction, PDF validation and import merge checks, and `npm run typecheck` for TypeScript validation. Tests create temporary databases and do not touch the workspace data. Import tests generate PDFs and mock the provider response; they do not call a live model, require a key or verify model extraction accuracy on real MJOPs.
+Run `npm test` for persistence, concurrency, validation, transaction, PDF validation and import merge checks, and `npm run typecheck` for TypeScript validation. Tests create temporary databases and do not touch the workspace data. Import tests read generated PDFs with the real local PDF parser and mock the model responses. They cover local-only routing, readiness, batching, physical source pages, evidence checks, merge conflicts, scan/OCR messages, incomplete output and cancellation, as well as the existing OpenAI path. They do not call a live model, require a key or verify model extraction accuracy on real MJOPs.
 
 The [original standalone HTML demo](firstPrototype/VvE_Renovation_Prototype.html) documents an earlier design.
 

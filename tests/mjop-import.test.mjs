@@ -120,7 +120,7 @@ function response(data, status = "completed") {
 
 test("PDF analysis sends a schema and inline PDF, and returns a validated preview without saving", async () => {
   let calls = 0;
-  const handlers = createMjopImportHandlers({ apiKey: "test-secret", model: "test-model", fetcher: async (url, options) => {
+  const handlers = createMjopImportHandlers({ provider: "openai", apiKey: "test-secret", model: "test-model", fetcher: async (url, options) => {
     calls++;
     assert.equal(url, "https://api.openai.com/v1/responses");
     assert.equal(options.headers.Authorization, "Bearer test-secret");
@@ -145,7 +145,7 @@ test("PDF analysis sends a schema and inline PDF, and returns a validated previe
 });
 
 test("invalid documents, excessive size/pages and cross-site requests never call the model", async () => {
-  const handlers = createMjopImportHandlers({ apiKey: "test", fetcher: async () => { throw new Error("must not call"); } });
+  const handlers = createMjopImportHandlers({ provider: "openai", apiKey: "test", fetcher: async () => { throw new Error("must not call"); } });
   assert.equal((await handlers.POST(upload(new Uint8Array([1, 2]), "bad.txt"))).status, 400);
   assert.equal((await handlers.POST(upload(new Uint8Array([1, 2])))).status, 400);
   assert.equal((await handlers.POST(upload(new Uint8Array()))).status, 413);
@@ -155,7 +155,7 @@ test("invalid documents, excessive size/pages and cross-site requests never call
 });
 
 test("missing API credentials are reported without accepting a paid request", async () => {
-  const handlers = createMjopImportHandlers({ apiKey: "", fetcher: async () => { throw new Error("must not call"); } });
+  const handlers = createMjopImportHandlers({ provider: "openai", apiKey: "", fetcher: async () => { throw new Error("must not call"); } });
   assert.equal((await (await handlers.GET()).json()).configured, false);
   assert.equal((await handlers.POST(upload(await pdfBytes()))).status, 503);
 });
@@ -163,7 +163,7 @@ test("missing API credentials are reported without accepting a paid request", as
 test("invalid or partial model output is rejected rather than being imported", async () => {
   const bytes = await pdfBytes();
   for (const value of ["bad JSON", "bad schema", "bad page", "partial", "refusal"]) {
-    const handlers = createMjopImportHandlers({ apiKey: "test", fetcher: async () => {
+    const handlers = createMjopImportHandlers({ provider: "openai", apiKey: "test", fetcher: async () => {
       if (value === "bad JSON") return Response.json({ status: "completed", output: [{ type: "message", content: [{ type: "output_text", text: "not JSON" }] }] });
       if (value === "bad schema") return response({ arbitrary: "data" });
       if (value === "bad page") { const data = extraction(); data.facts[0].page = 3; return response(data); }
@@ -176,7 +176,7 @@ test("invalid or partial model output is rejected rather than being imported", a
 
 test("provider failures do not expose secrets and the next request can retry", async () => {
   let calls = 0;
-  const handlers = createMjopImportHandlers({ apiKey: "test-secret", fetcher: async () => { calls++; return Response.json({ error: "private test-secret" }, { status: 401 }); } });
+  const handlers = createMjopImportHandlers({ provider: "openai", apiKey: "test-secret", fetcher: async () => { calls++; return Response.json({ error: "private test-secret" }, { status: 401 }); } });
   const bytes = await pdfBytes();
   const first = await handlers.POST(upload(bytes));
   assert.equal(first.status, 502);
@@ -190,7 +190,7 @@ test("simultaneous imports are rejected instead of starting duplicate model requ
   const pending = new Promise((resolve) => { release = resolve; });
   let started;
   const waiting = new Promise((resolve) => { started = resolve; });
-  const handlers = createMjopImportHandlers({ apiKey: "test", fetcher: async () => { started(); await pending; return response(extraction()); } });
+  const handlers = createMjopImportHandlers({ provider: "openai", apiKey: "test", fetcher: async () => { started(); await pending; return response(extraction()); } });
   const bytes = await pdfBytes();
   const first = handlers.POST(upload(bytes));
   await waiting;

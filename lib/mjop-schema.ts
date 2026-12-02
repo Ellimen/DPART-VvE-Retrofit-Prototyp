@@ -37,7 +37,7 @@ export const mjopExtractionSchema = z.strictObject({
 export type MjopExtraction = z.infer<typeof mjopExtractionSchema>;
 export type ImportPreview = {
   document: { filename: string; sha256: string; pageCount: number };
-  extraction: MjopExtraction; model: string; createdAt: string;
+  extraction: MjopExtraction; model: string; provider?: "Ollama" | "OpenAI"; createdAt: string;
 };
 
 export function parseMjopExtraction(input: unknown, pageCount: number): MjopExtraction {
