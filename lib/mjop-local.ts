@@ -1,7 +1,7 @@
 import * as z from "zod";
 import { getDocumentProxy } from "unpdf";
-import { extractionInstructions, ImportError } from "./mjop-common.ts";
-import { mjopExtractionSchema, parseMjopExtraction, type MjopExtraction } from "./mjop-schema.ts";
+import { extractionInstructions, extractionIssues, ImportError } from "./mjop-common.ts";
+import { mjopExtractionSchema, parseMjopExtraction, type MjopExtraction, type ImportDiagnostics } from "./mjop-schema.ts";
 
 export const defaultLocalModel = "qwen3:14b";
 const batchCharacters = 9000;
@@ -101,11 +101,13 @@ const normalized = (text: string) => evidenceText(text).toLowerCase();
 
 // Validate references against the exact batch; this checks quote presence, not
 // whether the model interpreted the quoted fact correctly. Human review remains.
-function checkEvidence(data: MjopExtraction, batch: PageText[]) {
-  for (const field of listFields) for (const row of data[field]) {
+function checkEvidence(data: MjopExtraction, batch: PageText[], context: Omit<ImportDiagnostics, "stage" | "issues">) {
+  for (const field of listFields) for (const [i, row] of data[field].entries()) {
     const quote = evidenceText(row.quote);
     if (quote.length < 3 || !batch.some((p) => p.page === row.page && evidenceText(p.text).includes(quote))) {
-      throw new ImportError("The local model returned a source quote or page that could not be found in its PDF section. No partial data was imported. Try a shorter report or review it manually.", 422);
+      throw new ImportError("The local model returned a source quote or page that could not be found in its PDF section. No partial data was imported. Try a shorter report or review it manually.", 422, {
+        ...context, stage: "evidence", issues: [{ path: `${field}[${i}].quote`, code: "source_not_found", message: "The source quote was not found on the stated page in this section. Check the original PDF; no quote text is included in this report." }],
+      });
     }
   }
 }
@@ -169,8 +171,9 @@ export async function extractWithOllama(bytes: Uint8Array, pageCount: number, re
     if (unreadPages.length) warnings.push("PDF pages with little or no readable text: " + unreadPages.join(", ") + ". Available text is included; image-only content cannot be read. Use local OCR if these pages contain scans.");
     const schema = z.toJSONSchema(mjopExtractionSchema); delete schema.$schema;
     const parts: MjopExtraction[] = [];
-    for (const batch of batches) {
+    for (const [batchIndex, batch] of batches.entries()) {
       signal.throwIfAborted();
+      const context = { provider: "Ollama" as const, model: settings.model, section: batchIndex + 1, sectionCount: batches.length, pages: [...new Set(batch.map((p) => p.page))] };
       let response: Response;
       try {
         response = await (options.fetcher ?? fetch)(settings.baseUrl + "/api/chat", {
@@ -197,11 +200,16 @@ export async function extractWithOllama(bytes: Uint8Array, pageCount: number, re
       try { output = await response.json(); }
       catch { throw new ImportError("Ollama returned an unreadable response. No partial data was imported.", 422); }
       if (!output || output.remote_host || output.remote_model) throw new ImportError("Ollama reported a remote model. Local import was stopped; disable Ollama cloud features before retrying.", 503);
-      if (output.done !== true || output.done_reason !== "stop" || !output.message?.content) throw new ImportError("The local model did not finish its extraction. Try a shorter PDF; no partial data was imported.", 422);
+      if (output.done !== true || output.done_reason !== "stop" || !output.message?.content) throw new ImportError("The local model did not finish its extraction. Try a shorter PDF; no partial data was imported.", 422, {
+        ...context, stage: "model_output", issues: [{ path: "$", code: output.done_reason === "length" ? "output_limit" : "incomplete_output", message: output.done_reason === "length" ? "The model reached its output token limit before completing the JSON response." : "The model did not return a completed text response." }],
+      });
+      let rawData: unknown;
+      try { rawData = JSON.parse(output.message.content); }
+      catch { throw new ImportError("The local model returned invalid JSON. No partial data was imported.", 422, { ...context, stage: "json", issues: [{ path: "$", code: "invalid_json", message: "The response is not a valid JSON document. Raw model output is omitted from this diagnostic report." }] }); }
       let data: MjopExtraction;
-      try { data = parseMjopExtraction(JSON.parse(output.message.content), pageCount); }
-      catch { throw new ImportError("The local model returned invalid building data. Try a shorter PDF or review it manually. No partial data was imported.", 422); }
-      checkEvidence(data, batch);
+      try { data = parseMjopExtraction(rawData, pageCount); }
+      catch (error) { throw new ImportError("The local model returned invalid building data. See the diagnostic details for the section and fields that failed validation. No partial data was imported.", 422, { ...context, stage: "schema", issues: extractionIssues(error) }); }
+      checkEvidence(data, batch, context);
       if (listFields.some((field) => data[field].length === (field === "facts" ? 30 : 100))) data.warnings.push("A PDF section reached the record limit. Check for additional entries or split the report.");
       parts.push(data);
     }

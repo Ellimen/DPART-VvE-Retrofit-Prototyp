@@ -40,31 +40,58 @@ export type ImportPreview = {
   extraction: MjopExtraction; model: string; provider?: "Ollama" | "OpenAI"; createdAt: string;
 };
 
+export type ImportDiagnostics = {
+  stage: "json" | "schema" | "evidence" | "model_output" | "merge";
+  provider: "Ollama" | "OpenAI";
+  model: string;
+  section?: number;
+  sectionCount?: number;
+  pages?: number[];
+  issues: { path: string; code: string; message: string }[];
+};
+
+export class ExtractionValidationError extends Error {
+  path: string;
+  code: string;
+  constructor(path: string, message: string, code = "invalid_value") {
+    super(message); this.path = path; this.code = code;
+  }
+}
+
 export function parseMjopExtraction(input: unknown, pageCount: number): MjopExtraction {
   const result = mjopExtractionSchema.parse(input);
-  const keys = new Set(result.components.map((r) => r.key));
-  if (keys.size !== result.components.length) throw new Error("The extracted component references are not unique.");
-  const fields = new Set(result.facts.map((r) => r.field));
-  if (fields.size !== result.facts.length) throw new Error("The PDF contains conflicting building values. Review the document manually.");
-  for (const list of [result.facts, result.components, result.maintenance, result.energy, result.notes, result.properties]) {
-    for (const r of list) {
-      if (r.page > pageCount) throw new Error("An extracted source page is outside the document.");
-      if ("componentKey" in r && r.componentKey !== null && !keys.has(r.componentKey)) throw new Error("An extracted component reference could not be resolved.");
+  const keys = new Set<string>();
+  for (const [i, row] of result.components.entries()) {
+    if (keys.has(row.key)) throw new ExtractionValidationError(`components[${i}].key`, "The extracted component references are not unique.", "duplicate_reference");
+    keys.add(row.key);
+  }
+  const fields = new Set<string>();
+  for (const [i, row] of result.facts.entries()) {
+    if (fields.has(row.field)) throw new ExtractionValidationError(`facts[${i}].field`, "The PDF contains conflicting building values. Review the document manually.", "duplicate_field");
+    fields.add(row.field);
+  }
+  for (const field of ["facts", "components", "maintenance", "energy", "notes", "properties"] as const) {
+    for (const [i, row] of result[field].entries()) {
+      if (row.page > pageCount) throw new ExtractionValidationError(`${field}[${i}].page`, "An extracted source page is outside the document.", "page_out_of_bounds");
+      if ("componentKey" in row && row.componentKey !== null && !keys.has(row.componentKey)) throw new ExtractionValidationError(`${field}[${i}].componentKey`, "An extracted component reference could not be resolved. Declare the component in the same section or use null.", "unresolved_reference");
     }
   }
-  for (const r of result.facts) {
-    const numeric = ["constructionYear", "homes", "floorAreaM2"].includes(r.field);
-    if (numeric ? r.valueNumber === null || r.valueText !== null : r.valueText === null || r.valueNumber !== null || !r.valueText.trim()) throw new Error("An extracted building value has the wrong type.");
-    if (r.field === "constructionYear" && (!Number.isInteger(r.valueNumber) || r.valueNumber! < 1000 || r.valueNumber! > 2200)) throw new Error("The extracted construction year is invalid.");
-    if (r.field === "homes" && (!Number.isInteger(r.valueNumber) || r.valueNumber! < 1 || r.valueNumber! > 100000)) throw new Error("The extracted number of homes is invalid.");
-    if (["name", "city"].includes(r.field) && r.valueText!.length > 200) throw new Error("The extracted name or city is too long.");
-    if (r.field === "address" && r.valueText!.length > 300) throw new Error("The extracted address is too long.");
-    if (r.field === "maintenancePlan" && !["MJOP", "DMJOP"].includes(r.valueText!)) throw new Error("The extracted plan type is invalid.");
-    if (r.field === "assessmentDate" && !validDate(r.valueText!)) throw new Error("The extracted assessment date is invalid.");
+  for (const [i, row] of result.facts.entries()) {
+    const path = `facts[${i}]`;
+    const numeric = ["constructionYear", "homes", "floorAreaM2"].includes(row.field);
+    if (numeric ? row.valueNumber === null || row.valueText !== null : row.valueText === null || row.valueNumber !== null || !row.valueText.trim()) throw new ExtractionValidationError(path, numeric ? "This building fact requires valueNumber and valueText must be null." : "This building fact requires non-empty valueText and valueNumber must be null.", "fact_value_type");
+    if (row.field === "constructionYear" && (!Number.isInteger(row.valueNumber) || row.valueNumber! < 1000 || row.valueNumber! > 2200)) throw new ExtractionValidationError(path + ".valueNumber", "The construction year must be an integer between 1000 and 2200.");
+    if (row.field === "homes" && (!Number.isInteger(row.valueNumber) || row.valueNumber! < 1 || row.valueNumber! > 100000)) throw new ExtractionValidationError(path + ".valueNumber", "The number of homes must be an integer between 1 and 100000.");
+    if (["name", "city"].includes(row.field) && row.valueText!.length > 200) throw new ExtractionValidationError(path + ".valueText", "The extracted name or city exceeds 200 characters.");
+    if (row.field === "address" && row.valueText!.length > 300) throw new ExtractionValidationError(path + ".valueText", "The extracted address exceeds 300 characters.");
+    if (row.field === "maintenancePlan" && !["MJOP", "DMJOP"].includes(row.valueText!)) throw new ExtractionValidationError(path + ".valueText", "The plan type must be MJOP or DMJOP.");
+    if (row.field === "assessmentDate" && !validDate(row.valueText!)) throw new ExtractionValidationError(path + ".valueText", "The assessment date must be a valid YYYY-MM-DD date.");
   }
-  for (const r of result.properties) if ((r.valueNumber === null) === (r.valueText === null) || r.valueText !== null && !r.valueText.trim()) throw new Error("An extracted extra property needs exactly one value.");
-  for (const r of result.energy) {
-    if (!validDate(r.periodStart) || !validDate(r.periodEnd) || r.periodStart && r.periodEnd && r.periodEnd < r.periodStart || r.unit === "m³" && r.carrier !== "Gas") throw new Error("An extracted energy record has an invalid period or unit.");
+  for (const [i, row] of result.properties.entries()) if ((row.valueNumber === null) === (row.valueText === null) || row.valueText !== null && !row.valueText.trim()) throw new ExtractionValidationError(`properties[${i}]`, "An extracted extra property needs exactly one non-empty text or numeric value.", "exactly_one_value");
+  for (const [i, row] of result.energy.entries()) {
+    if (!validDate(row.periodStart)) throw new ExtractionValidationError(`energy[${i}].periodStart`, "Use a valid YYYY-MM-DD start date or an empty string.");
+    if (!validDate(row.periodEnd) || row.periodStart && row.periodEnd && row.periodEnd < row.periodStart) throw new ExtractionValidationError(`energy[${i}].periodEnd`, "Use a valid YYYY-MM-DD end date on or after the start date, or an empty string.");
+    if (row.unit === "m³" && row.carrier !== "Gas") throw new ExtractionValidationError(`energy[${i}].unit`, "The unit m³ is only supported for Gas.");
   }
   return result;
 }

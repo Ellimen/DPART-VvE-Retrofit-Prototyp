@@ -11,7 +11,8 @@
     "build": "next build",
     "start": "next start",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "diagnose:mjop": "node --env-file-if-exists=.env.local --experimental-strip-types scripts/diagnose-mjop.mjs"
   },
   "dependencies": {
     "next": "16.4.6",

@@ -59,6 +59,34 @@ Both providers accept PDFs up to **10 MB and 80 pages**. Local import additional
 
 Source quotes are checked for presence in the supplied local text section after whitespace normalization; this does **not** verify the interpretation of a fact. Model output may still be wrong or incomplete. Repeated components are matched conservatively by kind, name and location; the first source is retained, and additional/conflicting details are flagged for manual review rather than attaching a misleading quote from another page. Conflicting building facts keep the first proposal and show a warning with both pages. Review all proposals before saving.
 
+### Diagnose a failed local import
+
+Being able to discuss a PDF in a chat does not prove that its output meets this import's typed schema, cross-references and source-evidence rules. A completed model answer can still fail validation. The app now shows **Import diagnostics** with the failing section number, physical PDF pages, validation stage, field path and rule. Use **Copy diagnostics** to share this report. It deliberately omits PDF text, model output, unexpected object keys and extracted building values. Up to ten schema issues are shown. Data validation remains unchanged; failures do not save any data.
+
+To isolate the local importer from the web UI, run this in another terminal in the project root (Ollama must be running; Next.js does not need to be running):
+
+```bash
+npm run diagnose:mjop -- --self-test
+```
+
+This generates a small two-page synthetic MJOP in memory, calls the real local model and validates the full response. It additionally checks that the synthetic building name and construction year were extracted. It prints a safe summary or the same structured diagnostic as the app and returns exit code 1 on failure. A passing self-test only establishes that this small example worked; it does not validate accuracy on a real maintenance report.
+
+Then test the actual report:
+
+```bash
+npm run diagnose:mjop -- "C:/Users/YourName/Downloads/report.pdf"
+```
+
+This command always selects local Ollama, even if MJOP_PROVIDER is set to openai. It reads optional local-model settings from .env.local, processes the supplied PDF without writing it or updating SQLite, and prints record counts rather than extracted values. Press Ctrl+C to cancel. A failure identifies the first failing section; subsequent sections are not analyzed. The previously failed model response is not retained, so rerun the analysis after updating to collect these details.
+
+- **json:** the response was not valid JSON.
+- **schema:** a type, allowed value, date, one-value rule, unique key or component reference failed.
+- **evidence:** the stated quote could not be found on the stated page in that section.
+- **model_output:** the response was incomplete or reached the output token limit.
+- **merge:** combined section results failed final validation.
+
+If the small self-test works but the report fails, use the section/pages in the diagnostic to investigate the document-dependent output. Do not remove validation to make an invalid response importable.
+
 ### Optional OpenAI provider
 
 The existing OpenAI path remains available only when explicitly selected with `MJOP_PROVIDER=openai`. Set `OPENAI_API_KEY` and optionally `OPENAI_MJOP_MODEL` in the server's `.env.local`; never use a `NEXT_PUBLIC_` variable for keys or commit the actual `.env.local`. The default cloud model is `gpt-6.2-sol`. Cloud use sends the PDF inline to the Responses API and incurs API usage costs; it can also handle scans when the selected model can read them. Its request sets `store: false`, which does not imply zero provider-side retention. The API project's data handling settings still apply. The availability check for OpenAI confirms that a key is set, without verifying quota or model access.

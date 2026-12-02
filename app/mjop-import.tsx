@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { applyMjopImport, importCandidates } from "../lib/mjop-import";
-import { maxPdfBytes, maxPdfPages, type ImportPreview } from "../lib/mjop-schema";
+import { maxPdfBytes, maxPdfPages, type ImportPreview, type ImportDiagnostics } from "../lib/mjop-schema";
 import { useAssessment } from "./assessment-state";
 
 type Configuration = { configured: boolean; provider: string; model: string; message?: string };
@@ -15,6 +15,7 @@ export function MjopImport({ onApplied }: { onApplied: () => void }) {
   const [pdfUrl, setPdfUrl] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [diagnostics, setDiagnostics] = useState<ImportDiagnostics | null>(null);
   const [message, setMessage] = useState("");
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [checked, setChecked] = useState<string[]>([]);
@@ -43,7 +44,7 @@ export function MjopImport({ onApplied }: { onApplied: () => void }) {
 
   async function analyse() {
     if (!file || !draft || busy || saving) return;
-    setError(""); setMessage(""); setPreview(null); setFresh(false);
+    setError(""); setDiagnostics(null); setMessage(""); setPreview(null); setFresh(false);
     if (!file.name.toLowerCase().endsWith(".pdf") || !file.size || file.size > maxPdfBytes) { setError("Choose a non-empty PDF of 10 MB or less."); return; }
     const currentController = new AbortController();
     controller.current = currentController;
@@ -52,7 +53,7 @@ export function MjopImport({ onApplied }: { onApplied: () => void }) {
       const body = new FormData(); body.append("file", file);
       const response = await fetch("/api/mjop-import", { method: "POST", body, signal: currentController.signal });
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error ?? "The MJOP analysis failed.");
+      if (!response.ok) { setDiagnostics(data.diagnostics ?? null); throw new Error(data.error ?? "The MJOP analysis failed."); }
       if (currentController.signal.aborted) return;
       const result = data as ImportPreview;
       const currentDraft = latestDraft.current ?? draft;
@@ -105,11 +106,22 @@ export function MjopImport({ onApplied }: { onApplied: () => void }) {
       <button type="button" className="secondary" disabled={busy} onClick={() => void checkConfiguration()}>Check again</button>
     </div>}
     <form className="import-upload" onSubmit={(event) => { event.preventDefault(); void analyse(); }}>
-      <label className="assessment-field"><span>MJOP PDF · up to 10 MB and {maxPdfPages} pages</span><input type="file" accept="application/pdf,.pdf" disabled={busy || saving || loading} onChange={(event) => { setFile(event.target.files?.[0] ?? null); setPreview(null); setChecked([]); setError(""); setMessage(""); setFresh(false); }} /></label>
+      <label className="assessment-field"><span>MJOP PDF · up to 10 MB and {maxPdfPages} pages</span><input type="file" accept="application/pdf,.pdf" disabled={busy || saving || loading} onChange={(event) => { setFile(event.target.files?.[0] ?? null); setPreview(null); setChecked([]); setError(""); setDiagnostics(null); setMessage(""); setFresh(false); }} /></label>
       <div className="assessment-buttons"><button type="submit" className="primary" disabled={!file || !configuration?.configured || busy || saving || !draft}>{busy ? "Analyzing PDF…" : "Analyze PDF"}</button>{busy && <button type="button" className="secondary" onClick={() => { controller.current?.abort(); setMessage("Analysis cancelled. No building data was changed."); }}>Cancel analysis</button>}{pdfUrl && <a className="secondary" href={pdfUrl} target="_blank" rel="noopener noreferrer">Open selected PDF</a>}</div>
     </form>
     <p className="import-message" role="status" aria-live="polite" ref={statusRef} tabIndex={-1}>{busy ? configuration?.provider === "Ollama" ? "Reading PDF text and analyzing it in small sections on your computer. The first run loads the model; longer reports can take several minutes. You can cancel at any time." : "Reading the report and preparing proposals. This can take a few minutes." : message}</p>
     {error && <div className="form-error import-error" role="alert">{error}</div>}
+    {diagnostics && <details className="import-section" open>
+      <summary>Import diagnostics</summary>
+      <p>{diagnostics.provider} · {diagnostics.model} · Stage: <strong>{diagnostics.stage}</strong>{diagnostics.section !== undefined && <> · Section {diagnostics.section} of {diagnostics.sectionCount}</>}{diagnostics.pages?.length ? <> · PDF {diagnostics.pages.length === 1 ? "page" : "pages"} {diagnostics.pages.join(", ")}</> : null}</p>
+      <ul>{diagnostics.issues.map((issue, i) => <li key={i}><code>{issue.path}</code>: {issue.message} <span className="muted">({issue.code})</span></li>)}</ul>
+      <p className="muted">This report contains validation rules and field positions, without PDF text or extracted building values. Copy it when asking for help.</p>
+      <button type="button" className="secondary" onClick={async () => {
+        try { await navigator.clipboard.writeText(JSON.stringify(diagnostics, null, 2)); setMessage("Diagnostic report copied."); }
+        catch { setMessage("Clipboard access is unavailable. Select and copy the diagnostic text below."); }
+      }}>Copy diagnostics</button>
+      <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{JSON.stringify(diagnostics, null, 2)}</pre>
+    </details>}
     {preview && draft && <div className="import-preview">
       <h3>Review extracted information</h3>
       <p className="muted">{preview.document.filename} · {preview.document.pageCount} pages · {preview.provider ? preview.provider + " · " : ""}{preview.model}. Check every proposed value and source quote against the PDF.</p>
