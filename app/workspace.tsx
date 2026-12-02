@@ -4,153 +4,141 @@ import { useEffect, useRef, useState } from "react";
 import { VveChat } from "./chat";
 import { Feasibility } from "./feasibility";
 import {
-  documents, initialProject, nextStep, phases, ui,
-  type DocumentId, type ProjectState, type SourcePage, type View,
+  feasibilitySteps, initialProject, nextStep, phases, resolveView, workflowNotes,
+  type ProjectState, type StepId, type View,
 } from "./prototype";
-import { Dialog, focusAfterRender, SourceButton, type OpenDocument } from "./project-ui";
+import { Dialog } from "./project-ui";
+import { guidance, project } from "./story";
 
-const projectStorageKey = "renovatie-eindhoven-en-v1";
+const projectStorageKey = "vve-den-hof-feasibility-v1";
 const navigation = [["dashboard", "Dashboard"], ["workflow", "Project workflow"], ["chat", "VvE chat"]] as const;
-const settingsGroups = [
-  {
-    name: "detail",
-    label: "Level of detail",
-    options: [["compact", "Quick view"], ["detailed", "Detailed view"]],
-    description: "You can open the details at any time. Both views show sources next to the information they support.",
-  },
-  {
-    name: "delivery",
-    label: "AI suggestions",
-    options: [["auto", "Show automatically for the current step"], ["manual", "Show only when requested"]],
-  },
-  {
-    name: "sort",
-    label: "Order of comparison",
-    options: [["open", "Show open items first"], ["standard", "Standard order"]],
-  },
-] as const;
-
-function readView(): View {
-  const view = window.location.hash.slice(1);
-  if (view === "workflow" || view === "feasibility" || view === "chat") return view;
-  return "dashboard";
-}
+const markerLabels = {
+  decision: "Intermediate decision",
+  conditional: "If applicable",
+  mixed: "Intermediate decision or formal approval",
+  approval: "Formal approval",
+};
 
 function readProject(): ProjectState {
   try {
-    return { ...initialProject, ...JSON.parse(localStorage.getItem(projectStorageKey) ?? "{}") };
+    const saved: Partial<ProjectState> | null = JSON.parse(localStorage.getItem(projectStorageKey) ?? "null");
+    return {
+      completed: feasibilitySteps.filter((step) => saved?.completed?.includes(step.id)).map((step) => step.id),
+      detail: saved?.detail === "detailed" ? "detailed" : "compact",
+      delivery: saved?.delivery === "manual" ? "manual" : "auto",
+    };
   } catch {
     return initialProject;
   }
 }
 
-function Dashboard({
-  hidden, state, showingAdvice, onReveal, onOpen,
-}: {
-  hidden: boolean;
-  state: ProjectState;
-  showingAdvice: boolean;
-  onReveal: () => void;
-  onOpen: OpenDocument;
-}) {
-  const advice = nextStep(state);
-  const detailed = state.detail === "detailed";
+function Dashboard({ state }: { state: ProjectState }) {
+  const next = nextStep(state.completed);
 
   return (
-    <section id="dashboard" className="view" aria-labelledby="dashboard-title" hidden={hidden}>
-      <p className="eyebrow">VvE DEN HOF · EINDHOVEN</p>
+    <section id="dashboard" className="view" aria-labelledby="dashboard-title">
+      <p className="eyebrow">{project.name} · {project.city}</p>
       <h1 id="dashboard-title" tabIndex={-1}>Dashboard</h1>
       <div className="dashboard-project">
         <article className="project-hero">
           <div className="project-intro">
-            <span className="status demo">Fictional demo</span>
-            <h2>Solar panels for the shared roof</h2>
-            <p>The board of a homeowners’ association (VvE) in Eindhoven is comparing two offers for solar panels on a building with 24 flats.</p>
+            <span className="status demo">Fictional example</span>
+            <h2>Insulating a shared apartment building</h2>
+            <p>The board is using its planned roof replacement to explore three insulation packages for {project.homes} homes.</p>
             <a className="primary" href="#workflow">Open project workflow</a>
           </div>
-          <div className="graphic" aria-hidden="true">
-            <div className="sun" /><div className="panel" /><div className="roof" />
-          </div>
+          <dl className="project-facts">
+            <div><dt>Homes</dt><dd>{project.homes}</dd></div>
+            <div><dt>Space-heating baseline</dt><dd>{project.heatingBaselineMwh} MWh/year</dd></div>
+            <div><dt>Current step</dt><dd>2.1 Study feasibility</dd></div>
+          </dl>
         </article>
         <section className="card dashboard-next" aria-labelledby="dashboard-next-title">
-          <p className="project-context">Solar project · VvE Den Hof</p>
           <div className="row">
-            <h2 id="dashboard-next-title" tabIndex={-1}>Your next to-do</h2>
-            <span className="status sim">Simulated AI</span>
+            <h2 id="dashboard-next-title">Your next to-do</h2>
+            <span className="status">{state.completed.length} / {feasibilitySteps.length} done</span>
           </div>
-          <div aria-live="polite">
-            <h3>{advice.title}</h3>
-            {detailed && showingAdvice && (
-              <>
-                <p>{advice.text}</p>
-                <p>{advice.details}</p>
-                <div className="dashboard-sources">
-                  {advice.refs.map(([id, page]) => <SourceButton key={id} id={id} page={page} onOpen={onOpen} />)}
-                </div>
-              </>
-            )}
-          </div>
-          <div className="dashboard-actions">
-            {detailed && !showingAdvice && (
-              <button className="secondary" type="button" onClick={() => { onReveal(); focusAfterRender("dashboard-next-title"); }}>
-                Show reason and sources
-              </button>
-            )}
-            <a className="quiet" href="#feasibility">Open step 2.1</a>
-          </div>
+          {next ? (
+            <>
+              <h3>{next.id} · {next.title}</h3>
+              <p>{state.delivery === "auto" && state.detail === "detailed" ? guidance[next.id] : next.description}</p>
+              <a className="quiet" href={"#" + next.view}>Open {next.id}</a>
+            </>
+          ) : (
+            <>
+              <h3>Review the D2 decision brief</h3>
+              <p>All five feasibility substeps are marked complete. Review the proposal and open checks before the owners’ meeting.</p>
+              <a className="quiet" href="#feasibility-5">Open the decision brief</a>
+            </>
+          )}
         </section>
       </div>
     </section>
   );
 }
 
-function Workflow({ hidden }: { hidden: boolean }) {
-  const milestoneLabels: Record<string, string> = ui.headings;
-
+export function Workflow({ completed }: { completed: StepId[] }) {
   return (
-    <section id="workflow" className="view" aria-labelledby="workflow-title" hidden={hidden}>
-      <p className="eyebrow">VvE DEN HOF · SOLAR PROJECT</p>
+    <section id="workflow" className="view" aria-labelledby="workflow-title">
+      <p className="eyebrow">{project.name} · Retrofit project</p>
       <h1 id="workflow-title" tabIndex={-1}>Project workflow</h1>
-      <p className="subtitle">These four phases show the full process. You can work through step 2.1 in this demo.</p>
+      <p className="subtitle">The four phases show the usual order. Open any substep under 2.1 to follow the example.</p>
+      <ul className="workflow-legend" aria-label="Decision types">
+        <li className="marker decision">{markerLabels.decision}</li>
+        <li className="marker conditional">{markerLabels.conditional}</li>
+        <li className="marker approval">{markerLabels.approval}</li>
+      </ul>
       <div className="phase-grid">
-        {phases.map(([title, steps], index) => (
+        {phases.map(({ title, steps }, index) => (
           <article key={title} className={index === 1 ? "phase active" : "phase"}>
             <div className="phase-head">
               <p>Phase {index + 1}</p>
-              {index === 0 && <span className="status done phase-status">✓ {ui.done}</span>}
+              {index === 0 && <span className="status done phase-status">✓ Completed</span>}
               <h2>{title}</h2>
             </div>
             <ol>
-              {steps.map(([id, name]) => {
-                if (id === "2.1") {
-                  return (
-                    <li key={id} className="current">
-                      <a href="#feasibility"><span>{id}</span><span>{name}<small>{ui.stepCaption}</small></span></a>
-                    </li>
-                  );
-                }
-                const conditional = id === "C1";
-                const milestone = id.startsWith("D") || conditional;
-                const markerLabel = conditional ? ui.conditional : id === "D2" || id === "D4" ? ui.vote : ui.decision;
-                return (
-                  <li key={id} className={milestone ? "workflow-row milestone" : "workflow-row"}>
-                    {milestone ? (
-                      <span className={conditional ? "milestone-icon conditional" : "milestone-icon"} role="img" aria-label={markerLabel} title={markerLabel}>
-                        {conditional ? "◇" : "🗳︎"}
+              {steps.map((step) => (
+                <li key={step.id} className={step.id === "2.1" ? "workflow-current" : "workflow-row"}>
+                  {step.id === "2.1" ? (
+                    <>
+                      <a className="workflow-main-link" href="#feasibility"><span>{step.id}</span><span>{step.title}</span></a>
+                      <p className="workflow-description">{step.description}</p>
+                      <ol className="workflow-substeps" aria-label="Study feasibility substeps">
+                        {feasibilitySteps.map((substep) => (
+                          <li key={substep.id}>
+                            <a href={"#" + substep.view}>
+                              <span className="step-id">{substep.id}</span>
+                              <span>{substep.title}</span>
+                              {completed.includes(substep.id) && <span className="completion-tick" aria-label="Completed">✓</span>}
+                            </a>
+                          </li>
+                        ))}
+                      </ol>
+                    </>
+                  ) : (
+                    <>
+                      <span className={step.marker ? "marker " + step.marker : "step-id"}>
+                        {step.id}{step.marker && <span className="sr-only"> · {markerLabels[step.marker]}</span>}
                       </span>
-                    ) : <span className="step-id">{id}</span>}
-                    <div>
-                      <span>{milestoneLabels[id] ?? name}</span>
-                      {conditional && <small>{ui.conditional}</small>}
-                      {index === 0 && <span className="row-completed"><span aria-hidden="true">✓</span> {ui.done}</span>}
-                    </div>
-                  </li>
-                );
-              })}
+                      <div>
+                        <strong>{step.title}</strong>
+                        {step.marker === "mixed" && <small>{markerLabels.mixed}</small>}
+                        <p className="workflow-description">{step.description}</p>
+                      </div>
+                    </>
+                  )}
+                </li>
+              ))}
             </ol>
           </article>
         ))}
       </div>
+      <aside className="card workflow-notes" aria-label="Notes on the renovation process">
+        {workflowNotes.map((note) => (
+          <div key={note.title}><h2>{note.title}</h2><p>{note.text}</p></div>
+        ))}
+        <p className="muted">Process source · The VvE renovation process (T3), pp. 1–3.</p>
+      </aside>
     </section>
   );
 }
@@ -159,19 +147,15 @@ export function Workspace() {
   const [view, setView] = useState<View>("dashboard");
   const [state, setState] = useState(initialProject);
   const [loaded, setLoaded] = useState(false);
-  const [revealed, setRevealed] = useState(false);
-  const [expanded, setExpanded] = useState<boolean | null>(null);
-  const [source, setSource] = useState<{ id: DocumentId; page: SourcePage }>({ id: "energy", page: 2 });
   const settingsDialog = useRef<HTMLDialogElement>(null);
-  const documentDialog = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
     setState(readProject());
     setLoaded(true);
-    setView(readView());
+    setView(resolveView(window.location.hash));
 
     function navigate() {
-      const current = readView();
+      const current = resolveView(window.location.hash);
       setView(current);
       window.scrollTo(0, 0);
       requestAnimationFrame(() => document.getElementById(current + "-title")?.focus({ preventScroll: true }));
@@ -190,22 +174,14 @@ export function Workspace() {
     }
   }, [loaded, state]);
 
-  function update(changes: Partial<ProjectState>) {
-    setState((current) => ({ ...current, ...changes }));
+  function toggleCompleted(id: StepId) {
+    setState((current) => ({
+      ...current,
+      completed: current.completed.includes(id) ? current.completed.filter((item) => item !== id) : [...current.completed, id],
+    }));
   }
 
-  function changeProject(changes: Partial<ProjectState>) {
-    setRevealed(false);
-    update(changes);
-  }
-
-  const openDocument: OpenDocument = (id, page) => {
-    setSource({ id, page });
-    documentDialog.current?.showModal();
-  };
-
-  const showingAdvice = state.delivery === "auto" || revealed;
-  const navigationView = view === "feasibility" ? "workflow" : view;
+  const navigationView = view === "dashboard" || view === "chat" ? view : "workflow";
 
   return (
     <>
@@ -226,43 +202,28 @@ export function Workspace() {
         </div>
       </header>
       <main className="shell">
-        <Dashboard hidden={view !== "dashboard"} state={state} showingAdvice={showingAdvice} onReveal={() => setRevealed(true)} onOpen={openDocument} />
-        <Workflow hidden={view !== "workflow"} />
-        <Feasibility
-          hidden={view !== "feasibility"} state={state} showingAdvice={showingAdvice}
-          detailed={expanded ?? state.detail === "detailed"}
-          onToggleDetail={() => setExpanded(!(expanded ?? state.detail === "detailed"))}
-          onReveal={() => setRevealed(true)} onOpen={openDocument}
-          onUpdate={update} onChangeProject={changeProject}
-          onReset={() => {
-            setExpanded(null);
-            changeProject({ supplement: false, confirmed: false, quoteAdded: false, manualValues: {} });
-          }}
-        />
-        <VveChat hidden={view !== "chat"} state={state} onOpen={openDocument} onImport={() => update({ quoteAdded: true })} />
+        {view === "dashboard" && <Dashboard state={state} />}
+        {view === "workflow" && <Workflow completed={state.completed} />}
+        {view !== "dashboard" && view !== "workflow" && view !== "chat" && (
+          <Feasibility key={view} view={view} state={state}
+            onToggle={toggleCompleted}
+            onReset={() => setState((current) => ({ ...current, completed: [] }))}
+          />
+        )}
+        <VveChat hidden={view !== "chat"} />
       </main>
       <Dialog id="preferences" title="Settings" dialogRef={settingsDialog}>
-        {settingsGroups.map((group) => (
-          <fieldset key={group.name}>
-            <legend>{group.label}</legend>
-            {group.options.map(([value, label]) => (
-              <label key={value}>
-                <input type="radio" name={group.name} value={value} checked={state[group.name] === value} onChange={() => {
-                  if (group.name === "detail") setExpanded(null);
-                  if (group.name === "delivery") setRevealed(false);
-                  update({ [group.name]: value });
-                }} /> {label}
-              </label>
-            ))}
-            {"description" in group && <p className="muted">{group.description}</p>}
-          </fieldset>
-        ))}
+        <fieldset>
+          <legend>Level of detail</legend>
+          <label><input type="radio" name="detail" checked={state.detail === "compact"} onChange={() => setState((current) => ({ ...current, detail: "compact" }))} /> Quick view</label>
+          <label><input type="radio" name="detail" checked={state.detail === "detailed"} onChange={() => setState((current) => ({ ...current, detail: "detailed" }))} /> Detailed view</label>
+        </fieldset>
+        <fieldset>
+          <legend>AI suggestions</legend>
+          <label><input type="radio" name="delivery" checked={state.delivery === "auto"} onChange={() => setState((current) => ({ ...current, delivery: "auto" }))} /> Show automatically</label>
+          <label><input type="radio" name="delivery" checked={state.delivery === "manual"} onChange={() => setState((current) => ({ ...current, delivery: "manual" }))} /> Show only when requested</label>
+        </fieldset>
         <p className="muted">Your settings are saved in this browser.</p>
-      </Dialog>
-      <Dialog id="document" title={documents[source.id].name} dialogRef={documentDialog}>
-        <p className="eyebrow">Page {source.page}</p>
-        <p className="doc-text">{documents[source.id].text}</p>
-        <p className="muted">Fictional document extract</p>
       </Dialog>
     </>
   );

@@ -4,7 +4,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Renovatie · VvE workspace",
-  description: "A VvE prototype for comparing fictional solar offers.",
+  description: "Follow a fictional VvE through the five substeps of a retrofit feasibility study.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
