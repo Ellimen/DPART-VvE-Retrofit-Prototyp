@@ -113,7 +113,7 @@ export function MjopImport({ onApplied }: { onApplied: () => void }) {
     {error && <div className="form-error import-error" role="alert">{error}</div>}
     {diagnostics && <details className="import-section" open>
       <summary>Import diagnostics</summary>
-      <p>{diagnostics.provider} · {diagnostics.model} · Stage: <strong>{diagnostics.stage}</strong>{diagnostics.section !== undefined && <> · Section {diagnostics.section} of {diagnostics.sectionCount}</>}{diagnostics.pages?.length ? <> · PDF {diagnostics.pages.length === 1 ? "page" : "pages"} {diagnostics.pages.join(", ")}</> : null}</p>
+      <p>{diagnostics.provider} · {diagnostics.model} · Stage: <strong>{diagnostics.stage}</strong>{diagnostics.section !== undefined && <> · Section {diagnostics.section} of {diagnostics.sectionCount}</>}{diagnostics.pages?.length ? <> · PDF {diagnostics.pages.length === 1 ? "page" : "pages"} {diagnostics.pages.join(", ")}</> : null}{diagnostics.attempt !== undefined && <> · Attempt {diagnostics.attempt} of {diagnostics.maxAttempts}</>}</p>
       <ul>{diagnostics.issues.map((issue, i) => <li key={i}><code>{issue.path}</code>: {issue.message} <span className="muted">({issue.code})</span></li>)}</ul>
       <p className="muted">This report contains validation rules and field positions, without PDF text or extracted building values. Copy it when asking for help.</p>
       <button type="button" className="secondary" onClick={async () => {

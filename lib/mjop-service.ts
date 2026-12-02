@@ -3,7 +3,7 @@ import { checkLocalModel, extractWithOllama, defaultLocalModel, type LocalImport
 import { createHash } from "node:crypto";
 import { PDFDocument } from "pdf-lib";
 import * as z from "zod";
-import { maxPdfBytes, maxPdfPages, mjopExtractionSchema, parseMjopExtraction, type ImportPreview } from "./mjop-schema.ts";
+import { maxPdfBytes, maxPdfPages, mjopModelSchema, parseMjopExtraction, type ImportPreview } from "./mjop-schema.ts";
 
 export const defaultImportModel = "gpt-6.2-sol";
 
@@ -20,7 +20,7 @@ async function extractWithOpenAI(bytes: Uint8Array, filename: string, signal: Ab
   const apiKey = options.apiKey ?? process.env.OPENAI_API_KEY;
   if (!apiKey) throw new ImportError("OpenAI PDF import needs a server API key. Add OPENAI_API_KEY to .env.local and restart the app. Never paste the key into this form.", 503);
   const model = options.model ?? process.env.OPENAI_MJOP_MODEL ?? defaultImportModel;
-  const schema = z.toJSONSchema(mjopExtractionSchema);
+  const schema = z.toJSONSchema(mjopModelSchema);
   delete schema.$schema;
   let response: Response;
   try {

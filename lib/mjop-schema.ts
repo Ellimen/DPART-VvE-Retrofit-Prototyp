@@ -4,6 +4,8 @@ import { componentKinds, energyCarriers, energyScopes, type Assessment } from ".
 export const maxPdfBytes = 10 * 1024 * 1024;
 export const maxPdfPages = 80;
 export const factFields = ["name", "city", "address", "constructionYear", "homes", "floorAreaM2", "assessmentDate", "summary", "maintenancePlan", "energyAdvice"] as const;
+const numericFactFields = ["constructionYear", "homes", "floorAreaM2"] as const;
+const textFactFields = ["name", "city", "address", "assessmentDate", "summary", "maintenancePlan", "energyAdvice"] as const;
 export const factLabels: Record<typeof factFields[number], string> = {
   name: "Building name", city: "City", address: "Address", constructionYear: "Construction year", homes: "Number of homes", floorAreaM2: "Usable floor area (m²)",
   assessmentDate: "Assessment date", summary: "Building condition summary", maintenancePlan: "Maintenance plan type", energyAdvice: "Existing energy advice",
@@ -13,10 +15,12 @@ const shortText = z.string().max(300);
 const nullableNumber = z.number().finite().min(0).max(1e12).nullable();
 const evidence = { page: z.number().int().min(1).max(maxPdfPages), quote: z.string().min(1).max(240) };
 const componentKey = z.string().min(1).max(80);
+const factSchema = z.strictObject({ field: z.enum(factFields), valueText: text.nullable(), valueNumber: nullableNumber, ...evidence });
+const propertySchema = z.strictObject({ componentKey: componentKey.nullable(), name: z.string().min(1).max(200), valueText: text.nullable(), valueNumber: z.number().finite().min(-1e12).max(1e12).nullable(), unit: z.string().max(50), ...evidence });
 
-// One schema defines both the model's structured output and runtime validation.
+// Shared definitions keep provider output and runtime validation in agreement.
 export const mjopExtractionSchema = z.strictObject({
-  facts: z.array(z.strictObject({ field: z.enum(factFields), valueText: text.nullable(), valueNumber: nullableNumber, ...evidence })).max(30),
+  facts: z.array(factSchema).max(30),
   components: z.array(z.strictObject({
     key: componentKey, name: z.string().min(1).max(200), kind: z.enum(componentKinds), location: shortText,
     areaM2: nullableNumber, condition: z.number().int().min(1).max(6).nullable(), insulation: text, notes: text, ...evidence,
@@ -30,8 +34,23 @@ export const mjopExtractionSchema = z.strictObject({
     periodStart: z.string().max(10), periodEnd: z.string().max(10), scope: z.enum(energyScopes), ...evidence,
   })).max(100),
   notes: z.array(z.strictObject({ componentKey: componentKey.nullable(), text: z.string().min(1).max(4000), ...evidence })).max(100),
-  properties: z.array(z.strictObject({ componentKey: componentKey.nullable(), name: z.string().min(1).max(200), valueText: text.nullable(), valueNumber: z.number().finite().min(-1e12).max(1e12).nullable(), unit: z.string().max(50), ...evidence })).max(100),
+  properties: z.array(propertySchema).max(100),
   warnings: z.array(z.string().min(1).max(500)).max(30),
+});
+
+// Tell constrained generation which value slot belongs to each fact, rather
+// than permitting contradictory pairs and only rejecting them afterwards.
+// The runtime schema stays broad enough to diagnose older/nonconforming replies
+// and to normalize supported document/plan descriptions without losing evidence.
+export const mjopModelSchema = mjopExtractionSchema.extend({
+  facts: z.array(z.union([
+    factSchema.extend({ field: z.enum(textFactFields), valueText: text.min(1), valueNumber: z.null() }),
+    factSchema.extend({ field: z.enum(numericFactFields), valueText: z.null(), valueNumber: nullableNumber.unwrap() }),
+  ])).max(30),
+  properties: z.array(z.union([
+    propertySchema.extend({ valueText: text.min(1), valueNumber: z.null() }),
+    propertySchema.extend({ valueText: z.null(), valueNumber: propertySchema.shape.valueNumber.unwrap() }),
+  ])).max(100),
 });
 
 export type MjopExtraction = z.infer<typeof mjopExtractionSchema>;
@@ -47,14 +66,17 @@ export type ImportDiagnostics = {
   section?: number;
   sectionCount?: number;
   pages?: number[];
-  issues: { path: string; code: string; message: string }[];
+  attempt?: number;
+  maxAttempts?: number;
+  issues: { path: string; code: string; message: string; field?: typeof factFields[number] }[];
 };
 
 export class ExtractionValidationError extends Error {
   path: string;
   code: string;
-  constructor(path: string, message: string, code = "invalid_value") {
-    super(message); this.path = path; this.code = code;
+  field?: typeof factFields[number];
+  constructor(path: string, message: string, code = "invalid_value", field?: typeof factFields[number]) {
+    super(message); this.path = path; this.code = code; this.field = field;
   }
 }
 
@@ -104,8 +126,11 @@ export function parseMjopExtraction(input: unknown, pageCount: number): MjopExtr
   }
   for (const [i, row] of result.facts.entries()) {
     const path = `facts[${i}]`;
-    const numeric = ["constructionYear", "homes", "floorAreaM2"].includes(row.field);
-    if (numeric ? row.valueNumber === null || row.valueText !== null : row.valueText === null || row.valueNumber !== null || !row.valueText.trim()) throw new ExtractionValidationError(path, numeric ? "This building fact requires valueNumber and valueText must be null." : "This building fact requires non-empty valueText and valueNumber must be null.", "fact_value_type");
+    const numeric = (numericFactFields as readonly string[]).includes(row.field);
+    if (numeric ? row.valueNumber === null || row.valueText !== null : row.valueText === null || row.valueNumber !== null || !row.valueText.trim()) {
+      const slot = numeric ? row.valueNumber === null ? "valueNumber" : "valueText" : row.valueText === null || !row.valueText.trim() ? "valueText" : "valueNumber";
+      throw new ExtractionValidationError(path + "." + slot, factLabels[row.field] + (numeric ? " requires valueNumber and valueText must be null. Omit the fact if unknown." : " requires non-empty valueText and valueNumber must be null. Omit the fact if unknown."), "fact_value_type", row.field);
+    }
     if (row.field === "constructionYear" && (!Number.isInteger(row.valueNumber) || row.valueNumber! < 1000 || row.valueNumber! > 2200)) throw new ExtractionValidationError(path + ".valueNumber", "The construction year must be an integer between 1000 and 2200.");
     if (row.field === "homes" && (!Number.isInteger(row.valueNumber) || row.valueNumber! < 1 || row.valueNumber! > 100000)) throw new ExtractionValidationError(path + ".valueNumber", "The number of homes must be an integer between 1 and 100000.");
     if (["name", "city"].includes(row.field) && row.valueText!.length > 200) throw new ExtractionValidationError(path + ".valueText", "The extracted name or city exceeds 200 characters.");
