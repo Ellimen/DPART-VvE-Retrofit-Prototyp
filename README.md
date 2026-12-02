@@ -13,6 +13,15 @@ The demo follows a fictional VvE in Eindhoven that is comparing offers for solar
 
 ## How to run it
 
-Download the HTML file from this repository and open it in your browser. The prototype runs locally as a single HTML file with built-in CSS and JavaScript.
+Use Node.js 20.9 or newer. From the repository root, run:
+
+```bash
+npm install
+npm run dev
+```
+
+Open [http://localhost:3000](http://localhost:3000). Run `npm run build` to create a production build and `npm start` to serve it.
+
+The original [standalone HTML demo](firstPrototype/VvE_Renovation_Prototype.html) is also available for reference.
 
 The project documents are fictional. The AI suggestions, chat responses and document imports are simulated.
