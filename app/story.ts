@@ -1,4 +1,4 @@
-import { feasibilitySteps, type StepId } from "./prototype";
+import type { StepId } from "./prototype";
 
 export const project = {
   name: "VvE Den Hof",
@@ -87,54 +87,3 @@ export const guidance: Record<StepId, string> = {
   "2.1.4": "Compare the additional investment and annual heating savings on the same baseline. Keep the estimates as ranges.",
   "2.1.5": "Summarise the options, the trade-offs and the open checks. State clearly what owners are being asked to decide at D2.",
 };
-
-type ChatAnswer = { text: string; step?: StepId };
-export type Message = ({ kind: "question" } | { kind: "answer"; step?: StepId }) & { text: string };
-export type ChatState = {
-  active: string;
-  threads: { id: string; title: string; messages: Message[] }[];
-};
-
-export const chatPrompts = [
-  "Which documents should we review?",
-  "What checks do we need for scenario B?",
-  "How do costs and savings compare?",
-  "What are owners voting on at D2?",
-];
-
-export function chatAnswer(question: string): ChatAnswer {
-  const text = question.toLowerCase();
-  if (/d2|vote|brief|owners.*decid|recommend/.test(text)) {
-    return { text: scenarioProposal + " D2 selects an option to study further. Approval of the work and budget comes at D4.", step: "2.1.5" };
-  }
-  if (/check|inspect|cavit|technical|ecolog|c2/.test(text) && !/document|review|mjop|advice/.test(text)) {
-    return { text: "For scenario B, check the roof build-up and moisture, then inspect the wall cavities and façade. Check whether an ecological assessment is needed. Take required specialist assessments forward under C2 after D2.", step: "2.1.3" };
-  }
-  if (/cost|budget|saving|price|benefit|mwh/.test(text)) {
-    const ranges = scenarios.map((scenario) => scenario.id + ": " + costRange(scenario) + ", " + scenario.lowSavings + "–" + scenario.highSavings + " MWh/year.").join(" ");
-    return { text: "The estimated costs are extra to the planned roof maintenance. " + ranges, step: "2.1.4" };
-  }
-  if (/scenario|option|measur|package|roof|walls|glazing/.test(text)) {
-    return { text: "A adds insulation during roof replacement. B adds wall insulation. C combines B with insulating glazing in the older windows in scope.", step: "2.1.2" };
-  }
-  if (/document|review|assessment|advice|mjop|maintenance|baseline/.test(text)) {
-    return { text: "Start with the building assessment from 1.3, the long-term maintenance plan (MJOP) and the preliminary energy advice.", step: "2.1.1" };
-  }
-  return { text: "Try asking about the example documents, renovation scenarios, technical checks, estimated costs or the D2 decision brief." };
-}
-
-export const initialChat: ChatState = {
-  active: "feasibility",
-  threads: [{
-    id: "feasibility",
-    title: "Insulating VvE Den Hof",
-    messages: [
-      { kind: "question", text: chatPrompts[0] },
-      { kind: "answer", ...chatAnswer(chatPrompts[0]) },
-    ],
-  }],
-};
-
-export function stepFor(id: StepId) {
-  return feasibilitySteps.find((step) => step.id === id);
-}

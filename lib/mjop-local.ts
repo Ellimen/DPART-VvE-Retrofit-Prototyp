@@ -147,7 +147,10 @@ export function mergeLocalExtractions(parts: MjopExtraction[], warnings: string[
   }
   result.facts = consolidateBuildingFacts(result.facts);
   for (const conflict of buildingFactConflicts(result.facts)) result.warnings.push(`Conflicting ${conflict.field} (${conflict.label}) values on PDF pages ${conflict.pages.join(", ")}. No alternative is preselected; review all values and sources.`);
-  for (const field of listFields) if (result[field].length > (field === "facts" ? 30 : 100)) throw new ImportError("The combined PDF sections exceed the import record limit. Split the report into smaller PDFs; no partial extraction was imported.", 422);
+  for (const field of listFields) {
+    const limit = field === "facts" ? 30 : 100;
+    if (result[field].length > limit) throw new ExtractionValidationError(field, `The combined PDF sections exceed the import record limit for ${field}: ${result[field].length} proposals, maximum ${limit}. This is a quantity limit, not a timeout. Import a smaller relevant section of the PDF; increasing the timeout will not help. No data was imported.`, "record_limit");
+  }
   const uniqueWarnings = [...new Set(result.warnings)];
   result.warnings = uniqueWarnings.length <= 30 ? uniqueWarnings : [...uniqueWarnings.slice(0, 29), "Additional warnings were produced. Split the PDF into smaller reports so that all warnings can be reviewed."];
   return result;
@@ -247,7 +250,7 @@ export async function extractWithOllama(bytes: Uint8Array, pageCount: number, re
     try { return { data: mergeLocalExtractions(parts, warnings), model: settings.model, review: mergeImportReviews(reviews) }; }
     catch (error) {
       if (error instanceof ImportError) throw error;
-      throw new ImportError("The combined PDF sections could not be validated. No building data was changed.", 422, { provider: "Ollama", model: settings.model, stage: "merge", issues: extractionIssues(error) });
+      throw new ImportError(error instanceof ExtractionValidationError && error.code === "record_limit" ? error.message : "The combined PDF sections could not be validated. No building data was changed.", 422, { provider: "Ollama", model: settings.model, stage: "merge", issues: extractionIssues(error) });
     }
   } catch (error) {
     if (requestSignal.aborted) throw new ImportError("Analysis was cancelled. No building data was changed.", 499);

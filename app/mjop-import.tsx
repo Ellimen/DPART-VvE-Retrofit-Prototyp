@@ -101,7 +101,7 @@ export function MjopImport({ onApplied, detail = "compact" }: { onApplied: () =>
       <label className="assessment-field"><span>PDF · up to 10 MB and {maxPdfPages} pages</span><input type="file" accept="application/pdf,.pdf" disabled={busy || saving || loading} onChange={(event) => { setFile(event.target.files?.[0] ?? null); setPreview(null); setChecked([]); setError(""); setDiagnostics(null); setMessage(""); }} /></label>
       <div className="assessment-buttons"><button type="submit" className="primary" disabled={!file || !configuration?.configured || busy || saving || !draft}>{busy ? "Analyzing PDF…" : "Analyze PDF"}</button>{busy && <button type="button" className="secondary" onClick={() => { controller.current?.abort(); setMessage("Analysis cancelled. No building data was changed."); }}>Cancel analysis</button>}{pdfUrl && <a className="secondary" href={pdfUrl} target="_blank" rel="noopener noreferrer">Open selected PDF</a>}</div>
     </form>
-    <p className="import-message" role="status" aria-live="polite" ref={statusRef} tabIndex={-1}>{busy ? configuration?.provider === "Ollama" ? "Reading PDF text and analyzing it in small sections on your computer. The first run loads the model; longer reports can take several minutes. You can cancel at any time." : "Reading the report and preparing proposals. This can take a few minutes." : message}</p>
+    <p className="import-message" role="status" aria-live="polite" ref={statusRef} tabIndex={-1}>{busy ? "" : message}</p>
     {error && <div className="form-error import-error" role="alert">{error}</div>}
     {diagnostics && <details className="import-section" open>
       <summary>Import diagnostics</summary>

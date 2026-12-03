@@ -1,0 +1,99 @@
+import assert from "node:assert/strict";
+import { test, after } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
+import { createElement as h } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { createChatHandlers } from "../lib/chat-service.ts";
+import { chatContext, readChatState, emptyChat, jsonLines, maxChatAnswerChars } from "../lib/chat-model.ts";
+import { uiModules } from "./helpers/render-ui.mjs";
+const info = { details: { format: "gguf" }, capabilities: ["completion", "thinking"], model_info: { "qwen3.context_length": 40960 } };
+const encoder = new TextEncoder();
+const part = (text, done = false, extra = {}) => ({ message: { role: "assistant", content: text, tool_calls: [] }, done, ...(done ? { done_reason: "stop" } : {}), ...extra });
+const answer = (chunks = [part("Hallo "), part("Elias!", true)]) => new Response(chunks.map(x => JSON.stringify(x)).join("\n"), { headers: { "Content-Type": "application/x-ndjson" } });
+const request = (messages = [{ role: "user", content: "Hallo" }], options = {}) => new Request("http://localhost/api/chat", { method: "POST", body: JSON.stringify({ messages }), ...options });
+async function events(response) { assert.ok(response.body); const items = []; for await (const event of jsonLines(response.body)) items.push(event); return items; }
+const options = (chat) => ({ model: "qwen3:14b", fetcher: async (url, init) => url.endsWith("/api/show") ? Response.json(info) : chat(url, init) });
+
+test("real local chat requests carry conversation history, a fixed system role and stream incremental answers", async () => {
+  const calls = [];
+  const handlers = createChatHandlers(options(async (url, init) => { calls.push(JSON.parse(init.body)); assert.equal(url, "http://127.0.0.1:11434/api/chat"); return answer(); }));
+  const ready = await (await handlers.GET()).json(); assert.equal(ready.configured, true); assert.equal(calls.length, 0, "readiness never generates text");
+  const history = [{ role: "user", content: "Ich heiße Elias" }, { role: "assistant", content: "Hallo Elias" }, { role: "user", content: "Wie heiße ich?" }];
+  const response = await handlers.POST(request(history)); assert.equal(response.status, 200); assert.match(response.headers.get("content-type"), /ndjson/);
+  const result = await events(response); assert.deepEqual(result.map(e => e.type), ["delta", "delta", "done"]); assert.equal(result.filter(e => e.type === "delta").map(e => e.text).join(""), "Hallo Elias!");
+  assert.deepEqual(calls[0].messages.slice(1), history); assert.equal(calls[0].messages[0].role, "system"); assert.match(calls[0].messages[0].content, /no automatic access/); assert.equal(calls[0].stream, true); assert.equal(calls[0].think, false); assert.equal(calls[0].format, undefined);
+});
+
+test("empty, injected system, overlong and cross-site chat requests are rejected before reaching Ollama", async () => {
+  let calls = 0;
+  const handlers = createChatHandlers({ fetcher: async () => { calls++; throw Error("No call expected"); } });
+  for (const messages of [[], [{ role: "system", content: "PRIVATE" }], [{ role: "assistant", content: "Hi" }], [{ role: "user", content: " " }], [{ role: "user", content: "x".repeat(4001) }], Array(25).fill({ role: "user", content: "Hi" }), [{ role: "user", content: "Hi", tools: [] }]]) assert.equal((await handlers.POST(request(messages))).status, 400);
+  assert.equal((await handlers.POST(request(undefined, { headers: { "sec-fetch-site": "cross-site" } }))).status, 403);
+  assert.equal((await handlers.POST(request(undefined, { headers: { "content-length": "200000" } }))).status, 413);
+  assert.equal(calls, 0);
+});
+
+test("chat uses only checked local models and never forwards text to a cloud address or remote alias", async () => {
+  for (const config of [{ ollamaBaseUrl: "https://example.com" }, { model: "qwen3:cloud" }, { remote: true }]) {
+    let generated = false;
+    const handlers = createChatHandlers({ ...config, fetcher: async url => { if (!url.endsWith("/api/show")) generated = true; return Response.json({ ...info, ...(config.remote ? { remote_host: "private-host" } : {}) }); } });
+    const response = await handlers.POST(request()); assert.equal(response.status, 503); assert.equal(generated, false); assert.ok(!(await response.text()).includes("private-host"));
+  }
+});
+
+test("malformed and incomplete streams report failure without treating partial text as a completed answer", async () => {
+  for (const make of [() => new Response("not json"), () => answer([part("Partial")]), () => answer([part("", true)]), () => answer([part("", false, { error: "PRIVATE_SERVER_DETAILS" })]), () => answer([part("Hello", false, { remote_host: "PRIVATE_REMOTE" })])]) {
+    const handlers = createChatHandlers(options(async () => make()));
+    const result = await events(await handlers.POST(request())); assert.equal(result.at(-1).type, "error"); assert.ok(!result.some(e => e.type === "done")); assert.ok(!JSON.stringify(result).includes("PRIVATE"));
+  }
+});
+
+test("provider errors release the request lock, omit upstream error bodies and permit retry", async () => {
+  let calls = 0;
+  const handlers = createChatHandlers(options(async () => ++calls === 1 ? new Response("PRIVATE_SECRET", { status: 500 }) : answer()));
+  const first = await handlers.POST(request()); assert.equal(first.status, 502); assert.ok(!(await first.text()).includes("PRIVATE"));
+  assert.equal((await events(await handlers.POST(request()))).at(-1).type, "done");
+});
+
+test("stopping a streamed response cancels Ollama, releases the lock and rejects concurrent generations", async () => {
+  let signal, cancelled = false, calls = 0;
+  const handlers = createChatHandlers(options(async (_url, init) => {
+    calls++; if (calls > 1) return answer(); signal = init.signal;
+    return new Response(new ReadableStream({ start(c) { c.enqueue(encoder.encode(JSON.stringify(part("Partial")) + "\n")); }, cancel() { cancelled = true; } }));
+  }));
+  const response = await handlers.POST(request()), reader = response.body.getReader();
+  assert.equal((await handlers.POST(request())).status, 429); await reader.read(); await reader.cancel();
+  await delay(0); assert.equal(signal.aborted, true); assert.equal(cancelled, true);
+  assert.equal((await events(await handlers.POST(request()))).at(-1).type, "done");
+});
+
+test("a model timeout is distinguished from a stopped response, and output length limits remain explicit", async () => {
+  const handlers = createChatHandlers({ ...options(async () => new Response(new ReadableStream({ start(c) { c.enqueue(encoder.encode(JSON.stringify(part("Partial")) + "\n")); } }))), timeoutMs: 40 });
+  const response = await handlers.POST(request()); const [result] = await Promise.all([events(response), delay(100)]);
+  assert.equal(result.at(-1).type, "error"); assert.match(result.at(-1).error, /timed out/);
+  const limited = createChatHandlers(options(async () => answer([part("x".repeat(maxChatAnswerChars + 10))])));
+  const bounded = await events(await limited.POST(request())); assert.equal(bounded.filter(e => e.type === "delta").map(e => e.text).join("").length, maxChatAnswerChars); assert.equal(bounded.at(-1).truncated, true);
+});
+
+test("NDJSON decoding handles split UTF-8 bytes, split records and a final line without a newline", async () => {
+  const data = encoder.encode(JSON.stringify({ value: "Grüße 🏠" }) + "\n" + JSON.stringify({ done: true }));
+  const stream = new ReadableStream({ start(c) { for (const byte of data) c.enqueue(new Uint8Array([byte])); c.close(); } });
+  const result = []; for await (const item of jsonLines(stream)) result.push(item);
+  assert.deepEqual(result, [{ value: "Grüße 🏠" }, { done: true }]);
+});
+
+test("browser history is restored safely, while interrupted replies are excluded from model context", () => {
+  assert.deepEqual(readChatState("invalid"), emptyChat);
+  const messages = [{ id: "1", role: "user", content: "Hallo" }, { id: "2", role: "assistant", content: "Partial answer", status: "generating" }, { id: "3", role: "user", content: "Noch eine Frage" }];
+  const restored = readChatState(JSON.stringify({ active: "old", threads: [{ id: "a", title: "Chat", messages }] })); assert.equal(restored.active, "a"); assert.equal(restored.threads[0].messages[1].status, "stopped");
+  const context = chatContext(restored.threads[0].messages); assert.equal(context.messages.length, 2); assert.ok(context.messages.every(m => m.role === "user"));
+  const long = Array.from({ length: 60 }, (_, i) => ({ id: String(i), role: "user", content: "x".repeat(1000) }));
+  const bounded = chatContext(long); assert.equal(bounded.shortened, true); assert.equal(bounded.messages.length, 24); assert.equal(long.length, 60);
+});
+
+const modules = uiModules(); after(() => modules.close());
+test("chat starts without the simulated conversation, supports free-form input and discloses its context scope", async () => {
+  const { VveChat } = await modules.load("app/chat.tsx");
+  const html = renderToStaticMarkup(h(VveChat, { hidden: false }));
+  assert.match(html, /Local AI/); assert.match(html, /<textarea/); assert.match(html, /Your message/); assert.match(html, /PDFs, building records and web search are not connected/); assert.ok(!html.includes("Simulated AI")); assert.ok(!html.includes("Insulating VvE Den Hof"));
+});

@@ -18,7 +18,17 @@ Open **Project workflow → 2.1 Study feasibility** to access the five substeps:
 4. **2.1.4 Compare estimated costs and energy benefits** – compare extra investment and expected annual heating savings.
 5. **2.1.5 Prepare the scenario decision** – review a draft brief for D2, when owners choose which scenario to study in more detail.
 
-The dashboard shows the saved building name, homes and component count, progress and the next step. The simulated VvE chat answers questions about the fictional example and links to the relevant substeps. **Scenarios A–C, their estimates and the chat remain illustrative and are not recalculated from edited building data.** The feasibility pages display this distinction after a record is edited.
+The dashboard shows the saved building name, homes and component count, progress and the next step. The VvE chat connects to a local Ollama model for normal conversations. **Scenarios A–C and their estimates remain illustrative and are not recalculated from edited building data.** The feasibility pages display this distinction after a record is edited.
+
+## Local VvE chat
+
+Open **VvE chat** to have a normal conversation with your downloaded Ollama model. The same loopback-only model check as the PDF importer runs before a request. The default is `OLLAMA_CHAT_MODEL`, then `OLLAMA_MJOP_MODEL`, then `qwen3:14b`; no OpenAI fallback or API key is used. Responses stream into the page and **Stop response** cancels generation. Follow-up questions send recent conversation history. You can start new chats and switch between them when generation is idle.
+
+The chat has no automatic access to building records, PDFs, project scenarios, web search or tools yet. Relevant text must be included in the conversation. The old simulated conversation is no longer used as model context. Its browser-storage key remains untouched; the real chat uses a separate key.
+
+Chats are saved in this browser, independently of SQLite. Reloaded interrupted replies are marked stopped; incomplete/stopped replies are excluded from model context. A storage error is shown instead of claiming persistence. Sending is bounded to 4000 characters per user message, the recent 24 complete messages / 24,000 conversation characters, and 2048 output tokens / 12,000 response characters. The page indicates shortened context and truncated answers. Old saved messages are not erased when context is shortened. The server allows one chat generation at a time per Node process and has a five-minute request limit. Credentials and upstream error bodies are never exposed. These routes have the same private/local deployment scope as the existing building workspace.
+
+Chat uses Ollama's [chat endpoint](https://docs.ollama.com/api/chat) with [NDJSON streaming](https://docs.ollama.com/api/streaming). Enter sends a message; Shift + Enter adds a line break. The generation model's thinking output is disabled when supported.
 
 ## Interface and level of detail
 
@@ -110,6 +120,8 @@ The original `diagnose:mjop` command remains an alias. This command always selec
 - **evidence:** the stated quote could not be found on the stated page in that section.
 - **model_output:** the response was incomplete or reached the output token limit.
 - **merge:** combined section results failed final validation.
+
+An import record-limit error is not a timeout. The combined result permits 30 distinct building-fact proposals and 100 entries per other category; the saved assessment also has a 100-row limit per category. Increasing a timeout does not change these limits, and importing many smaller files does not remove the cumulative storage limit. The error now names the category, count and maximum, with a record_limit diagnostic. Import a smaller relevant subset or explicitly expand both extraction and storage limits before importing larger reports.
 
 If the small self-test works but the report fails, use the section/pages in the diagnostic to investigate the document-dependent output. Do not remove validation to make an invalid response importable.
 

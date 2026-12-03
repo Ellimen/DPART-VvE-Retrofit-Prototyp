@@ -199,7 +199,25 @@ test("excessive combined records fail without truncating the extraction", () => 
   const first = empty(), second = empty();
   first.notes = Array.from({ length: 100 }, (_, i) => ({ componentKey: null, text: "Check " + i, page: 1, quote: "Finding" }));
   second.notes = [{ componentKey: null, text: "Additional check", page: 3, quote: "Finding" }];
-  assert.throws(() => mergeLocalExtractions([first, second], []), /record limit/);
+  assert.throws(() => mergeLocalExtractions([first, second], []), error => {
+    assert.equal(error.code, "record_limit"); assert.equal(error.path, "notes");
+    assert.match(error.message, /notes: 101 proposals, maximum 100/); assert.match(error.message, /not a timeout/); return true;
+  });
+});
+
+test("combined category capacity produces a quantity diagnostic rather than a timeout", async () => {
+  let calls = 0;
+  const handlers = createMjopImportHandlers({ fetcher: async url => {
+    if (url.endsWith("/api/show")) return Response.json(modelInfo());
+    const data = empty(); const page = ++calls === 1 ? 1 : 3;
+    data.notes = Array.from({ length: page === 1 ? 100 : 1 }, (_, i) => ({ componentKey: null, text: "PRIVATE_FINDING_" + page + "_" + i, page, quote: "Finding" }));
+    return modelResponse(data);
+  } });
+  const response = await handlers.POST(upload(await pdfBytes(["Meerjarenonderhoudsplan Finding VvE Example", "Finding report details", "Finding report details"])));
+  assert.equal(response.status, 422); const report = await response.json();
+  assert.match(report.error, /notes: 101 proposals, maximum 100/); assert.match(report.error, /not a timeout/);
+  assert.equal(report.diagnostics.stage, "merge"); assert.equal(report.diagnostics.issues[0].path, "notes"); assert.equal(report.diagnostics.issues[0].code, "record_limit");
+  assert.ok(!JSON.stringify(report).includes("PRIVATE")); assert.equal(calls, 2);
 });
 
 test("provider errors release the local import lock and do not expose error bodies", async () => {
