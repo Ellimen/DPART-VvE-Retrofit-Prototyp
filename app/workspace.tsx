@@ -104,15 +104,15 @@ export function Workflow({ completed }: { completed: StepId[] }) {
             </div>
             <ol>
               {steps.map((step) => (
-                <li key={step.id} className={step.id === "2.1" ? "workflow-current" : "workflow-row"}>
+                <li key={step.id} className={step.id === "2.1" || step.id === "1.3" ? "workflow-available" : "workflow-row"}>
                   {step.id === "2.1" ? (
                     <>
-                      <a className="workflow-main-link" href="#feasibility"><span>{step.id}</span><span>{step.title}</span></a>
+                      <a className="workflow-task-link" href="#feasibility"><span className="step-id">{step.id}</span><span>{step.title}</span></a>
                       <p className="workflow-description">{step.description}</p>
                       <ol className="workflow-substeps" aria-label="Study feasibility substeps">
                         {feasibilitySteps.map((substep) => (
                           <li key={substep.id}>
-                            <a href={"#" + substep.view}>
+                            <a className="workflow-task-link" href={"#" + substep.view}>
                               <span className="step-id">{substep.id}</span>
                               <span>{substep.title}</span>
                               {completed.includes(substep.id) && <span className="completion-tick" aria-label="Completed">✓</span>}
@@ -123,8 +123,8 @@ export function Workflow({ completed }: { completed: StepId[] }) {
                     </>
                   ) : step.id === "1.3" ? (
                     <>
-                      <span className="step-id">{step.id}</span>
-                      <div><a className="workflow-assessment-link" href="#assessment">{step.title}</a><p className="workflow-description">{step.description}</p><a className="source" href="#assessment">Add or edit building data</a></div>
+                      <a className="workflow-task-link" href="#assessment"><span className="step-id">{step.id}</span><span>{step.title}</span></a>
+                      <p className="workflow-description">{step.description}</p>
                     </>
                   ) : (
                     <>
@@ -132,7 +132,7 @@ export function Workflow({ completed }: { completed: StepId[] }) {
                         {step.id}{step.marker && <span className="sr-only"> · {markerLabels[step.marker]}</span>}
                       </span>
                       <div>
-                        <strong>{step.title}</strong>
+                        <strong className="workflow-step-title"><span>{step.title}</span>{step.completed && <span className="workflow-completed" role="img" aria-label={step.id + " completed"}><Icon name="check" /></span>}</strong>
                         {step.marker === "mixed" && <small>{markerLabels.mixed}</small>}
                         <p className="workflow-description">{step.description}</p>
                       </div>

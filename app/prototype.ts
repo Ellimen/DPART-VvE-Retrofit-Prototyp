@@ -58,6 +58,7 @@ type WorkflowStep = {
   id: string;
   title: string;
   description: string;
+  completed?: boolean;
   marker?: "decision" | "conditional" | "mixed" | "approval";
 };
 
@@ -67,16 +68,19 @@ export const phases: { title: string; steps: WorkflowStep[] }[] = [
     steps: [
       {
         id: "1.1",
+        completed: true,
         title: "Recognise the need",
         description: "Check if the VvE is ready. Set up a board or working group. Tell owners about the plans and ask residents what matters to them.",
       },
       {
         id: "1.2",
+        completed: true,
         title: "Gather information",
         description: "Collect building details, energy-use data, the deed of division and the maintenance plan. Look at the first renovation options.",
       },
       {
         id: "D1",
+        completed: true,
         title: "Mandate to investigate or commission a plan",
         description: "Decide whether to investigate or have a master plan prepared. Agree on a budget if needed.",
         marker: "decision",

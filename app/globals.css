@@ -32,7 +32,6 @@ button,input,textarea,select {
 }
 
 button:disabled { cursor:default; opacity:.6; }
-.workflow-assessment-link { font-weight:750; text-underline-offset:3px; }
 .assessment-toolbar { position:sticky; top:8px; z-index:5; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:14px; box-shadow:0 4px 18px #19393a0d; }
 .assessment-toolbar p { margin:4px 0 0; max-width:64ch; }
 .assessment-buttons { display:flex; gap:8px; flex-wrap:wrap; }
@@ -932,7 +931,7 @@ fieldset p {
   line-height: 1.45;
 }
 
-.workflow-main-link, .workflow-substeps a, .feasibility-nav a {
+.workflow-task-link, .feasibility-nav a {
   display: flex;
   align-items: baseline;
   gap: 8px;
@@ -943,11 +942,6 @@ fieldset p {
   text-decoration: none;
 }
 
-.workflow-main-link {
-  border: 1px solid #c2dece;
-  background: var(--green);
-  font-weight: 750;
-}
 
 .phase ol.workflow-substeps {
   padding: 3px 0 0;
@@ -968,7 +962,7 @@ fieldset p {
   margin: 0;
 }
 
-.workflow-main-link:hover, .workflow-substeps a:hover, .feasibility-nav a:hover {
+.feasibility-nav a:hover {
   background: var(--green);
   text-decoration: underline;
 }
@@ -1162,10 +1156,13 @@ fieldset p {
 .phase-label p { margin:0; }
 .phase-head h2 { color:var(--ink); font-size:1.125rem; }
 .phase .step-id,.phase a { color:var(--phase); }
-.phase .workflow-main-link { background:var(--phase-soft); border-color:var(--phase-line); }
-.phase .workflow-assessment-link { text-decoration:none; }
-.phase .workflow-assessment-link:hover { text-decoration:underline; }
-.phase .workflow-substeps a:hover { background:var(--phase-soft); }
+.phase .workflow-task-link { color:var(--ink); background:var(--phase-soft); border:0; font-size:.875rem; font-weight:700; text-decoration:none; }
+.phase .workflow-task-link .step-id { color:inherit; }
+.phase .workflow-task-link:hover { background:var(--phase-line); text-decoration:none; }
+.workflow-step-title { display:flex; align-items:baseline; gap:8px; }
+.workflow-step-title > span:first-child { flex:1; min-width:0; }
+.workflow-completed { color:var(--accent); flex:none; }
+.workflow-completed .icon { width:18px; height:18px; }
 .workflow-description,.workflow-substeps a { font-size:.875rem; }
 .phase .marker { font-size:.8125rem; }
 .phase-view .feasibility-nav { border-top:4px solid var(--phase); }
