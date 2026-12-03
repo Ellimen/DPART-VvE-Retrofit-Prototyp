@@ -3,6 +3,8 @@ import { DOMParser, onErrorStopParsing, type Document, type Element } from "@xml
 import { unzipSync } from "fflate/node";
 import { PDFDocument } from "pdf-lib";
 import { readLocalPdfText } from "./mjop-local.ts";
+import type { LocalImportOptions } from "./mjop-local.ts";
+import { imageExtensions, readChatImage } from "./chat-images.ts";
 import { storeDocument } from "./chat-knowledge.ts";
 import { ImportError } from "./mjop-common.ts";
 import { ChatBodyLimitError, readChatBody } from "./chat-body.ts";
@@ -187,7 +189,7 @@ function toExcerpt(name: string, sections: Iterable<string>): ChatAttachment {
 
 const headers = { "Cache-Control": "no-store" };
 
-export async function uploadChatDocument(request: Request) {
+export async function uploadChatDocument(request: Request, options: LocalImportOptions = {}) {
   if (request.headers.get("sec-fetch-site") === "cross-site") {
     return Response.json({ error: "Attach documents from this workspace." }, { status: 403, headers });
   }
@@ -199,21 +201,22 @@ export async function uploadChatDocument(request: Request) {
     } catch { throw new ImportError("Choose a supported file with a valid name.", 400); }
     const extension = chatFileExtensions.find(ext => name.toLowerCase().endsWith(ext));
     if (!extension || name.length > maxChatAttachmentNameChars) {
-      throw new ImportError("Choose a PDF, .docx or .xlsx file with a name of up to " + maxChatAttachmentNameChars + " characters.", 400);
+      throw new ImportError("Choose PDF, Word, Excel, PNG, JPEG or WebP with a name of up to " + maxChatAttachmentNameChars + " characters.", 400);
     }
     const bytes = await readChatBody(request, maxChatFileBytes);
     if (!bytes.length) throw new ImportError("Choose a non-empty document.", 400);
 
-    const sections = extension === ".pdf" ? await pdfSections(bytes, request.signal)
-      : extension === ".docx" ? wordSections(bytes) : workbookSections(bytes);
+    const image = (imageExtensions as readonly string[]).includes(extension);
+    const extracted = image ? await readChatImage(name, bytes, request.signal, options)
+      : toExcerpt(name, extension === ".pdf" ? await pdfSections(bytes, request.signal)
+        : extension === ".docx" ? wordSections(bytes) : workbookSections(bytes));
     request.signal.throwIfAborted();
-    const extracted = toExcerpt(name, sections);
     const documentId = storeDocument(name, extracted.text);
     return Response.json({ ...extracted, text: extracted.text.slice(0, 2000), documentId, characters: extracted.text.length }, { headers });
   } catch (error) {
     if (request.signal.aborted) return Response.json({ error: "Reading the document was stopped." }, { status: 499, headers });
     if (error instanceof ChatBodyLimitError) return Response.json({ error: "Each document must be 25 MB or smaller." }, { status: 413, headers });
     if (error instanceof ImportError) return Response.json({ error: error.message }, { status: error.status, headers });
-    return Response.json({ error: "Could not read this document. Choose an unencrypted PDF, .docx or .xlsx file." }, { status: 422, headers });
+    return Response.json({ error: "Could not read this attachment. Choose a readable document or a clear PNG, JPEG or WebP screenshot." }, { status: 422, headers });
   }
 }

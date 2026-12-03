@@ -8,6 +8,7 @@ import {
 } from "../lib/chat-model";
 import { ChatMarkdown, UserMessage } from "./chat-markdown";
 import { ChatMemory } from "./chat-memory";
+import { ChatChanges } from "./chat-changes";
 import { focusAfterRender } from "./project-ui";
 
 type Configuration = { configured: boolean; model: string; message?: string; webConfigured?: boolean };
@@ -73,6 +74,9 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
   async function attachFiles(event: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(event.currentTarget.files ?? []);
     event.currentTarget.value = "";
+    await uploadFiles(files);
+  }
+  async function uploadFiles(files: File[]) {
     if (!files.length || pending.current || fileRead.current) return;
     if (files.length + attachments.length > maxChatAttachments) {
       setError("Attach up to " + maxChatAttachments + " files per message.");
@@ -91,7 +95,7 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
       for (const file of files) {
         if (controller.signal.aborted) return;
         try {
-          if (!chatFileExtensions.some(ext => file.name.toLowerCase().endsWith(ext))) throw new Error("Choose a PDF, .docx or .xlsx file.");
+          if (!chatFileExtensions.some(ext => file.name.toLowerCase().endsWith(ext))) throw new Error("Choose PDF, Word, Excel, PNG, JPEG or WebP.");
           if (!file.size || file.size > maxChatFileBytes) throw new Error("Choose a document between 1 byte and 25 MB.");
           const response = await fetch("/api/chat/attachments", {
             method: "POST",
@@ -143,7 +147,7 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
     }
     let completed = false;
     try {
-      const response = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages: context.messages, context: { view, detail, focus, unsaved }, webSearch: webEnabled }), signal: controller.signal });
+      const response = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages: context.messages, context: { view, detail, focus, unsaved }, webSearch: webEnabled, prepareChanges: true }), signal: controller.signal });
       if (!response.ok) { const result = await response.json(); throw new Error(result.error ?? "The chat request failed."); }
       if (!response.body) throw new Error("The response has no readable text stream.");
       for await (const raw of jsonLines(response.body, controller.signal)) {
@@ -152,7 +156,7 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
         if (event.type === "delta" && typeof event.text === "string") updateAnswer(threadId, answerId, m => ({ ...m, content: m.content + event.text }));
         else if (event.type === "error") throw new Error(event.error);
         else if (event.type === "done") {
-          completed = true; updateAnswer(threadId, answerId, m => ({ ...m, status: "complete", sources: event.sources }));
+          completed = true; updateAnswer(threadId, answerId, m => ({ ...m, status: "complete", sources: event.sources, changeId: event.changeId }));
           setNotice(event.truncated ? "The answer reached its length limit. You can ask the model to continue." : context.shortened ? "Only the recent part of this conversation was used." : event.notice || "");
           break;
         } else throw new Error("The chat returned an unreadable response.");
@@ -178,6 +182,8 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
 
 
   return <section id="chat" className={"view vivi-chat" + (floating ? " vivi-floating" : "")} aria-labelledby="chat-title" hidden={hidden}
+    onDragOver={event => { if (event.dataTransfer.types.includes("Files")) event.preventDefault(); }}
+    onDrop={event => { if (event.dataTransfer.files.length) { event.preventDefault(); void uploadFiles(Array.from(event.dataTransfer.files)); } }}
     onKeyDown={event => { if (floating && event.key === "Escape") { onClose?.(); event.stopPropagation(); } }}>
     {floating && <div className="vivi-panel-toolbar"><a href="#chat">Open full chat</a><button type="button" className="quiet" onClick={onClose}>Close Mr VvE</button></div>}
     <h1 id="chat-title" className={floating ? "floating-chat-title" : "sr-only"} tabIndex={-1}>Mr VvE</h1>
@@ -205,6 +211,7 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
                   {source.url && /^https?:\/\//i.test(source.url) ? <a href={source.url} target="_blank" rel="noopener noreferrer">{source.title}</a> : source.title}
                 </li>)}</ul>
               </details> : null}
+              {message.role === "assistant" && message.changeId && <ChatChanges id={message.changeId} busy={busy || reading} />}
               {message.status === "stopped" && <small>Response stopped</small>}
               {message.status === "error" && <small>Response incomplete</small>}
             </div>
@@ -213,7 +220,7 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
         <div className="chat-composer">
           {!currentThread.messages.length && !attachments.length && <div className="suggestions" aria-label="Example questions">{prompts.map(prompt => <button key={prompt} className="secondary" type="button" disabled={busy || reading || !configuration?.configured || !loaded} onClick={() => void sendQuestion(prompt)}>{prompt}</button>)}</div>}
           {error && <p className="form-error chat-error" role="alert">{error}</p>}
-          <p className="muted chat-status" role="status" aria-live="polite">{reading ? "Reading document text…" : busy ? "Generating response…" : notice}</p>
+          <p className="muted chat-status" role="status" aria-live="polite">{reading ? "Reading attachment…" : busy ? "Preparing response…" : notice}</p>
           {!busy && !reading && canRetry && <button className="quiet" type="button" disabled={!configuration?.configured} onClick={() => void sendQuestion("", true)}>Retry answer</button>}
 
           <form id="chat-form" onSubmit={submitQuestion}>
@@ -233,6 +240,10 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
             )}
             <div className="chat-input">
               <textarea id="chat-input" ref={inputRef} value={draftText} onChange={event => setDraftText(event.target.value)}
+                onPaste={event => {
+                  const images = Array.from(event.clipboardData.items).filter(item => item.kind === "file" && ["image/png", "image/jpeg", "image/webp"].includes(item.type)).map(item => item.getAsFile()).filter((file): file is File => Boolean(file));
+                  if (images.length) { event.preventDefault(); void uploadFiles(images.map((file, i) => new File([file], "Screenshot-" + Date.now() + "-" + i + "." + (file.type === "image/jpeg" ? "jpg" : file.type === "image/webp" ? "webp" : "png"), { type: file.type }))); }
+                }}
                 required={!attachments.length} maxLength={maxChatUserChars} rows={2} autoComplete="off"
                 disabled={busy || !loaded} placeholder="Write a message…" aria-describedby="chat-composer-hint"
                 onKeyDown={event => {
@@ -251,7 +262,7 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
             </div>
             <div className="chat-attachment-controls">
               <input ref={fileInputRef} type="file" accept={chatFileExtensions.join(",")} multiple hidden onChange={event => void attachFiles(event)} />
-              <button className="secondary" type="button" disabled={!loaded || busy || reading || attachments.length >= maxChatAttachments} title="PDF, Word or Excel · up to 3 files of 25 MB" onClick={() => fileInputRef.current?.click()}>Attach documents</button>
+              <button className="secondary" type="button" disabled={!loaded || busy || reading || attachments.length >= maxChatAttachments} title="PDF, Word, Excel or screenshots. You can also paste screenshots. Up to 3 files of 25 MB." onClick={() => fileInputRef.current?.click()}>Attach files</button>
               
             </div>
             <p className="muted composer-hint" id="chat-composer-hint">

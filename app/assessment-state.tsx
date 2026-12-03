@@ -50,7 +50,21 @@ function useBuildingRecord() {
   }
 
   function discard() { setDraft(record); setError(""); setSavedMessage(""); }
-  return { record, draft, setDraft, loading, saving, error, savedMessage, dirty, reload, save, discard };
+  async function saveChatChanges(id: string, selected: number[]) {
+    if (dirty || saving || loading) throw new Error("Save or discard your unsaved building edits before applying chat changes.");
+    setSaving(true);
+    try {
+      const response = await fetch("/api/chat/changes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, selected }) });
+      const result = await response.json();
+      if (!response.ok) {
+        if (response.status === 409) await reload();
+        throw new Error(result.error ?? "Could not save building changes.");
+      }
+      setRecord(result); setDraft(result); setError("");
+      setSavedMessage("Building changes from chat saved. Step 2.1.1 now uses this record.");
+    } finally { setSaving(false); }
+  }
+  return { record, draft, setDraft, loading, saving, error, savedMessage, dirty, reload, save, discard, saveChatChanges };
 }
 
 const AssessmentContext = createContext<ReturnType<typeof useBuildingRecord> | null>(null);

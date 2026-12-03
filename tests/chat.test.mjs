@@ -133,5 +133,5 @@ const modules = uiModules(); after(() => modules.close());
 test("chat starts without the simulated conversation, supports free-form input and discloses its context scope", async () => {
   const { VveChat } = await modules.load("app/chat.tsx");
   const html = renderToStaticMarkup(h(VveChat, { hidden: false }));
-  assert.ok(html.includes(">Mr VvE</h1>")); assert.doesNotMatch(html, /Local AI|Remember this|Public search query|characters indexed/); assert.match(html, /<textarea/); assert.match(html, /Your message/); assert.match(html, /Attach documents/); assert.match(html, /accept="\.pdf,\.docx,\.xlsx"/); assert.ok(html.includes('maxLength="' + maxChatUserChars + '"')); assert.ok(!html.includes("Simulated AI")); assert.ok(!html.includes("Insulating VvE Den Hof"));
+  assert.ok(html.includes(">Mr VvE</h1>")); assert.doesNotMatch(html, /Local AI|Remember this|Public search query|characters indexed/); assert.match(html, /<textarea/); assert.match(html, /Your message/); assert.match(html, /Attach files/); assert.match(html, /accept="\.pdf,\.docx,\.xlsx,\.png,\.jpg,\.jpeg,\.webp"/); assert.ok(html.includes('maxLength="' + maxChatUserChars + '"')); assert.ok(!html.includes("Simulated AI")); assert.ok(!html.includes("Insulating VvE Den Hof"));
 });

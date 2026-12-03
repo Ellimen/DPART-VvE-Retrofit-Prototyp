@@ -47,7 +47,7 @@ export async function checkLocalModel(signal: AbortSignal, options: LocalImportO
   const maxContext = Object.entries(info.model_info ?? {}).find(([key]) => key.endsWith(".context_length"))?.[1];
   const requiredContext = options.contextTokens ?? contextTokens;
   if (typeof maxContext === "number" && maxContext < requiredContext) throw new ImportError("Choose a local model with a context window of at least " + requiredContext + " tokens.", 503);
-  return { ...settings, thinking: info.capabilities?.includes("thinking") ?? false };
+  return { ...settings, thinking: info.capabilities?.includes("thinking") ?? false, vision: info.capabilities?.includes("vision") ?? false };
 }
 
 // No OCR or image upload: preserve physical page numbers, including blank pages.

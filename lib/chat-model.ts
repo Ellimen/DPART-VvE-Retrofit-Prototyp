@@ -10,7 +10,7 @@ export const maxChatAttachmentNameChars = 180;
 export const maxChatAttachmentTextChars = 1000000;
 
 export type ChatAttachment = { name: string; text: string; truncated: boolean; documentId?: string; characters?: number };
-export const chatFileExtensions = [".pdf", ".docx", ".xlsx"] as const;
+export const chatFileExtensions = [".pdf", ".docx", ".xlsx", ".png", ".jpg", ".jpeg", ".webp"] as const;
 
 // Keep the full message in storage and select relevant passages when its size
 // exceeds a single generation budget.
@@ -40,11 +40,11 @@ export function isChatAttachment(value: unknown): value is ChatAttachment {
 }
 
 export type ChatSource = { title: string; url?: string; kind: string };
-export type ChatMessage = { id: string; role: "user" | "assistant"; content: string; status?: "complete" | "generating" | "stopped" | "error"; attachments?: ChatAttachment[]; sources?: ChatSource[] };
+export type ChatMessage = { id: string; role: "user" | "assistant"; content: string; status?: "complete" | "generating" | "stopped" | "error"; attachments?: ChatAttachment[]; sources?: ChatSource[]; changeId?: string };
 export type ChatThread = { id: string; title: string; messages: ChatMessage[] };
 export type ChatState = { active: string; threads: ChatThread[] };
 export type ChatInput = Pick<ChatMessage, "role" | "content" | "attachments">;
-export type ChatEvent = { type: "delta"; text: string } | { type: "done"; model: string; truncated: boolean; sources?: ChatSource[]; notice?: string } | { type: "error"; error: string };
+export type ChatEvent = { type: "delta"; text: string } | { type: "done"; model: string; truncated: boolean; sources?: ChatSource[]; notice?: string; changeId?: string } | { type: "error"; error: string };
 export const emptyChat: ChatState = { active: "chat-1", threads: [{ id: "chat-1", title: "New chat", messages: [] }] };
 
 export function readChatState(raw: string | null): ChatState {
@@ -63,6 +63,7 @@ export function readChatState(raw: string | null): ChatState {
         role: m.role,
         content: m.content,
         status: m.status === "generating" ? "stopped" as const : m.status,
+        ...(m.role === "assistant" && typeof m.changeId === "string" && /^change-[a-f0-9-]{36}$/.test(m.changeId) ? { changeId: m.changeId } : {}),
         ...(Array.isArray(m.sources) ? { sources: m.sources.filter(s => s && typeof s.title === "string" && typeof s.kind === "string") } : {}),
         ...(m.role === "user" && Array.isArray(m.attachments) ? {
           attachments: m.attachments.filter(isChatAttachment).slice(0, maxChatAttachments),
