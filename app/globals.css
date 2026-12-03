@@ -1475,6 +1475,9 @@ fieldset p {
 }
 
 .shell:has(> .vivi-chat:not([hidden]):not(.vivi-floating)) {
+  max-width:none;
+  width:100%;
+  padding-inline:16px;
   padding-top:16px;
   padding-bottom:16px;
   height:calc(100dvh - 76px);
@@ -1486,6 +1489,11 @@ fieldset p {
 .vivi-chat:not(.vivi-floating) .chat-layout { flex:1; min-height:0; }
 .vivi-chat:not(.vivi-floating) .chat-conversation { height:auto; min-height:0; }
 .vivi-chat:not(.vivi-floating) .chat-history { max-height:none; min-height:0; }
+.vivi-chat:not(.vivi-floating) .chat-layout { grid-template-columns:clamp(260px,20vw,320px) minmax(0,1fr); }
+.vivi-chat:not(.vivi-floating) .chat-history { display:flex; flex-direction:column; overflow:hidden; }
+.vivi-chat:not(.vivi-floating) .chat-history > .row { flex:none; }
+.vivi-chat:not(.vivi-floating) #chat-threads { flex:1; min-height:0; max-height:none; align-content:start; grid-auto-rows:max-content; overflow:auto; }
+.vivi-chat:not(.vivi-floating) .chat-memory { flex:none; margin:16px 0 0; max-height:40%; overflow:auto; }
 .vivi-chat .chat-input { align-items:stretch; }
 .chat-send-controls { display:flex; flex-direction:column; align-items:stretch; justify-content:flex-start; gap:7px; flex:none; }
 .chat-web-toggle { display:flex; align-items:center; gap:4px; font-size:12px; color:var(--muted); white-space:nowrap; }
@@ -1539,8 +1547,11 @@ fieldset p {
 .chat-change-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
 @media(max-width:540px) { .chat-change-values { grid-template-columns:1fr; } }
 @media(max-width:850px) {
-  .vivi-chat:not(.vivi-floating) .chat-layout { grid-template-rows:auto minmax(0,1fr); }
-  .vivi-chat:not(.vivi-floating) .chat-history { max-height:150px; }
+  .vivi-chat:not(.vivi-floating) .chat-layout { grid-template-columns:minmax(0,1fr); grid-template-rows:auto minmax(0,1fr); }
+  .vivi-chat:not(.vivi-floating) .chat-history { max-height:190px; }
+  .vivi-chat:not(.vivi-floating) .chat-history:has(.chat-memory[open]) { max-height:240px; }
+  .vivi-chat:not(.vivi-floating) #chat-threads { flex:auto; min-height:35px; max-height:65px; }
+  .vivi-chat:not(.vivi-floating) .chat-memory { margin-top:8px; padding-top:8px; max-height:90px; }
 }
 @media(max-width:540px) {
   .shell:has(> .vivi-chat:not([hidden]):not(.vivi-floating)) { height:calc(100dvh - 115px); }
