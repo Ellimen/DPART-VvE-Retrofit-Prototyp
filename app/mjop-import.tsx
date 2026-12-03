@@ -87,7 +87,7 @@ export function MjopImport({ onApplied, detail = "compact" }: { onApplied: () =>
     } catch (error) { setError(error instanceof Error ? error.message : "The selected data could not be applied. Your existing draft is unchanged."); }
   }
 
-  const candidates = draft && preview ? importCandidates(draft, preview) : [];
+  const candidates = draft && preview ? importCandidates(draft, preview, false, checked) : [];
 
   return <section className="card mjop-import" aria-labelledby="mjop-import-title">
     <div className="row"><h2 id="mjop-import-title" className="section-title"><Icon name="upload" />Import building information from PDF</h2><span className="status">{configuration?.provider === "Ollama" ? "Local AI import" : "AI-assisted import"}</span></div>
@@ -114,7 +114,7 @@ export function MjopImport({ onApplied, detail = "compact" }: { onApplied: () =>
       }}>Copy diagnostics</button>
       <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{JSON.stringify(diagnostics, null, 2)}</pre>
     </details>}
-    {preview && draft && <PdfProposals preview={preview} candidates={candidates} checked={checked} onChecked={setChecked} detail={detail} pdfUrl={pdfUrl} saving={saving} onApply={apply} onDismiss={() => { setPreview(null); setMessage("Import preview dismissed. No building data was changed."); }} />}
+    {preview && draft && <PdfProposals preview={preview} candidates={candidates} checked={checked} onChecked={setChecked} onSuggested={() => setChecked(importCandidates(draft, preview).filter(r => r.selected).map(r => r.id))} detail={detail} pdfUrl={pdfUrl} saving={saving} onApply={apply} onDismiss={() => { setPreview(null); setMessage("Import preview dismissed. No building data was changed."); }} />}
 
   </section>;
 }

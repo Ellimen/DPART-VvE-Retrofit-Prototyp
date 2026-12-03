@@ -1321,3 +1321,21 @@ fieldset p {
 @media(max-width:380px) {
   .proposal-categories { grid-template-columns:minmax(0,1fr); }
 }
+
+/* Every proposal exposes its existing record and the real merge policy. */
+.proposal-compact .proposal-current { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.import-candidate p.proposal-outcome { margin:6px 0 7px 28px; font-size:.875rem; color:var(--ink); }
+.proposal-comparison { margin:8px 0 8px 28px; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+.proposal-comparison > summary { display:flex; align-items:center; justify-content:space-between; gap:10px; cursor:pointer; padding:9px 11px; background:#f6f9fb; font-size:.875rem; font-weight:650; color:var(--ink); }
+.proposal-comparison > summary .icon { width:16px; height:16px; }
+.proposal-comparison[open] > summary .icon { transform:rotate(180deg); }
+.comparison-table { min-width:540px; table-layout:fixed; font-size:.875rem; }
+.comparison-table thead th { width:27%; background:#f6f9fb; }
+.comparison-table thead th:first-child { width:20%; }
+.comparison-table thead th:last-child { width:26%; }
+.comparison-table td,.comparison-table th { overflow-wrap:anywhere; }
+.comparison-effect { font-size:.8125rem; font-weight:650; }
+.effect-fill-empty,.effect-add-value,.effect-append-source { color:#176557; }
+.effect-replace { color:#87520d; }
+.effect-keep-current,.effect-unchanged,.effect-not-provided { color:var(--muted); }
+@media(max-width:540px) { .proposal-comparison { margin-left:0; } }
