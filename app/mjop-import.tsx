@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { applyMjopImport, importCandidates } from "../lib/mjop-import";
-import { maxPdfBytes, maxPdfPages, type ImportPreview, type ImportDiagnostics } from "../lib/mjop-schema";
+import { applyMjopImport, importCandidates, toggleImportCandidate } from "../lib/mjop-import";
+import { maxPdfBytes, maxPdfPages, buildingFactConflicts, type ImportPreview, type ImportDiagnostics } from "../lib/mjop-schema";
 import { useAssessment } from "./assessment-state";
 
 type Configuration = { configured: boolean; provider: string; model: string; message?: string };
@@ -88,6 +88,7 @@ export function MjopImport({ onApplied }: { onApplied: () => void }) {
 
   const candidates = draft && preview ? importCandidates(draft, preview, fresh) : [];
   const sections = [...new Set(candidates.map((r) => r.section))];
+  const conflicts = preview ? buildingFactConflicts(preview.extraction.facts) : [];
 
   return <section className="card mjop-import" aria-labelledby="mjop-import-title">
     <div className="row"><h2 id="mjop-import-title">Import building information from PDF</h2><span className="status">{configuration?.provider === "Ollama" ? "Local AI import" : "AI-assisted import"}</span></div>
@@ -125,6 +126,7 @@ export function MjopImport({ onApplied }: { onApplied: () => void }) {
     {preview && draft && <div className="import-preview">
       <h3>Review extracted information</h3>
       <p className="muted">{preview.document.filename} · {preview.document.pageCount} pages · {preview.provider ? preview.provider + " · " : ""}{preview.model}. Check every proposed value and source quote against the PDF.</p>
+      {conflicts.length > 0 && <aside className="example-output"><strong>Different values need your review</strong><ul>{conflicts.map((conflict) => <li key={conflict.field}>{conflict.label} · PDF pages {conflict.pages.join(", ")}. Choose at most one alternative below; none is preselected.</li>)}</ul></aside>}
       {!!preview.extraction.warnings.length && <aside className="example-output"><strong>Document checks</strong><ul>{preview.extraction.warnings.map((warning, i) => <li key={i}>{warning}</li>)}</ul></aside>}
       <label className="import-fresh"><input type="checkbox" checked={fresh} onChange={(event) => { const value = event.target.checked; setFresh(value); setChecked(importCandidates(draft, preview, value).filter((r) => r.selected).map((r) => r.id)); }} /><span>Start a new building record from this PDF. This replaces the current draft, including example data, when you apply the selection.</span></label>
       {!fresh && <p>Existing building values are unchecked by default. Check a value to replace it. Matching components only receive missing information; existing entries are retained.</p>}
@@ -134,10 +136,12 @@ export function MjopImport({ onApplied }: { onApplied: () => void }) {
       {sections.map((section) => <details className="import-section" key={section} open={section === "Building"}>
         <summary>{section} · {candidates.filter((r) => r.section === section && checked.includes(r.id)).length} selected / {candidates.filter((r) => r.section === section).length} found</summary>
         {candidates.filter((r) => r.section === section).map((r) => <article className="import-candidate" key={r.id}>
-          <label className="import-choice"><input type="checkbox" checked={checked.includes(r.id)} onChange={(event) => setChecked((current) => event.target.checked ? [...current, r.id] : current.filter((id) => id !== r.id))} /><strong>{r.title}</strong></label>
+          <label className="import-choice"><input type="checkbox" checked={checked.includes(r.id)} onChange={(event) => setChecked((current) => toggleImportCandidate(current, candidates, r.id, event.target.checked))} /><strong>{r.title}</strong></label>
+          {r.conflict && <p className="muted">Alternative for this field. Selecting it deselects the other values for {r.title}.</p>}
           <p><strong>From PDF:</strong> {r.proposed}</p><p className="muted"><strong>Current:</strong> {r.existing}</p>
-          <blockquote>{r.quote}</blockquote>
-          {pdfUrl && <a href={pdfUrl + "#page=" + r.page} className="source" target="_blank" rel="noopener noreferrer">Check PDF page {r.page}</a>}
+          {(r.sources ?? [{ page: r.page, quote: r.quote }]).map((evidence, i) => <div key={i}><blockquote>{evidence.quote}</blockquote>
+            {pdfUrl && <a href={pdfUrl + "#page=" + evidence.page} className="source" target="_blank" rel="noopener noreferrer">Check PDF page {evidence.page}</a>}
+          </div>)}
         </article>)}
       </details>)}
       <div className="import-apply"><button type="button" className="primary" disabled={!checked.length || saving} onClick={apply}>Apply {checked.length} selected {checked.length === 1 ? "entry" : "entries"} to draft</button><button type="button" className="secondary" onClick={() => { setPreview(null); setMessage("Import preview dismissed. No building data was changed."); }}>Dismiss preview</button></div>

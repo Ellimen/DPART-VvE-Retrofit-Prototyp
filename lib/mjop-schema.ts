@@ -19,11 +19,12 @@ const evidence = { page: z.number().int().min(1).max(maxPdfPages), quote: requir
 const componentKey = requiredText(80);
 const modelDate = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/);
 const factSchema = z.strictObject({ field: z.enum(factFields), valueText: text.nullable(), valueNumber: nullableNumber, ...evidence });
+const factWithSourcesSchema = factSchema.extend({ sources: z.array(z.strictObject(evidence)).min(1).max(200).optional() });
 const propertySchema = z.strictObject({ componentKey: componentKey.nullable(), name: requiredText(200), valueText: text.nullable(), valueNumber: z.number().finite().min(-1e12).max(1e12).nullable(), unit: z.string().max(50), ...evidence });
 
 // Shared definitions keep provider output and runtime validation in agreement.
 export const mjopExtractionSchema = z.strictObject({
-  facts: z.array(factSchema).max(30),
+  facts: z.array(factWithSourcesSchema).max(30),
   components: z.array(z.strictObject({
     key: componentKey, name: requiredText(200), kind: z.enum(componentKinds), location: shortText,
     areaM2: nullableNumber, condition: z.number().int().min(1).max(6).nullable(), insulation: text, notes: text, ...evidence,
@@ -66,6 +67,46 @@ export const mjopModelSchema = mjopExtractionSchema.extend({
 });
 
 export type MjopExtraction = z.infer<typeof mjopExtractionSchema>;
+export type BuildingFact = MjopExtraction["facts"][number];
+export type FactSource = { page: number; quote: string };
+
+export function factSources(fact: BuildingFact): FactSource[] {
+  const result: FactSource[] = [];
+  for (const source of [{ page: fact.page, quote: fact.quote }, ...(fact.sources ?? [])]) {
+    if (!result.some((r) => r.page === source.page && r.quote === source.quote)) result.push({ ...source });
+  }
+  return result;
+}
+
+function factValueKey(fact: BuildingFact) {
+  // Whitespace differences do not constitute a different value. Case and
+  // punctuation remain significant; do not guess that two labels mean the same.
+  return JSON.stringify([fact.field, fact.valueNumber, fact.valueText?.trim().replace(/\s+/g, " ") ?? null]);
+}
+
+// Run only after every input row has been validated. Retain all source quotes,
+// including those of identical values; competing values remain separate rows.
+export function consolidateBuildingFacts(facts: BuildingFact[]): BuildingFact[] {
+  const groups = new Map<string, BuildingFact>();
+  for (const fact of facts) {
+    const key = factValueKey(fact), existing = groups.get(key);
+    const sources = factSources(existing ? { ...existing, sources: [...factSources(existing), ...factSources(fact)] } : fact);
+    if (sources.length > 200) throw new ExtractionValidationError("facts.sources", "A building fact exceeds the 200-source limit. Split the report.", "record_limit", fact.field);
+    const combined = { ...(existing ?? fact) };
+    delete combined.sources;
+    if (sources.length > 1) combined.sources = sources;
+    groups.set(key, combined);
+  }
+  return [...groups.values()];
+}
+
+export function buildingFactConflicts(facts: BuildingFact[]) {
+  const distinct = consolidateBuildingFacts(facts);
+  return factFields.filter((field) => distinct.filter((r) => r.field === field).length > 1).map((field) => ({
+    field, label: factLabels[field],
+    pages: [...new Set(distinct.filter((r) => r.field === field).flatMap((r) => factSources(r).map((s) => s.page)))].sort((a, b) => a - b),
+  }));
+}
 export type ImportPreview = {
   document: { filename: string; sha256: string; pageCount: number };
   extraction: MjopExtraction; model: string; provider?: "Ollama" | "OpenAI"; createdAt: string;
@@ -146,14 +187,10 @@ export function parseMjopExtraction(input: unknown, pageCount: number): MjopExtr
     if (keys.has(row.key)) throw new ExtractionValidationError(`components[${i}].key`, "The extracted component references are not unique.", "duplicate_reference");
     keys.add(row.key);
   }
-  const fields = new Set<string>();
-  for (const [i, row] of result.facts.entries()) {
-    if (fields.has(row.field)) throw new ExtractionValidationError(`facts[${i}].field`, "The PDF contains conflicting building values. Review the document manually.", "duplicate_field");
-    fields.add(row.field);
-  }
   for (const field of ["facts", "components", "maintenance", "energy", "notes", "properties"] as const) {
     for (const [i, row] of result[field].entries()) {
       if (row.page > pageCount) throw new ExtractionValidationError(`${field}[${i}].page`, "An extracted source page is outside the document.", "page_out_of_bounds");
+      if (field === "facts" && factSources(row as BuildingFact).some((source) => source.page > pageCount)) throw new ExtractionValidationError(`facts[${i}].sources`, "An additional fact source page is outside the document.", "page_out_of_bounds", (row as BuildingFact).field);
       if ("componentKey" in row && row.componentKey !== null && !keys.has(row.componentKey)) throw new ExtractionValidationError(`${field}[${i}].componentKey`, "An extracted component reference could not be resolved. Declare the component in the same section or use null.", "unresolved_reference");
     }
   }
@@ -177,6 +214,7 @@ export function parseMjopExtraction(input: unknown, pageCount: number): MjopExtr
     if (!validDate(row.periodEnd) || row.periodStart && row.periodEnd && row.periodEnd < row.periodStart) throw new ExtractionValidationError(`energy[${i}].periodEnd`, "Use a valid YYYY-MM-DD end date on or after the start date, or an empty string.");
     if (row.unit === "m³" && row.carrier !== "Gas") throw new ExtractionValidationError(`energy[${i}].unit`, "The unit m³ is only supported for Gas.");
   }
+  result.facts = consolidateBuildingFacts(result.facts);
   return result;
 }
 

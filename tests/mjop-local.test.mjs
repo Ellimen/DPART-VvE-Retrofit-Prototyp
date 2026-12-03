@@ -187,6 +187,7 @@ test("batch conflicts remain visible, preserve the first source, and duplicate a
   assert.equal(data.components[0].page, 2);
   assert.equal(data.maintenance.length, 1);
   assert.equal(data.facts[0].valueNumber, 1990);
+  assert.equal(data.facts[1].valueNumber, 1991);
   assert.ok(data.warnings.some((w) => /Conflicting constructionYear/.test(w)));
   assert.ok(data.warnings.some((w) => /Additional or conflicting details/.test(w)));
   parseMjopExtraction(data, 3);

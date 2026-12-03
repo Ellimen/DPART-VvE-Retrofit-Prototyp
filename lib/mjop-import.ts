@@ -1,12 +1,28 @@
 import { parseAssessment, type Assessment } from "./assessment-model.ts";
-import { emptyBuildingRecord, factLabels, type ImportPreview } from "./mjop-schema.ts";
+import { emptyBuildingRecord, factLabels, factSources, buildingFactConflicts, type ImportPreview, type BuildingFact, type FactSource } from "./mjop-schema.ts";
 
-export type ImportCandidate = { id: string; section: string; title: string; proposed: string; existing: string; page: number; quote: string; selected: boolean };
+export type ImportCandidate = { id: string; section: string; title: string; proposed: string; existing: string; page: number; quote: string; selected: boolean; field?: BuildingFact["field"]; conflict?: boolean; sources?: FactSource[] };
 const norm = (value: string) => value.trim().replace(/\s+/g, " ").toLowerCase();
 const display = (value: unknown) => value === null || value === "" || value === undefined ? "Not recorded" : String(value);
 const rowId = (preview: ImportPreview, group: string, index: number) => "mjop-" + preview.document.sha256.slice(0, 16) + "-" + group + "-" + index;
 const source = (preview: ImportPreview, row: { page: number; quote: string }) => preview.document.filename + ", PDF p. " + row.page + " — " + row.quote;
 const matchesProperty = (a: { name: string; valueText: string | null }, b: { name: string; valueText: string | null }) => norm(a.name) === norm(b.name) && (norm(b.name) !== "document / plan description" && !norm(b.name).endsWith(" (original text, review required)") || norm(a.valueText ?? "") === norm(b.valueText ?? ""));
+
+function factSourceChunks(preview: ImportPreview, fact: BuildingFact): string[] {
+  const chunks: string[] = [];
+  for (const evidence of factSources(fact)) {
+    const text = source(preview, evidence), last = chunks.at(-1);
+    if (last && last.length + 1 + text.length <= 4000) chunks[chunks.length - 1] = last + "\n" + text;
+    else chunks.push(text);
+  }
+  return chunks;
+}
+
+export function toggleImportCandidate(checked: string[], candidates: ImportCandidate[], id: string, selected: boolean): string[] {
+  const candidate = candidates.find((r) => r.id === id);
+  const remaining = checked.filter((current) => current !== id && !(selected && candidate?.field && candidates.some((r) => r.id === current && r.field === candidate.field)));
+  return selected ? [...remaining, id] : remaining;
+}
 
 function componentMatch(a: Assessment, r: ImportPreview["extraction"]["components"][number]) {
   return a.components.find((c) => c.kind === r.kind && norm(c.name) === norm(r.name) && norm(c.location) === norm(r.location));
@@ -15,9 +31,10 @@ function componentMatch(a: Assessment, r: ImportPreview["extraction"]["component
 export function importCandidates(current: Assessment, preview: ImportPreview, fresh = false): ImportCandidate[] {
   const a = fresh ? emptyBuildingRecord(current) : current;
   const e = preview.extraction;
+  const conflicts = new Set(buildingFactConflicts(e.facts).map((r) => r.field));
   const result: ImportCandidate[] = e.facts.map((r, i) => {
     const value = a.building[r.field];
-    return { id: "facts-" + i, section: "Building", title: factLabels[r.field], proposed: display(r.valueNumber ?? r.valueText), existing: display(value), page: r.page, quote: r.quote, selected: fresh || value === null || value === "" || value === "Unknown" };
+    return { id: "facts-" + i, section: "Building", title: factLabels[r.field], proposed: display(r.valueNumber ?? r.valueText), existing: display(value), page: r.page, quote: r.quote, field: r.field, conflict: conflicts.has(r.field), sources: factSources(r), selected: !conflicts.has(r.field) && (fresh || value === null || value === "" || value === "Unknown") };
   });
   e.components.forEach((r, i) => {
     const existing = componentMatch(a, r) ?? a.components.find((c) => c.id === rowId(preview, "component", i));
@@ -35,16 +52,31 @@ export function applyMjopImport(current: Assessment, preview: ImportPreview, che
   const a = fresh ? emptyBuildingRecord(current) : structuredClone(current);
   const selected = new Set(checked);
   const e = preview.extraction;
+  const selectedFields = new Set<string>();
+  e.facts.forEach((fact, i) => {
+    if (!selected.has("facts-" + i)) return;
+    if (selectedFields.has(fact.field)) throw new Error("Choose only one value for " + factLabels[fact.field] + " before applying the selection.");
+    selectedFields.add(fact.field);
+  });
   const componentIds = new Map<string, string>();
   e.facts.forEach((r, i) => {
     if (!selected.has("facts-" + i)) return;
     Object.assign(a.building, { [r.field]: r.valueNumber ?? r.valueText });
-    if (r.field === "summary" || r.field === "assessmentDate") a.building.assessmentSource = source(preview, r);
-    if (r.field === "maintenancePlan") a.building.maintenanceSource = source(preview, r);
-    if (r.field === "energyAdvice") a.building.energyAdviceSource = source(preview, r);
+    const sources = factSources(r), chunks = factSourceChunks(preview, r);
+    const summary = sources.length === 1 ? chunks[0] : preview.document.filename + ", PDF p. " + [...new Set(sources.map((s) => s.page))].join(", ") + " — all source quotes in Notes";
+    if (r.field === "summary" || r.field === "assessmentDate") a.building.assessmentSource = summary;
+    if (r.field === "maintenancePlan") a.building.maintenanceSource = summary;
+    if (r.field === "energyAdvice") a.building.energyAdviceSource = summary;
     // Keep provenance for identity and other fields without adding JSON columns.
-    const id = rowId(preview, "fact", i);
-    if (!a.notes.some((note) => note.id === id)) a.notes.push({ id, componentId: "", text: factLabels[r.field] + ": " + display(r.valueNumber ?? r.valueText), source: source(preview, r) });
+    const description = factLabels[r.field] + ": " + display(r.valueNumber ?? r.valueText);
+    chunks.forEach((chunk, j) => {
+      const text = description.length <= 4000 ? description : "Source for " + factLabels[r.field];
+      if (a.notes.some((note) => note.componentId === "" && note.text === text && note.source === chunk)) return;
+      const base = rowId(preview, "fact", i) + (j ? "-source-" + j : "");
+      let id = base, suffix = 1;
+      while (a.notes.some((note) => note.id === id)) id = base + "-" + suffix++;
+      a.notes.push({ id, componentId: "", text, source: chunk });
+    });
   });
   e.components.forEach((r, i) => {
     const existing = componentMatch(a, r) ?? a.components.find((c) => c.id === rowId(preview, "component", i));

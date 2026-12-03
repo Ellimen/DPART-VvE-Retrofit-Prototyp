@@ -3,7 +3,7 @@ import { checkLocalModel, extractWithOllama, defaultLocalModel, type LocalImport
 import { createHash } from "node:crypto";
 import { PDFDocument } from "pdf-lib";
 import * as z from "zod";
-import { maxPdfBytes, maxPdfPages, mjopModelSchema, parseMjopExtraction, type ImportPreview } from "./mjop-schema.ts";
+import { maxPdfBytes, maxPdfPages, mjopModelSchema, parseMjopExtraction, buildingFactConflicts, type ImportPreview } from "./mjop-schema.ts";
 
 export const defaultImportModel = "gpt-6.2-sol";
 
@@ -105,6 +105,10 @@ export function createMjopImportHandlers(options: ServiceOptions = {}) {
       catch (error) { throw new ImportError("The extracted data did not pass validation. No building data was changed. Retry or review the PDF manually.", 422, {
         provider: provider === "ollama" ? "Ollama" : "OpenAI", model: result.model, stage: provider === "ollama" ? "merge" : "schema", issues: extractionIssues(error),
       }); }
+      for (const conflict of buildingFactConflicts(extraction.facts)) {
+        const warning = `Conflicting ${conflict.field} (${conflict.label}) values on PDF pages ${conflict.pages.join(", ")}. No alternative is preselected; review all values and sources.`;
+        if (extraction.warnings.length < 30 && !extraction.warnings.includes(warning)) extraction.warnings.push(warning);
+      }
       if ([extraction.components, extraction.maintenance, extraction.energy, extraction.notes, extraction.properties].some((rows) => rows.length === 100)) {
         if (extraction.warnings.length < 30) extraction.warnings.push("A section reached the 100-entry limit. Check whether the PDF contains additional records.");
         else extraction.warnings[29] = "A section reached the 100-entry limit. Additional warnings may be omitted; split the report to review all records and warnings.";

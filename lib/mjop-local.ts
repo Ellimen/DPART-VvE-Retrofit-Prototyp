@@ -1,7 +1,7 @@
 import * as z from "zod";
 import { getDocumentProxy } from "unpdf";
 import { extractionInstructions, extractionIssues, ImportError } from "./mjop-common.ts";
-import { mjopModelSchema, parseMjopExtraction, type MjopExtraction, type ImportDiagnostics } from "./mjop-schema.ts";
+import { mjopModelSchema, parseMjopExtraction, consolidateBuildingFacts, buildingFactConflicts, factSources, type MjopExtraction, type ImportDiagnostics } from "./mjop-schema.ts";
 
 export const defaultLocalModel = "qwen3:14b";
 const batchCharacters = 9000;
@@ -103,8 +103,8 @@ const normalized = (text: string) => evidenceText(text).toLowerCase();
 // whether the model interpreted the quoted fact correctly. Human review remains.
 function checkEvidence(data: MjopExtraction, batch: PageText[], context: Omit<ImportDiagnostics, "stage" | "issues">) {
   for (const field of listFields) for (const [i, row] of data[field].entries()) {
-    const quote = evidenceText(row.quote);
-    if (quote.length < 3 || !batch.some((p) => p.page === row.page && evidenceText(p.text).includes(quote))) {
+    const sources = field === "facts" ? factSources(row as MjopExtraction["facts"][number]) : [row];
+    if (sources.some((source) => evidenceText(source.quote).length < 3 || !batch.some((p) => p.page === source.page && evidenceText(p.text).includes(evidenceText(source.quote))))) {
       throw new ImportError("The local model returned a source quote or page that could not be found in its PDF section. No partial data was imported. Try a shorter report or review it manually.", 422, {
         ...context, stage: "evidence", issues: [{ path: `${field}[${i}].quote`, code: "source_not_found", message: "The source quote was not found on the stated page in this section. Check the original PDF; no quote text is included in this report." }],
       });
@@ -118,11 +118,7 @@ export function mergeLocalExtractions(parts: MjopExtraction[], warnings: string[
   const result: MjopExtraction = { facts: [], components: [], maintenance: [], energy: [], notes: [], properties: [], warnings: [...warnings] };
   for (const part of parts) {
     result.warnings.push(...part.warnings);
-    for (const fact of part.facts) {
-      const existing = result.facts.find((r) => r.field === fact.field);
-      if (!existing) result.facts.push(fact);
-      else if (existing.valueText !== fact.valueText || existing.valueNumber !== fact.valueNumber) result.warnings.push(`Conflicting ${fact.field} values on PDF pages ${existing.page} and ${fact.page}; only the first value is proposed. Review both pages.`);
-    }
+    result.facts.push(...part.facts);
     const keyMap = new Map<string, string>();
     for (const row of part.components) {
       const existing = result.components.find((r) => r.kind === row.kind && normalized(r.name) === normalized(row.name) && normalized(r.location) === normalized(row.location));
@@ -148,6 +144,8 @@ export function mergeLocalExtractions(parts: MjopExtraction[], warnings: string[
       }
     }
   }
+  result.facts = consolidateBuildingFacts(result.facts);
+  for (const conflict of buildingFactConflicts(result.facts)) result.warnings.push(`Conflicting ${conflict.field} (${conflict.label}) values on PDF pages ${conflict.pages.join(", ")}. No alternative is preselected; review all values and sources.`);
   for (const field of listFields) if (result[field].length > (field === "facts" ? 30 : 100)) throw new ImportError("The combined PDF sections exceed the import record limit. Split the report into smaller PDFs; no partial extraction was imported.", 422);
   const uniqueWarnings = [...new Set(result.warnings)];
   result.warnings = uniqueWarnings.length <= 30 ? uniqueWarnings : [...uniqueWarnings.slice(0, 29), "Additional warnings were produced. Split the PDF into smaller reports so that all warnings can be reviewed."];
@@ -232,7 +230,11 @@ export async function extractWithOllama(bytes: Uint8Array, pageCount: number, re
         }
       }
     }
-    return { data: mergeLocalExtractions(parts, warnings), model: settings.model };
+    try { return { data: mergeLocalExtractions(parts, warnings), model: settings.model }; }
+    catch (error) {
+      if (error instanceof ImportError) throw error;
+      throw new ImportError("The combined PDF sections could not be validated. No building data was changed.", 422, { provider: "Ollama", model: settings.model, stage: "merge", issues: extractionIssues(error) });
+    }
   } catch (error) {
     if (requestSignal.aborted) throw new ImportError("Analysis was cancelled. No building data was changed.", 499);
     if (signal.aborted) throw new ImportError("Local analysis timed out. Try importing a smaller PDF. No partial data was imported.", 504);

@@ -95,7 +95,6 @@ test("schema rejects unsupported fields, invented page numbers, wrong types and 
     (e) => { e.facts[0].page = 3; },
     (e) => { e.facts[0].valueNumber = 3; },
     (e) => { e.facts[1].valueNumber = 1990.5; },
-    (e) => { e.facts.push(e.facts[0]); },
     (e) => { e.components.push(e.components[0]); },
     (e) => { e.components[0].condition = 8; },
     (e) => { e.maintenance[0].componentKey = "missing"; },

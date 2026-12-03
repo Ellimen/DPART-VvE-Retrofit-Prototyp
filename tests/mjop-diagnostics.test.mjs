@@ -32,7 +32,7 @@ test("schema diagnostics identify a field and rule without exposing values or un
   assert.ok(!JSON.stringify(unexpected).includes("PRIVATE"));
 });
 
-test("semantic diagnostics pinpoint invalid references, duplicate facts and exclusive property values", () => {
+test("semantic diagnostics pinpoint invalid references and exclusive property values", () => {
   const data = empty();
   data.maintenance = [{ componentKey: "PRIVATE_COMPONENT", action: "PRIVATE_ACTION", year: 2030, cost: null, costBasis: "Unspecified", cycleYears: null, page: 1, quote: "PRIVATE_QUOTE" }];
   assert.equal(issues(data)[0].path, "maintenance[0].componentKey");
@@ -41,8 +41,7 @@ test("semantic diagnostics pinpoint invalid references, duplicate facts and excl
   data.maintenance = [];
   data.facts = [{ field: "name", valueText: "PRIVATE_NAME", valueNumber: null, page: 1, quote: "PRIVATE_QUOTE" }];
   data.facts.push({ ...data.facts[0] });
-  assert.equal(issues(data)[0].path, "facts[1].field");
-  assert.equal(issues(data)[0].code, "duplicate_field");
+  assert.equal(parseMjopExtraction(data, 4).facts.length, 1);
   data.facts = [];
   data.properties = [{ componentKey: null, name: "PRIVATE_NAME", valueText: "PRIVATE_VALUE", valueNumber: 5, unit: "", page: 1, quote: "PRIVATE_QUOTE" }];
   assert.equal(issues(data)[0].path, "properties[0]");

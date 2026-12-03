@@ -2,7 +2,7 @@ import { readFile, stat } from "node:fs/promises";
 import { basename } from "node:path";
 import { PDFDocument } from "pdf-lib";
 import { createMjopImportHandlers } from "../lib/mjop-service.ts";
-import { maxPdfBytes } from "../lib/mjop-schema.ts";
+import { maxPdfBytes, buildingFactConflicts } from "../lib/mjop-schema.ts";
 
 const args = process.argv.slice(2);
 if (args.length !== 1 || args[0] === "--help") {
@@ -39,8 +39,9 @@ if (args.length !== 1 || args[0] === "--help") {
         process.exitCode = 1;
       } else {
         const counts = Object.fromEntries(["facts", "components", "maintenance", "energy", "notes", "properties", "warnings"].map((key) => [key, data.extraction[key].length]));
-        const expectedFactsFound = !selfTest || data.extraction.facts.some((r) => r.field === "name" && r.valueText === "VvE Test") && data.extraction.facts.some((r) => r.field === "constructionYear" && r.valueNumber === 1985);
-        console.log(JSON.stringify({ status: expectedFactsFound ? "passed" : "self_test_missing_facts", provider: data.provider, model: data.model, pageCount: data.document.pageCount, counts, ...(expectedFactsFound ? {} : { error: "The response is valid, but the synthetic building name and construction year were not both extracted correctly." }) }, null, 2));
+        const conflictingFields = buildingFactConflicts(data.extraction.facts);
+        const expectedFactsFound = !selfTest || !conflictingFields.some((r) => ["name", "constructionYear"].includes(r.field)) && data.extraction.facts.some((r) => r.field === "name" && r.valueText === "VvE Test") && data.extraction.facts.some((r) => r.field === "constructionYear" && r.valueNumber === 1985);
+        console.log(JSON.stringify({ status: !expectedFactsFound ? "self_test_missing_facts" : conflictingFields.length ? "review_required" : "passed", provider: data.provider, model: data.model, pageCount: data.document.pageCount, counts, ...(conflictingFields.length ? { conflictingFields, message: "Analysis completed. Choose among conflicting values in the import preview before saving." } : {}), ...(expectedFactsFound ? {} : { error: "The response is valid, but the synthetic building name and construction year were not both extracted correctly." }) }, null, 2));
         if (!expectedFactsFound) process.exitCode = 1;
       }
     } finally { process.removeListener("SIGINT", cancel); }

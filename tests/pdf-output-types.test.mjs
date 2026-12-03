@@ -100,8 +100,8 @@ test("persistent fact failures stop after two attempts and preserve field diagno
   assert.ok(!("extraction" in report));
 });
 
-test("source failures, contradictory facts and output limits are not retried away", async () => {
-  for (const reason of ["evidence", "conflict", "limit", "record-limit"]) {
+test("source failures and output limits are not retried away", async () => {
+  for (const reason of ["evidence", "limit", "record-limit"]) {
     let calls = 0;
     const handlers = createMjopImportHandlers({ fetcher: async (url) => {
       if (url.endsWith("/api/show")) return Response.json(info);
@@ -109,7 +109,6 @@ test("source failures, contradictory facts and output limits are not retried awa
       if (reason === "limit") return Response.json({ done: true, done_reason: "length", message: { content: "{}" } });
       const data = empty(); data.facts = [field("name", "VvE Test", null)];
       if (reason === "evidence") data.facts[0].quote = "Invented quote";
-      if (reason === "conflict") data.facts.push(field("name", "A different name", null));
       if (reason === "record-limit") data.notes = Array.from({ length: 101 }, (_, i) => ({ componentKey: null, text: "Finding " + i, page: 1, quote: "VvE Test" }));
       return reply(data);
     } });
