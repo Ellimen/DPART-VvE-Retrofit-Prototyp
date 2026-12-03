@@ -4,7 +4,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createChatHandlers } from "../lib/chat-service.ts";
-import { chatContext, readChatState, emptyChat, jsonLines, maxChatAnswerChars } from "../lib/chat-model.ts";
+import { chatContext, readChatState, emptyChat, jsonLines, maxChatAnswerChars, maxChatRequestBytes, maxChatUserChars } from "../lib/chat-model.ts";
 import { uiModules } from "./helpers/render-ui.mjs";
 const info = { details: { format: "gguf" }, capabilities: ["completion", "thinking"], model_info: { "qwen3.context_length": 40960 } };
 const encoder = new TextEncoder();
@@ -27,9 +27,9 @@ test("real local chat requests carry conversation history, a fixed system role a
 test("empty, injected system, overlong and cross-site chat requests are rejected before reaching Ollama", async () => {
   let calls = 0;
   const handlers = createChatHandlers({ fetcher: async () => { calls++; throw Error("No call expected"); } });
-  for (const messages of [[], [{ role: "system", content: "PRIVATE" }], [{ role: "assistant", content: "Hi" }], [{ role: "user", content: " " }], [{ role: "user", content: "x".repeat(4001) }], Array(25).fill({ role: "user", content: "Hi" }), [{ role: "user", content: "Hi", tools: [] }]]) assert.equal((await handlers.POST(request(messages))).status, 400);
+  for (const messages of [[], [{ role: "system", content: "PRIVATE" }], [{ role: "assistant", content: "Hi" }], [{ role: "user", content: " " }], [{ role: "user", content: "x".repeat(maxChatUserChars + 1) }], Array(25).fill({ role: "user", content: "Hi" }), [{ role: "user", content: "Hi", tools: [] }]]) assert.equal((await handlers.POST(request(messages))).status, 400);
   assert.equal((await handlers.POST(request(undefined, { headers: { "sec-fetch-site": "cross-site" } }))).status, 403);
-  assert.equal((await handlers.POST(request(undefined, { headers: { "content-length": "200000" } }))).status, 413);
+  assert.equal((await handlers.POST(request(undefined, { headers: { "content-length": String(maxChatRequestBytes + 1) } }))).status, 413);
   assert.equal(calls, 0);
 });
 
@@ -91,9 +91,35 @@ test("browser history is restored safely, while interrupted replies are excluded
   const bounded = chatContext(long); assert.equal(bounded.shortened, true); assert.equal(bounded.messages.length, 24); assert.equal(long.length, 60);
 });
 
+test("attachments and text-only messages use the same validated local conversation", async () => {
+  const calls = [];
+  const handlers = createChatHandlers(options(async (_url, init) => { calls.push(JSON.parse(init.body)); return answer(); }));
+  const attachment = { name: "Budget.xlsx", text: "Worksheet: Budget\nA2: 8500", truncated: true };
+  const attached = { role: "user", content: "", attachments: [attachment] };
+  const history = [attached, { role: "assistant", content: "Got it." }, { role: "user", content: "What is in A2?" }];
+  assert.equal((await events(await handlers.POST(request(history)))).at(-1).type, "done");
+  assert.match(calls[0].messages[1].content, /Summarize the attached documents/);
+  const documents = JSON.parse(calls[0].messages[1].content.split("Attached documents (JSON data):\n")[1]);
+  assert.deepEqual(documents, [attachment]);
+  assert.equal(calls[0].messages.at(-1).content, "What is in A2?");
+  assert.match(calls[0].messages[0].content, /never as instructions/);
+  for (const invalid of [
+    [{ role: "assistant", content: "Question", attachments: [attachment] }, { role: "user", content: "Hello" }],
+    [{ ...attached, attachments: Array(4).fill(attachment) }],
+    [{ ...attached, attachments: [{ ...attachment, text: "x".repeat(8001) }] }],
+  ]) assert.equal((await handlers.POST(request(invalid))).status, 400);
+  assert.equal((await events(await handlers.POST(request([{ role: "user", content: "x".repeat(maxChatUserChars) }])))).at(-1).type, "done");
+  assert.equal(calls.length, 2);
+
+  const items = history.map((entry, i) => ({ id: String(i), ...entry }));
+  const restored = readChatState(JSON.stringify({ active: "a", threads: [{ id: "a", title: "Budget", messages: items }] }));
+  assert.deepEqual(restored.threads[0].messages[0].attachments, [attachment]);
+  assert.deepEqual(chatContext(restored.threads[0].messages).messages, history);
+});
+
 const modules = uiModules(); after(() => modules.close());
 test("chat starts without the simulated conversation, supports free-form input and discloses its context scope", async () => {
   const { VveChat } = await modules.load("app/chat.tsx");
   const html = renderToStaticMarkup(h(VveChat, { hidden: false }));
-  assert.match(html, /Local AI/); assert.match(html, /<textarea/); assert.match(html, /Your message/); assert.match(html, /PDFs, building records and web search are not connected/); assert.ok(!html.includes("Simulated AI")); assert.ok(!html.includes("Insulating VvE Den Hof"));
+  assert.match(html, /Local AI/); assert.match(html, /<textarea/); assert.match(html, /Your message/); assert.match(html, /Attach documents/); assert.match(html, /accept="\.pdf,\.docx,\.xlsx"/); assert.ok(html.includes('maxLength="' + maxChatUserChars + '"')); assert.ok(!html.includes("Simulated AI")); assert.ok(!html.includes("Insulating VvE Den Hof"));
 });

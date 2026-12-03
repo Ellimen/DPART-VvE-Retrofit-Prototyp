@@ -16,6 +16,8 @@
     "diagnose:mjop": "node --env-file-if-exists=.env.local --experimental-strip-types scripts/diagnose-mjop.mjs"
   },
   "dependencies": {
+    "@xmldom/xmldom": "0.9.12",
+    "fflate": "0.8.3",
     "next": "16.4.6",
     "pdf-lib": "^1.17.1",
     "react": "19.3.1",

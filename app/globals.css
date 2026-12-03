@@ -1354,3 +1354,24 @@ fieldset p {
 .chat-status { margin:8px 0; }
 .chat-error { padding:10px 12px; border:1px solid #c8796e; border-radius:8px; }
 @media(max-width:540px) { .chat-input { flex-wrap:wrap; } .chat-input textarea { flex-basis:100%; } .chat-input button { margin-left:auto; } }
+
+.chat-attachment-controls, .chat-documents li {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:6px 10px;
+}
+.chat-attachment-controls { margin-top:8px; }
+.chat-attachment-controls .secondary { padding:6px 10px; }
+.chat-documents { list-style:none; padding:0; margin:5px 0 0; }
+.chat-documents li { overflow-wrap:anywhere; }
+.chat-draft-files { display:grid; gap:5px; margin:6px 0; }
+.chat-draft-files li {
+  justify-content:flex-start;
+  border:1px solid var(--line);
+  padding:4px 8px;
+  border-radius:8px;
+  background:var(--green);
+}
+.chat-draft-files .quiet { margin-left:auto; padding:2px 0; font-size:.8125rem; }
+.chat-document-note { color:var(--muted); font-size:.8125rem; }

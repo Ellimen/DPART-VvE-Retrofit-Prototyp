@@ -1,13 +1,29 @@
 export const chatStorageKey = "vve-local-chat-v1";
-export const maxChatUserChars = 4000;
+export const maxChatUserChars = 12000;
 export const maxChatAnswerChars = 12000;
-export const maxChatContextChars = 24000;
+export const maxChatContextChars = 40000;
 export const maxChatMessages = 24;
+export const maxChatRequestBytes = 256 * 1024;
+export const maxChatAttachments = 3;
+export const maxChatFileBytes = 10 * 1024 * 1024;
+export const maxChatAttachmentNameChars = 180;
+export const maxChatAttachmentTextChars = 8000;
 
-export type ChatMessage = { id: string; role: "user" | "assistant"; content: string; status?: "complete" | "generating" | "stopped" | "error" };
+export type ChatAttachment = { name: string; text: string; truncated: boolean };
+export const chatFileExtensions = [".pdf", ".docx", ".xlsx"] as const;
+
+export function isChatAttachment(value: unknown): value is ChatAttachment {
+  if (!value || typeof value !== "object") return false;
+  const { name, text, truncated } = value as Partial<ChatAttachment>;
+  return typeof name === "string" && name.length <= maxChatAttachmentNameChars && Boolean(name.trim())
+    && typeof text === "string" && text.length <= maxChatAttachmentTextChars && Boolean(text.trim())
+    && typeof truncated === "boolean";
+}
+
+export type ChatMessage = { id: string; role: "user" | "assistant"; content: string; status?: "complete" | "generating" | "stopped" | "error"; attachments?: ChatAttachment[] };
 export type ChatThread = { id: string; title: string; messages: ChatMessage[] };
 export type ChatState = { active: string; threads: ChatThread[] };
-export type ChatInput = { role: "user" | "assistant"; content: string };
+export type ChatInput = Pick<ChatMessage, "role" | "content" | "attachments">;
 export type ChatEvent = { type: "delta"; text: string } | { type: "done"; model: string; truncated: boolean } | { type: "error"; error: string };
 export const emptyChat: ChatState = { active: "chat-1", threads: [{ id: "chat-1", title: "New chat", messages: [] }] };
 
@@ -22,7 +38,15 @@ export function readChatState(raw: string | null): ChatState {
     }).flatMap((thread: Record<string, unknown>) => {
       if (typeof thread.title !== "string" || !Array.isArray(thread.messages)) return [];
       const messageIds = new Set<string>();
-      const messages = thread.messages.filter((m): m is ChatMessage => m && typeof m.id === "string" && !messageIds.has(m.id) && (messageIds.add(m.id), true) && ["user", "assistant"].includes(m.role) && typeof m.content === "string" && [undefined, "complete", "generating", "stopped", "error"].includes(m.status)).map(m => ({ ...m, status: m.status === "generating" ? "stopped" as const : m.status }));
+      const messages = thread.messages.filter((m): m is ChatMessage => m && typeof m.id === "string" && !messageIds.has(m.id) && (messageIds.add(m.id), true) && ["user", "assistant"].includes(m.role) && typeof m.content === "string" && [undefined, "complete", "generating", "stopped", "error"].includes(m.status)).map(m => ({
+        id: m.id,
+        role: m.role,
+        content: m.content,
+        status: m.status === "generating" ? "stopped" as const : m.status,
+        ...(m.role === "user" && Array.isArray(m.attachments) ? {
+          attachments: m.attachments.filter(isChatAttachment).slice(0, maxChatAttachments),
+        } : {}),
+      }));
       return [{ id: thread.id as string, title: thread.title, messages }];
     });
     if (!threads.length) return structuredClone(emptyChat);
@@ -30,15 +54,30 @@ export function readChatState(raw: string | null): ChatState {
   } catch { return structuredClone(emptyChat); }
 }
 
-// Keep stored history intact; only complete recent messages are sent to Ollama.
+export function messageForModel({ role, content, attachments }: ChatInput) {
+  if (role !== "user" || !attachments?.length) return { role, content };
+  const question = content.trim() || "Summarize the attached documents and flag any important uncertainties.";
+  return {
+    role,
+    content: question + "\n\nAttached documents (JSON data):\n" + JSON.stringify(attachments),
+  };
+}
+
+// Keep stored history intact; apply the same bound to attachments and message
+// text in the browser and on the server.
 export function chatContext(history: ChatMessage[]) {
-  const complete = history.filter(m => m.content.trim() && (m.role === "user" || !m.status || m.status === "complete"));
+  const complete = history.filter(m => m.role === "user"
+    ? m.content.trim() || m.attachments?.length
+    : m.content.trim() && (!m.status || m.status === "complete"));
   const messages: ChatInput[] = [];
   let length = 0;
   for (let i = complete.length - 1; i >= 0; i--) {
-    const m = complete[i];
-    if (messages.length >= maxChatMessages || length + m.content.length > maxChatContextChars) break;
-    messages.unshift({ role: m.role, content: m.content }); length += m.content.length;
+    const { role, content, attachments } = complete[i];
+    const message = { role, content, ...(role === "user" && attachments?.length ? { attachments } : {}) };
+    const size = messageForModel(message).content.length;
+    if (messages.length >= maxChatMessages || length + size > maxChatContextChars) break;
+    messages.unshift(message);
+    length += size;
   }
   return { messages, shortened: messages.length < complete.length };
 }
