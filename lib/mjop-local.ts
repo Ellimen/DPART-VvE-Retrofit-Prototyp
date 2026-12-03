@@ -8,7 +8,7 @@ export const defaultLocalModel = "qwen3:14b";
 const batchCharacters = 9000;
 const contextTokens = 16384;
 const listFields = ["facts", "components", "maintenance", "energy", "notes", "properties"] as const;
-export type LocalImportOptions = { fetcher?: typeof fetch; model?: string; ollamaBaseUrl?: string; timeoutMs?: number };
+export type LocalImportOptions = { fetcher?: typeof fetch; model?: string; ollamaBaseUrl?: string; timeoutMs?: number; contextTokens?: number };
 export type PageText = { page: number; text: string };
 
 function localSettings(options: LocalImportOptions) {
@@ -45,12 +45,13 @@ export async function checkLocalModel(signal: AbortSignal, options: LocalImportO
   if (!info || info.remote_host || info.remote_model || info.details?.format !== "gguf") throw new ImportError("This model is not confirmed as local. Download a local GGUF model; cloud models and remote aliases are disabled.", 503);
   if (info.capabilities && !info.capabilities.includes("completion")) throw new ImportError("The selected local model does not support text extraction. Choose a text generation model.", 503);
   const maxContext = Object.entries(info.model_info ?? {}).find(([key]) => key.endsWith(".context_length"))?.[1];
-  if (typeof maxContext === "number" && maxContext < contextTokens) throw new ImportError("Choose a local model with a context window of at least 16384 tokens for the MJOP import.", 503);
+  const requiredContext = options.contextTokens ?? contextTokens;
+  if (typeof maxContext === "number" && maxContext < requiredContext) throw new ImportError("Choose a local model with a context window of at least " + requiredContext + " tokens.", 503);
   return { ...settings, thinking: info.capabilities?.includes("thinking") ?? false };
 }
 
 // No OCR or image upload: preserve physical page numbers, including blank pages.
-export async function readLocalPdfText(bytes: Uint8Array, pageCount: number, signal: AbortSignal): Promise<PageText[]> {
+export async function readLocalPdfText(bytes: Uint8Array, pageCount: number, signal: AbortSignal, limits = { page: 60000, total: 500000 }): Promise<PageText[]> {
   const pdf = await getDocumentProxy(bytes.slice(), {
     useWorkerFetch: false, useSystemFonts: false,
     disableFontFace: true, maxImageSize: 16_777_216, verbosity: 0,
@@ -65,7 +66,7 @@ export async function readLocalPdfText(bytes: Uint8Array, pageCount: number, sig
       const content = await current.getTextContent();
       const text = content.items.map((item) => "str" in item ? item.str + (item.hasEOL ? "\n" : " ") : "").join("").trim();
       totalCharacters += text.length;
-      if (text.length > 60_000 || totalCharacters > 500_000) throw new ImportError("This PDF contains too much text for one local import. Split the report into smaller PDFs; no text was silently omitted.", 413);
+      if (text.length > limits.page || totalCharacters > limits.total) throw new ImportError("This PDF contains too much text for one local import. Split the report into smaller PDFs; no text was silently omitted.", 413);
       pages.push({ page, text });
       current.cleanup();
     }

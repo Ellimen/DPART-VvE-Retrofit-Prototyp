@@ -158,6 +158,10 @@ function WorkspaceContent() {
   const [view, setView] = useState<View>("dashboard");
   const [state, setState] = useState(initialProject);
   const [loaded, setLoaded] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [chatFocus, setChatFocus] = useState("");
+  const [lastTask, setLastTask] = useState<View>("dashboard");
+  const { dirty } = useAssessment();
   const settingsDialog = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -168,6 +172,7 @@ function WorkspaceContent() {
     function navigate() {
       const current = resolveView(window.location.hash);
       setView(current);
+      if (current !== "chat") setChatFocus("");
       window.scrollTo(0, 0);
       requestAnimationFrame(() => document.getElementById(current + "-title")?.focus({ preventScroll: true }));
     }
@@ -175,6 +180,8 @@ function WorkspaceContent() {
     window.addEventListener("hashchange", navigate);
     return () => window.removeEventListener("hashchange", navigate);
   }, []);
+
+  useEffect(() => { if (view !== "chat") setLastTask(view); }, [view]);
 
   useEffect(() => {
     if (!loaded) return;
@@ -212,7 +219,18 @@ function WorkspaceContent() {
           </button>
         </div>
       </header>
-      <main className={"shell detail-" + state.detail}>
+      <button className="vivi-launcher" type="button" aria-expanded={view === "chat" || chatOpen} aria-controls="chat" onClick={() => {
+        setChatOpen(current => !current);
+        requestAnimationFrame(() => document.getElementById("chat-input")?.focus());
+      }}>✦ Vivi</button>
+      <main className={"shell detail-" + state.detail} onFocusCapture={event => {
+        const target = event.target as HTMLElement;
+        if (target.closest("#chat")) return;
+        if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) {
+          const label = target.labels?.[0]?.textContent?.trim() ?? target.getAttribute("aria-label") ?? target.name;
+          setChatFocus((label + (target.value ? " · Current field value: " + target.value : "")).slice(0, 500));
+        }
+      }}>
         {view === "dashboard" && <Dashboard state={state} />}
         {view === "workflow" && <Workflow completed={state.completed} />}
         {view === "assessment" && <BuildingAssessment detail={state.detail} />}
@@ -222,7 +240,7 @@ function WorkspaceContent() {
             onReset={() => setState((current) => ({ ...current, completed: [] }))}
           />
         )}
-        <VveChat hidden={view !== "chat"} />
+        <VveChat hidden={view !== "chat" && !chatOpen} view={view === "chat" ? lastTask : view} detail={state.detail} floating={view !== "chat"} focus={chatFocus} unsaved={dirty} onClose={() => setChatOpen(false)} />
       </main>
       <Dialog id="preferences" title="Settings" dialogRef={settingsDialog}>
         <fieldset>

@@ -3,7 +3,7 @@ import { DOMParser, onErrorStopParsing, type Document, type Element } from "@xml
 import { unzipSync } from "fflate/node";
 import { PDFDocument } from "pdf-lib";
 import { readLocalPdfText } from "./mjop-local.ts";
-import { maxPdfPages } from "./mjop-schema.ts";
+import { storeDocument } from "./chat-knowledge.ts";
 import { ImportError } from "./mjop-common.ts";
 import { ChatBodyLimitError, readChatBody } from "./chat-body.ts";
 import {
@@ -11,9 +11,10 @@ import {
   type ChatAttachment,
 } from "./chat-model.ts";
 
-const maxXmlEntryBytes = 4 * 1024 * 1024;
-const maxOfficeXmlBytes = 12 * 1024 * 1024;
-const maxOfficeEntries = 1500;
+const maxXmlEntryBytes = 16 * 1024 * 1024;
+const maxOfficeXmlBytes = 64 * 1024 * 1024;
+const maxOfficeEntries = 10000;
+const maxPdfPages = 300;
 const worksheetPath = /^xl\/worksheets\/[\w.-]+\.xml$/;
 const wordBody = "word/document.xml";
 const workbookPath = "xl/workbook.xml";
@@ -165,7 +166,7 @@ async function pdfSections(bytes: Uint8Array, signal: AbortSignal) {
   const pdf = await PDFDocument.load(bytes, { updateMetadata: false });
   const count = pdf.getPageCount();
   if (!count || count > maxPdfPages) throw new ImportError("Use a PDF of up to " + maxPdfPages + " pages. Split longer PDFs before attaching them.", 413);
-  const pages = await readLocalPdfText(bytes, count, signal);
+  const pages = await readLocalPdfText(bytes, count, signal, { page: 200000, total: maxChatAttachmentTextChars });
   return pages.filter(page => page.text.trim()).map(page => "PDF page " + page.page + "\n" + page.text);
 }
 
@@ -206,10 +207,12 @@ export async function uploadChatDocument(request: Request) {
     const sections = extension === ".pdf" ? await pdfSections(bytes, request.signal)
       : extension === ".docx" ? wordSections(bytes) : workbookSections(bytes);
     request.signal.throwIfAborted();
-    return Response.json(toExcerpt(name, sections), { headers });
+    const extracted = toExcerpt(name, sections);
+    const documentId = storeDocument(name, extracted.text);
+    return Response.json({ ...extracted, text: extracted.text.slice(0, 2000), documentId, characters: extracted.text.length }, { headers });
   } catch (error) {
     if (request.signal.aborted) return Response.json({ error: "Reading the document was stopped." }, { status: 499, headers });
-    if (error instanceof ChatBodyLimitError) return Response.json({ error: "Each document must be 10 MB or smaller." }, { status: 413, headers });
+    if (error instanceof ChatBodyLimitError) return Response.json({ error: "Each document must be 25 MB or smaller." }, { status: 413, headers });
     if (error instanceof ImportError) return Response.json({ error: error.message }, { status: error.status, headers });
     return Response.json({ error: "Could not read this document. Choose an unencrypted PDF, .docx or .xlsx file." }, { status: 422, headers });
   }

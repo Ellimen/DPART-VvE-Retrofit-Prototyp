@@ -1,0 +1,117 @@
+import { createHash, randomUUID } from "node:crypto";
+import { mkdirSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { openAssessmentDatabase } from "./assessment-db.ts";
+import { feasibilitySteps, phases } from "../app/prototype.ts";
+
+export type KnowledgeSource = { id: string; title: string; text: string; kind: string };
+export const appGuide = [
+  { id: "app-overview", title: "VvE workspace and Vivi", text: "Vivi is the assistant inside the VvE workspace, a Dutch homeowners association renovation application. Dashboard shows progress. Project workflow shows four phases. In 1.3 Assess the building, users enter building, components, maintenance, energy, notes and extra properties, review PDF proposals and explicitly save building data. 2.1.1 uses that saved record. Unsaved edits are drafts. Quick view provides concise information; Detailed view provides more explanation. Scenarios A–C on 2.1 pages are illustrative and are not recalculated from building data. The assistant can explain fields and guide the user but cannot edit building records or approve work." },
+  { id: "app-fields", title: "Building field glossary", text: "Gebäude building: constructionYear = Baujahr/bouwjaar; homes = Wohnungen/appartementen; floorAreaM2 = floor area in square metres. Components Bauteile/onderdelen: roof Dach/dak, wall Fassade/muur, glazing Verglasung/beglazing, heating Heizung/verwarming, ventilation Lüftung/ventilatie. areaM2 is area; condition is a condition score 1–6, where 1 is best and 6 worst. status Documented / Estimated / To check describes evidence, not completion. insulation records known insulation. maintenance year = planned year, cycleYears = recurrence interval, cost = recorded amount with source; unknown is null, not zero. Energy amount, unit, period and scope must be read together. MJOP = Meerjarenonderhoudsplan, long-term maintenance plan. DMJOP adds sustainability planning. VvE = Vereniging van Eigenaars, homeowners association. ALV = owners meeting. The deed of division determines shared responsibilities. Check current official sources and the building's documents for project-specific legal or funding decisions." },
+  ...phases.flatMap(phase => phase.steps.map(step => ({ id: "app-" + step.id, title: step.id + " " + step.title, text: phase.title + ". " + step.description }))),
+  ...feasibilitySteps.map(step => ({ id: "app-" + step.id, title: step.id + " " + step.title, text: step.description })),
+];
+
+export function textChunks(text: string, size = 1600) {
+  const chunks: string[] = [];
+  for (let start = 0; start < text.length; start += size - 200) chunks.push(text.slice(start, start + size));
+  return chunks;
+}
+
+export function openKnowledge(path = process.env.VVE_DATABASE_PATH ?? join(process.cwd(), "data", "vve.sqlite")) {
+  if (path !== ":memory:") mkdirSync(dirname(resolve(path)), { recursive: true });
+  const db = new DatabaseSync(path);
+  db.exec(`PRAGMA busy_timeout = 5000;
+    CREATE TABLE IF NOT EXISTS chat_knowledge (
+      id TEXT PRIMARY KEY, title TEXT NOT NULL, text TEXT NOT NULL, kind TEXT NOT NULL, updated TEXT NOT NULL
+    ) STRICT;
+    CREATE VIRTUAL TABLE IF NOT EXISTS chat_chunks USING fts5(id UNINDEXED, title, text, kind UNINDEXED, tokenize='unicode61 remove_diacritics 2');`);
+
+  function put(id: string, title: string, text: string, kind: string) {
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      db.prepare("DELETE FROM chat_chunks WHERE id = ?").run(id);
+      db.prepare("INSERT INTO chat_knowledge VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET title=excluded.title,text=excluded.text,kind=excluded.kind,updated=excluded.updated")
+        .run(id, title, text, kind, new Date().toISOString());
+      const insert = db.prepare("INSERT INTO chat_chunks(id,title,text,kind) VALUES (?,?,?,?)");
+      for (const chunk of textChunks(text)) insert.run(id, title, chunk, kind);
+      db.exec("COMMIT");
+    } catch (error) { db.exec("ROLLBACK"); throw error; }
+    return id;
+  }
+  function remove(id: string) {
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      db.prepare("DELETE FROM chat_chunks WHERE id = ?").run(id);
+      db.prepare("DELETE FROM chat_knowledge WHERE id = ?").run(id);
+      db.exec("COMMIT");
+    } catch (error) { db.exec("ROLLBACK"); throw error; }
+  }
+  function search(query: string, limit = 12) {
+    const expanded = query + " " + (/dach|dak/i.test(query) ? " roof " : "") + (/heiz|verwarm/i.test(query) ? " heating heat " : "")
+      + (/fenster|raam/i.test(query) ? " glazing " : "") + (/kosten|kosten|finanz/i.test(query) ? " cost maintenance " : "");
+    const words = [...new Set(expanded.toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) ?? [])].slice(0, 40);
+    if (!words.length) return [];
+    const match = words.map(word => '"' + word.replaceAll('"', '""') + '"').join(" OR ");
+    return db.prepare("SELECT id,title,text,kind FROM chat_chunks WHERE chat_chunks MATCH ? ORDER BY bm25(chat_chunks,0,3,1,0) LIMIT ?")
+      .all(match, limit) as KnowledgeSource[];
+  }
+  const list = () => db.prepare("SELECT id,title,kind,updated,length(text) AS characters FROM chat_knowledge WHERE kind IN ('memory','document') ORDER BY updated DESC").all();
+  const get = (id: string) => db.prepare("SELECT id,title,text,kind FROM chat_knowledge WHERE id = ?").get(id) as KnowledgeSource | undefined;
+  return { put, remove, search, list, get, close: () => db.close() };
+}
+
+export function storeDocument(name: string, text: string) {
+  const knowledge = openKnowledge();
+  try { return knowledge.put("doc-" + createHash("sha256").update(name + "\0" + text).digest("hex"), name, text, "document"); }
+  finally { knowledge.close(); }
+}
+
+export function workspaceKnowledge(query: string, detail: "compact" | "detailed", documentIds: string[] = []) {
+  const database = openAssessmentDatabase();
+  let record;
+  try { record = database.read(); } finally { database.close(); }
+  const knowledge = openKnowledge();
+  try {
+    // Rebuild live records so saved edits and deletions are reflected immediately.
+    for (const item of appGuide) if (knowledge.get(item.id)?.text !== item.text) knowledge.put(item.id, item.title, item.text, "application");
+    const live: KnowledgeSource[] = [
+      { id: "building", title: "Saved building record · revision " + record.building.revision, text: JSON.stringify(record.building), kind: "building" },
+      ...(["components", "maintenance", "energy", "notes", "properties"] as const).flatMap(section =>
+        record[section].map(row => ({ id: section + "-" + row.id, title: section + " · " + ("name" in row ? row.name : row.id), text: JSON.stringify(row), kind: "building" }))),
+    ];
+    const temporary = new DatabaseSync(":memory:");
+    try {
+      temporary.exec("CREATE VIRTUAL TABLE live USING fts5(id UNINDEXED,title,text,kind UNINDEXED)");
+      const insert = temporary.prepare("INSERT INTO live VALUES (?,?,?,?)");
+      for (const item of live) insert.run(item.id, item.title, item.text, item.kind);
+      const terms = [...new Set((query + " " + (/dach|dak/i.test(query) ? "roof" : "")).match(/[\p{L}\p{N}]{2,}/gu) ?? [])].slice(0, 40).map(t => '"' + t + '"').join(" OR ");
+      const ranked = terms ? temporary.prepare("SELECT id,title,text,kind FROM live WHERE live MATCH ? ORDER BY rank LIMIT 10").all(terms) as KnowledgeSource[] : [];
+      const selected = [live[0], ...ranked.filter(item => item.id !== "building")];
+      const retrieved = knowledge.search(query, detail === "detailed" ? 18 : 10);
+      for (const id of documentIds) {
+        const doc = knowledge.get(id);
+        if (doc && !retrieved.some(item => item.id === id)) {
+          const parts = textChunks(doc.text);
+          const positions = [...new Set([0, Math.floor(parts.length / 2), parts.length - 1])];
+          for (const position of positions) if (parts[position]) retrieved.push({ ...doc, text: parts[position] });
+        }
+      }
+      const attached = retrieved.filter(item => documentIds.includes(item.id));
+      const other = retrieved.filter(item => !documentIds.includes(item.id));
+      const sources = [selected[0], ...attached, ...selected.slice(1), ...other];
+      const budget = detail === "detailed" ? 11000 : 8000;
+      let used = 0;
+      const bounded: KnowledgeSource[] = [];
+      for (const source of sources) {
+        const text = source.text.slice(0, Math.min(3500, budget - used));
+        if (!text) break;
+        bounded.push({ ...source, text }); used += text.length;
+      }
+      return bounded;
+    } finally { temporary.close(); }
+  } finally { knowledge.close(); }
+}
+
+export function newMemoryId() { return "memory-" + randomUUID(); }

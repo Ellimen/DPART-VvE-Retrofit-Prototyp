@@ -4,7 +4,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createChatHandlers } from "../lib/chat-service.ts";
-import { chatContext, readChatState, emptyChat, jsonLines, maxChatAnswerChars, maxChatRequestBytes, maxChatUserChars } from "../lib/chat-model.ts";
+import { chatContext, readChatState, emptyChat, jsonLines, maxChatAnswerChars, maxChatRequestBytes, maxChatUserChars, maxChatAttachmentTextChars } from "../lib/chat-model.ts";
 import { uiModules } from "./helpers/render-ui.mjs";
 const info = { details: { format: "gguf" }, capabilities: ["completion", "thinking"], model_info: { "qwen3.context_length": 40960 } };
 const encoder = new TextEncoder();
@@ -12,7 +12,7 @@ const part = (text, done = false, extra = {}) => ({ message: { role: "assistant"
 const answer = (chunks = [part("Hallo "), part("Elias!", true)]) => new Response(chunks.map(x => JSON.stringify(x)).join("\n"), { headers: { "Content-Type": "application/x-ndjson" } });
 const request = (messages = [{ role: "user", content: "Hallo" }], options = {}) => new Request("http://localhost/api/chat", { method: "POST", body: JSON.stringify({ messages }), ...options });
 async function events(response) { assert.ok(response.body); const items = []; for await (const event of jsonLines(response.body)) items.push(event); return items; }
-const options = (chat) => ({ model: "qwen3:14b", fetcher: async (url, init) => url.endsWith("/api/show") ? Response.json(info) : chat(url, init) });
+const options = (chat) => ({ retrieve: () => [], model: "qwen3:14b", fetcher: async (url, init) => url.endsWith("/api/show") ? Response.json(info) : chat(url, init) });
 
 test("real local chat requests carry conversation history, a fixed system role and stream incremental answers", async () => {
   const calls = [];
@@ -21,7 +21,7 @@ test("real local chat requests carry conversation history, a fixed system role a
   const history = [{ role: "user", content: "Ich heiße Elias" }, { role: "assistant", content: "Hallo Elias" }, { role: "user", content: "Wie heiße ich?" }];
   const response = await handlers.POST(request(history)); assert.equal(response.status, 200); assert.match(response.headers.get("content-type"), /ndjson/);
   const result = await events(response); assert.deepEqual(result.map(e => e.type), ["delta", "delta", "done"]); assert.equal(result.filter(e => e.type === "delta").map(e => e.text).join(""), "Hallo Elias!");
-  assert.deepEqual(calls[0].messages.slice(1), history); assert.equal(calls[0].messages[0].role, "system"); assert.match(calls[0].messages[0].content, /no automatic access/); assert.equal(calls[0].stream, true); assert.equal(calls[0].think, false); assert.equal(calls[0].format, undefined);
+  assert.deepEqual(calls[0].messages.slice(1), history); assert.equal(calls[0].messages[0].role, "system"); assert.match(calls[0].messages[0].content, /supplies saved SQLite records/); assert.equal(calls[0].stream, true); assert.equal(calls[0].think, false); assert.equal(calls[0].format, undefined);
 });
 
 test("empty, injected system, overlong and cross-site chat requests are rejected before reaching Ollama", async () => {
@@ -106,7 +106,7 @@ test("attachments and text-only messages use the same validated local conversati
   for (const invalid of [
     [{ role: "assistant", content: "Question", attachments: [attachment] }, { role: "user", content: "Hello" }],
     [{ ...attached, attachments: Array(4).fill(attachment) }],
-    [{ ...attached, attachments: [{ ...attachment, text: "x".repeat(8001) }] }],
+    [{ ...attached, attachments: [{ ...attachment, text: "x".repeat(maxChatAttachmentTextChars + 1) }] }],
   ]) assert.equal((await handlers.POST(request(invalid))).status, 400);
   assert.equal((await events(await handlers.POST(request([{ role: "user", content: "x".repeat(maxChatUserChars) }])))).at(-1).type, "done");
   assert.equal(calls.length, 2);

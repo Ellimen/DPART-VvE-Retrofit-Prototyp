@@ -1,5 +1,12 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test, after } from "node:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { openKnowledge } from "../lib/chat-knowledge.ts";
+const directory = mkdtempSync(join(tmpdir(), "vivi-doc-test-"));
+process.env.VVE_DATABASE_PATH = join(directory, "test.sqlite");
+after(() => rmSync(directory, { recursive: true, force: true }));
 import { PDFDocument } from "pdf-lib";
 import { strToU8, zipSync } from "fflate";
 import { uploadChatDocument } from "../lib/chat-documents.ts";
@@ -25,7 +32,8 @@ test("Word attachment keeps paragraph order, Unicode and table cell boundaries",
   </w:body></w:document>` });
   const result = await uploadChatDocument(request("Dämmung.DOCX", bytes));
   assert.equal(result.status, 200);
-  assert.deepEqual(await result.json(), { name: "Dämmung.DOCX", text: "VvE & Dämmung\nDach | 24.000 €", truncated: false });
+  const { documentId, characters, ...rest } = await result.json(); assert.ok(documentId.startsWith("doc-")); assert.ok(characters > 0);
+  assert.deepEqual(rest, { name: "Dämmung.DOCX", text: "VvE & Dämmung\nDach | 24.000 €", truncated: false });
 });
 
 test("Excel attachment uses workbook order, worksheet names, shared strings and cached cell values", async () => {
@@ -73,7 +81,10 @@ test("the parser flags limited excerpts and rejects unsupported, malformed and o
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.equal(body.truncated, true);
-  assert.equal(body.text.length, maxChatAttachmentTextChars);
+  assert.equal(body.text.length, 2000);
+  assert.equal(body.characters, maxChatAttachmentTextChars);
+  const knowledge = openKnowledge();
+  try { assert.equal(knowledge.get(body.documentId).text.length, maxChatAttachmentTextChars); } finally { knowledge.close(); }
   assert.equal((await uploadChatDocument(request("Legacy.xls", longWord))).status, 400);
   assert.equal((await uploadChatDocument(request("Broken.xlsx", strToU8("wrong format")))).status, 422);
   assert.equal((await uploadChatDocument(request("Broken.pdf", strToU8("wrong format")))).status, 422);

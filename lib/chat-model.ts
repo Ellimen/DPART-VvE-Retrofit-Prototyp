@@ -1,16 +1,35 @@
 export const chatStorageKey = "vve-local-chat-v1";
-export const maxChatUserChars = 12000;
-export const maxChatAnswerChars = 12000;
-export const maxChatContextChars = 40000;
+export const maxChatUserChars = 100000;
+export const maxChatAnswerChars = 32000;
+export const maxChatContextChars = 50000;
 export const maxChatMessages = 24;
-export const maxChatRequestBytes = 256 * 1024;
+export const maxChatRequestBytes = 2 * 1024 * 1024;
 export const maxChatAttachments = 3;
-export const maxChatFileBytes = 10 * 1024 * 1024;
+export const maxChatFileBytes = 25 * 1024 * 1024;
 export const maxChatAttachmentNameChars = 180;
-export const maxChatAttachmentTextChars = 8000;
+export const maxChatAttachmentTextChars = 1000000;
 
-export type ChatAttachment = { name: string; text: string; truncated: boolean };
+export type ChatAttachment = { name: string; text: string; truncated: boolean; documentId?: string; characters?: number };
 export const chatFileExtensions = [".pdf", ".docx", ".xlsx"] as const;
+
+// Keep the full message in storage and select relevant passages when its size
+// exceeds a single generation budget.
+export function userTextForModel(content: string) {
+  if (content.length <= 40000) return content;
+  const query = content.slice(0, 600) + " " + content.slice(-800);
+  const terms = [...new Set(query.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? [])];
+  const sections = [];
+  for (let start = 0; start < content.length; start += 2500) {
+    const text = content.slice(start, start + 2500);
+    const normalized = text.toLowerCase();
+    const score = terms.reduce((sum, term) => sum + Number(normalized.includes(term)), 0);
+    sections.push({ start, text, score });
+  }
+  const selected = sections.sort((a, b) => b.score - a.score).slice(0, 14).sort((a, b) => a.start - b.start);
+  return "[Selected passages from a longer user message; the complete message is stored.]\n"
+    + selected.map(section => "[Characters " + section.start + "–" + (section.start + section.text.length) + "]\n" + section.text).join("\n")
+    + "\n[End of message]\n" + content.slice(-2000);
+}
 
 export function isChatAttachment(value: unknown): value is ChatAttachment {
   if (!value || typeof value !== "object") return false;
@@ -20,11 +39,12 @@ export function isChatAttachment(value: unknown): value is ChatAttachment {
     && typeof truncated === "boolean";
 }
 
-export type ChatMessage = { id: string; role: "user" | "assistant"; content: string; status?: "complete" | "generating" | "stopped" | "error"; attachments?: ChatAttachment[] };
+export type ChatSource = { title: string; url?: string; kind: string };
+export type ChatMessage = { id: string; role: "user" | "assistant"; content: string; status?: "complete" | "generating" | "stopped" | "error"; attachments?: ChatAttachment[]; sources?: ChatSource[] };
 export type ChatThread = { id: string; title: string; messages: ChatMessage[] };
 export type ChatState = { active: string; threads: ChatThread[] };
 export type ChatInput = Pick<ChatMessage, "role" | "content" | "attachments">;
-export type ChatEvent = { type: "delta"; text: string } | { type: "done"; model: string; truncated: boolean } | { type: "error"; error: string };
+export type ChatEvent = { type: "delta"; text: string } | { type: "done"; model: string; truncated: boolean; sources?: ChatSource[]; notice?: string } | { type: "error"; error: string };
 export const emptyChat: ChatState = { active: "chat-1", threads: [{ id: "chat-1", title: "New chat", messages: [] }] };
 
 export function readChatState(raw: string | null): ChatState {
@@ -43,6 +63,7 @@ export function readChatState(raw: string | null): ChatState {
         role: m.role,
         content: m.content,
         status: m.status === "generating" ? "stopped" as const : m.status,
+        ...(Array.isArray(m.sources) ? { sources: m.sources.filter(s => s && typeof s.title === "string" && typeof s.kind === "string") } : {}),
         ...(m.role === "user" && Array.isArray(m.attachments) ? {
           attachments: m.attachments.filter(isChatAttachment).slice(0, maxChatAttachments),
         } : {}),
@@ -55,11 +76,15 @@ export function readChatState(raw: string | null): ChatState {
 }
 
 export function messageForModel({ role, content, attachments }: ChatInput) {
-  if (role !== "user" || !attachments?.length) return { role, content };
-  const question = content.trim() || "Summarize the attached documents and flag any important uncertainties.";
+  const excerpt = userTextForModel(content);
+  if (role !== "user" || !attachments?.length) return { role, content: excerpt };
+  const question = excerpt.trim() || "Summarize the attached documents and flag any important uncertainties.";
   return {
     role,
-    content: question + "\n\nAttached documents (JSON data):\n" + JSON.stringify(attachments),
+    content: question + "\n\nAttached documents (JSON data):\n" + JSON.stringify(attachments.map(file => {
+      const limit = file.documentId ? 2000 : 12000;
+      return { ...file, text: file.text.slice(0, limit), truncated: file.truncated || file.text.length > limit };
+    })),
   };
 }
 
