@@ -71,8 +71,20 @@ test("a model timeout is distinguished from a stopped response, and output lengt
   const handlers = createChatHandlers({ ...options(async () => new Response(new ReadableStream({ start(c) { c.enqueue(encoder.encode(JSON.stringify(part("Partial")) + "\n")); } }))), timeoutMs: 40 });
   const response = await handlers.POST(request()); const [result] = await Promise.all([events(response), delay(100)]);
   assert.equal(result.at(-1).type, "error"); assert.match(result.at(-1).error, /timed out/);
-  const limited = createChatHandlers(options(async () => answer([part("x".repeat(maxChatAnswerChars + 10))])));
-  const bounded = await events(await limited.POST(request())); assert.equal(bounded.filter(e => e.type === "delta").map(e => e.text).join("").length, maxChatAnswerChars); assert.equal(bounded.at(-1).truncated, true);
+  for (const detail of ["compact", "detailed"]) {
+    for (const [chunk, expected] of [
+      [part("This explanation was interrupted", true, { done_reason: "length" }), "This explanation was interrupted"],
+      [part("x".repeat(maxChatAnswerChars + 10)), "x".repeat(maxChatAnswerChars)],
+    ]) {
+      const limited = createChatHandlers(options(async () => answer([chunk])));
+      const bounded = await events(await limited.POST(request(undefined, { body: JSON.stringify({
+        messages: [{ role: "user", content: "Explain this building field." }], context: { view: "chat", detail },
+      }) })));
+      assert.equal(bounded.filter(e => e.type === "delta").map(e => e.text).join(""), expected);
+      assert.equal(bounded.at(-1).type, "done");
+      assert.equal(bounded.at(-1).truncated, true, detail + " must report interrupted answers");
+    }
+  }
 });
 
 test("NDJSON decoding handles split UTF-8 bytes, split records and a final line without a newline", async () => {

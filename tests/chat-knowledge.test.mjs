@@ -11,7 +11,6 @@ import { createChatHandlers } from "../lib/chat-service.ts";
 import { jsonLines, maxChatUserChars } from "../lib/chat-model.ts";
 import { searchWeb } from "../lib/chat-web.ts";
 import { planWebQuery, rememberUserDetails } from "../lib/chat-agent.ts";
-import { quickReply } from "../lib/chat-style.ts";
 import { uiModules } from "./helpers/render-ui.mjs";
 
 const directory = mkdtempSync(join(tmpdir(), "vivi-rag-test-"));
@@ -162,7 +161,7 @@ test("automatic memories require user evidence, survive another chat and dedupli
   } finally { db.close(); }
 });
 
-test("default English, precise Quick view and exact upload workflow are supplied on every turn", async () => {
+test("default English, clear Quick view and exact upload workflow are supplied on every turn", async () => {
   const prompts = [];
   const handlers = createChatHandlers({
     retrieve: () => [], remember: async () => {},
@@ -186,7 +185,10 @@ test("default English, precise Quick view and exact upload workflow are supplied
     assert.match(prompt.messages[0].content, /implementation details out of ordinary answers/);
     assert.match(prompt.messages[0].content, /4.3 Use and evaluate/);
   }
-  assert.match(prompts[0].messages[0].content, /at most 60 words/);
+  assert.match(prompts[0].messages[0].content, /Clarity and a complete answer take priority over brevity/);
+  assert.match(prompts[0].messages[0].content, /briefly define unfamiliar terms/);
+  assert.match(prompts[0].messages[0].content, /include all necessary steps in order/);
+  assert.ok(prompts[0].options.num_predict >= 1024, "Quick view has room to finish an explanation");
   assert.ok(prompts[0].options.num_predict < prompts[1].options.num_predict);
 });
 
@@ -219,28 +221,29 @@ test("enabling web search automatically plans and executes the public query", as
   } finally { if (previous === undefined) delete process.env.OLLAMA_API_KEY; else process.env.OLLAMA_API_KEY = previous; }
 });
 
-test("Quick view limits an overlong model response while Detailed view preserves it", async () => {
-  const long = "Your building has Dutch energy label A. " + "This is additional explanation that the user did not ask for. ".repeat(50);
+test("Quick and Detailed view preserve complete explanations, later steps and Markdown", async () => {
+  const sections = [
+    "A chat attachment lets us discuss a document; to update the building form, use the separate PDF import in step 1.3. You review the suggested changes before saving anything.\n\n",
+    "1. Open **Project workflow > 1.3 Assess the building** and choose **Import building information from PDF**.\n2. Select your report and use **Analyze PDF** to prepare suggested values.\n",
+    "3. Compare each suggestion with the current value and apply the proposals you want to keep. This review helps you catch differences before they become saved building details.\n4. Use **Save building data** to store the changes. A chat upload alone does not complete these steps.",
+  ];
   const handlers = createChatHandlers({
     retrieve: () => [], remember: async () => {},
     fetcher: async (url) => {
       if (url.endsWith("/api/show")) return Response.json({ details: { format: "gguf" }, capabilities: ["completion"], model_info: { "qwen.context_length": 40960 } });
-      return new Response(JSON.stringify({ message: { content: long }, done: true, done_reason: "stop" }) + "\n");
+      return new Response(sections.map((content, index) => JSON.stringify({ message: { content }, done: index === sections.length - 1, ...(index === sections.length - 1 ? { done_reason: "stop" } : {}) })).join("\n"));
     },
   });
-  const outputs = [];
   for (const detail of ["compact", "detailed"]) {
     const response = await handlers.POST(new Request("http://localhost/api/chat", { method: "POST", body: JSON.stringify({
-      messages: [{ role: "user", content: "Which energy label do I have?" }], context: { view: "chat", detail },
+      messages: [{ role: "user", content: "How do I use my document to fill step 1.3?" }], context: { view: "chat", detail },
     }) }));
-    let output = "";
-    for await (const event of jsonLines(response.body)) if (event.type === "delta") output += event.text;
-    outputs.push(output);
+    const events = [];
+    for await (const event of jsonLines(response.body)) events.push(event);
+    assert.deepEqual(events.filter(event => event.type === "delta").map(event => event.text), sections);
+    assert.equal(events.at(-1).type, "done");
+    assert.equal(events.at(-1).truncated, false);
   }
-  assert.ok(outputs[0].split(/\s+/).length <= 80);
-  assert.match(outputs[0], /^Your building has Dutch energy label A\./);
-  assert.equal(outputs[1], long);
-  assert.ok(quickReply("word ".repeat(200)).split(/\s+/).length <= 80);
 });
 
 test("the public search is scoped to the Netherlands and drops German-domain results", async () => {
