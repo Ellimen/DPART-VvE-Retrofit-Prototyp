@@ -9,6 +9,7 @@ import {
   feasibilitySteps, initialProject, nextStep, phases, resolveView, workflowNotes,
   type ProjectState, type StepId, type View,
 } from "./prototype";
+import { Icon, phaseIcons } from "./icons";
 import { Dialog } from "./project-ui";
 import { guidance, project } from "./story";
 
@@ -96,9 +97,9 @@ export function Workflow({ completed }: { completed: StepId[] }) {
       </ul>
       <div className="phase-grid">
         {phases.map(({ title, steps }, index) => (
-          <article key={title} className={index === 1 ? "phase active" : "phase"}>
+          <article key={title} className={index === 1 ? "phase active" : "phase"} data-phase={index + 1}>
             <div className="phase-head">
-              <p>Phase {index + 1}</p>
+              <div className="phase-label"><Icon name={phaseIcons[index]} /><p>Phase {index + 1}</p></div>
               <h2>{title}</h2>
             </div>
             <ol>
@@ -211,10 +212,10 @@ function WorkspaceContent() {
           </button>
         </div>
       </header>
-      <main className="shell">
+      <main className={"shell detail-" + state.detail}>
         {view === "dashboard" && <Dashboard state={state} />}
         {view === "workflow" && <Workflow completed={state.completed} />}
-        {view === "assessment" && <BuildingAssessment />}
+        {view === "assessment" && <BuildingAssessment detail={state.detail} />}
         {view !== "dashboard" && view !== "workflow" && view !== "chat" && view !== "assessment" && (
           <Feasibility key={view} view={view} state={state}
             onToggle={toggleCompleted}

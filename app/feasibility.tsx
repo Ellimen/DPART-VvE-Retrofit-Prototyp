@@ -1,3 +1,4 @@
+import { Icon } from "./icons";
 import { useState } from "react";
 import {
   feasibilitySteps,
@@ -160,11 +161,12 @@ export function Feasibility({
   const review = step?.id === "2.1.1";
 
   return (
-    <section id={view} className="view" aria-labelledby={view + "-title"}>
+    <section id={view} className="view phase-view" data-phase="2" aria-labelledby={view + "-title"}>
       <div className="breadcrumb">
         <a href="#workflow">Project workflow</a><span aria-hidden="true">/</span>
         {step ? <a href="#feasibility">2.1 Study feasibility</a> : <span>Phase 2 · In-depth</span>}
       </div>
+      <div className="phase-context"><Icon name="search" /><span>Phase 2 · In-depth</span></div>
       <div className="view-heading">
         <div>
           <p className="eyebrow">{step?.id ?? "2.1 · PHASE 2"}</p>
@@ -181,7 +183,7 @@ export function Feasibility({
                 <p className="eyebrow">{review ? record?.building.name ?? "Building record" : project.name} · {review ? record?.building.city ?? "" : project.city}</p>
                 <h2 id="example-title">{exampleTitles[step.id]}</h2>
                 {!review && record?.building.isExample === false && <p className="example-output"><strong>Sample scenario.</strong> The packages and estimates below belong to the original fictional VvE Den Hof case. They are not recalculated from your edited building record. Use <a href="#feasibility-1">2.1.1</a> to review your saved data.</p>}
-                <Content />
+                {review ? <BuildingReview detail={state.detail} /> : <Content />}
               </section>
               <section className="card attention" aria-labelledby="guidance-title">
                 <div className="row"><h2 id="guidance-title">What to do in this step</h2><span className="status sim">Simulated AI</span></div>
@@ -197,8 +199,8 @@ export function Feasibility({
                   {done ? "Mark as not completed" : "Mark as complete"}
                 </button>
                 <nav aria-label="Previous and next feasibility steps">
-                  {previous && <a className="quiet" href={"#" + previous.view}>← {previous.id}</a>}
-                  {next ? <a className="secondary" href={"#" + next.view}>Next · {next.id} →</a> : (
+                  {previous && <a className="quiet" href={"#" + previous.view}>Previous · {previous.id}</a>}
+                  {next ? <a className="secondary" href={"#" + next.view}>Next · {next.id}</a> : (
                     <a className="secondary" href="#workflow">Back to project workflow</a>
                   )}
                 </nav>

@@ -20,6 +20,16 @@ Open **Project workflow → 2.1 Study feasibility** to access the five substeps:
 
 The dashboard shows the saved building name, homes and component count, progress and the next step. The simulated VvE chat answers questions about the fictional example and links to the relevant substeps. **Scenarios A–C, their estimates and the chat remain illustrative and are not recalculated from edited building data.** The feasibility pages display this distinction after a record is edited.
 
+## Interface and level of detail
+
+The four workflow phases have distinct colours, phase labels and icons, repeated on the available task pages (1.3 and 2.1). Colour is an additional cue; phase numbers and text remain visible. The assessment uses a shared full-width layout for the PDF import, save toolbar and editor, with a section menu on desktop and wrapping section buttons on smaller screens.
+
+**Settings → Level of detail** now controls 1.3, the PDF proposal preview and the saved review in 2.1.1. Quick view starts with compact record summaries, folded source/advice groups and one PDF category at a time. Full values and citations remain accessible on demand. Detailed view opens the additional groups and proposal evidence by default. Long lists have search and bounded pages, and selection is kept across proposal categories, filtering and pages. Skipped-proposal counts, document-check counts and conflicting-field notices remain visible in Quick view; their detail is expandable. Applying selected proposals remains a single explicit action, followed by a separate save.
+
+The Ollama installation walkthrough is removed from the application; setup instructions remain in this README. The UI shows availability and a retry control.
+
+The information hierarchy draws on Arnold et al. (2023), section 4.1.3, p. 8 ([DOI: 10.3389/fpsyg.2023.1122200](https://doi.org/10.3389/fpsyg.2023.1122200)): present a manageable, customizable amount of information and make background detail easy to access. Category views, collapsible records and phase cues are design choices for this prototype. The review does not establish that these particular colours or layouts reduce overload for VvE boards; that requires evaluation with the target users.
+
 ## Building PDF import
 
 In **1.3 Assess the building**, choose any PDF containing building information (for example an MJOP/DMJOP, energy report, inspection, quotation or specification) and select **Analyze PDF**. **Local Ollama is now the default.** No OpenAI key, payment card or API credits are needed for a downloaded local model. The existing proposal preview and SQLite storage are shared by both providers.
@@ -107,7 +117,7 @@ The existing OpenAI path remains available only when explicitly selected with `M
 
 The preview groups proposals into building facts, components, maintenance, energy, notes and extra properties. Existing building values are unchecked by default; explicitly check one to replace it. Matching components receive only missing values, and existing maintenance/notes/properties are retained. Apply the selection to your draft, review the form, then **Save building data**. If the draft changed while the preview was open, the selection is refreshed before application. Matching uses conservative names, locations, dates and import IDs, so differently named items may still need manual consolidation.
 
-For a different building or to remove the fictional starting entries, explicitly choose **Start a new building record from this PDF** in the preview. Only applying this selection replaces the draft; the SQLite record is unchanged until saved. Missing values remain unknown. Costs preserve the document's stated VAT basis in their source reference instead of guessing tax amounts. AI-imported technical records are marked **To check**.
+PDF imports update the existing building draft. Select replacement facts explicitly, then use **Apply selected**; unselected fields and other existing records remain unchanged. No separate new-building option is shown. SQLite changes only after **Save building data**. Costs preserve the document's stated VAT basis in their source reference instead of guessing tax amounts. AI-imported technical records are marked **To check**.
 
 The API currently allows one import at a time per Node process. It is intended for this private/local prototype, not an unauthenticated public upload service. Keep API routes behind the same private access as the workspace when deploying.
 
