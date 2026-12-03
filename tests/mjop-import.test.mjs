@@ -100,7 +100,6 @@ test("schema rejects unsupported fields, invented page numbers, wrong types and 
     (e) => { e.components[0].condition = 8; },
     (e) => { e.maintenance[0].componentKey = "missing"; },
     (e) => { e.properties[0].valueText = "also text"; },
-    (e) => { e.facts.push({ field: "assessmentDate", valueText: "2026-02-31", valueNumber: null, page: 1, quote: "31 februari" }); },
   ];
   for (const change of changes) { const data = extraction(); change(data); assert.throws(() => parseMjopExtraction(data, 2)); }
 });

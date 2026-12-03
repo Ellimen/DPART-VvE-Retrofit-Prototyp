@@ -6,7 +6,7 @@ const norm = (value: string) => value.trim().replace(/\s+/g, " ").toLowerCase();
 const display = (value: unknown) => value === null || value === "" || value === undefined ? "Not recorded" : String(value);
 const rowId = (preview: ImportPreview, group: string, index: number) => "mjop-" + preview.document.sha256.slice(0, 16) + "-" + group + "-" + index;
 const source = (preview: ImportPreview, row: { page: number; quote: string }) => preview.document.filename + ", PDF p. " + row.page + " — " + row.quote;
-const matchesProperty = (a: { name: string; valueText: string | null }, b: { name: string; valueText: string | null }) => norm(a.name) === norm(b.name) && (norm(b.name) !== "document / plan description" || norm(a.valueText ?? "") === norm(b.valueText ?? ""));
+const matchesProperty = (a: { name: string; valueText: string | null }, b: { name: string; valueText: string | null }) => norm(a.name) === norm(b.name) && (norm(b.name) !== "document / plan description" && !norm(b.name).endsWith(" (original text, review required)") || norm(a.valueText ?? "") === norm(b.valueText ?? ""));
 
 function componentMatch(a: Assessment, r: ImportPreview["extraction"]["components"][number]) {
   return a.components.find((c) => c.kind === r.kind && norm(c.name) === norm(r.name) && norm(c.location) === norm(r.location));

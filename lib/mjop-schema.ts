@@ -1,11 +1,12 @@
 import * as z from "zod";
 import { componentKinds, energyCarriers, energyScopes, type Assessment } from "./assessment-model.ts";
+import { parseDocumentDate } from "./document-dates.ts";
 
 export const maxPdfBytes = 10 * 1024 * 1024;
 export const maxPdfPages = 80;
 export const factFields = ["name", "city", "address", "constructionYear", "homes", "floorAreaM2", "assessmentDate", "summary", "maintenancePlan", "energyAdvice"] as const;
 const numericFactFields = ["constructionYear", "homes", "floorAreaM2"] as const;
-const textFactFields = ["name", "city", "address", "assessmentDate", "summary", "maintenancePlan", "energyAdvice"] as const;
+const textFactFields = ["summary", "maintenancePlan", "energyAdvice"] as const;
 export const factLabels: Record<typeof factFields[number], string> = {
   name: "Building name", city: "City", address: "Address", constructionYear: "Construction year", homes: "Number of homes", floorAreaM2: "Usable floor area (m²)",
   assessmentDate: "Assessment date", summary: "Building condition summary", maintenancePlan: "Maintenance plan type", energyAdvice: "Existing energy advice",
@@ -13,27 +14,29 @@ export const factLabels: Record<typeof factFields[number], string> = {
 const text = z.string().max(4000);
 const shortText = z.string().max(300);
 const nullableNumber = z.number().finite().min(0).max(1e12).nullable();
-const evidence = { page: z.number().int().min(1).max(maxPdfPages), quote: z.string().min(1).max(240) };
-const componentKey = z.string().min(1).max(80);
+const requiredText = (max: number) => z.string().min(1).max(max).regex(/^[\s\S]*\S[\s\S]*$/);
+const evidence = { page: z.number().int().min(1).max(maxPdfPages), quote: requiredText(240) };
+const componentKey = requiredText(80);
+const modelDate = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/);
 const factSchema = z.strictObject({ field: z.enum(factFields), valueText: text.nullable(), valueNumber: nullableNumber, ...evidence });
-const propertySchema = z.strictObject({ componentKey: componentKey.nullable(), name: z.string().min(1).max(200), valueText: text.nullable(), valueNumber: z.number().finite().min(-1e12).max(1e12).nullable(), unit: z.string().max(50), ...evidence });
+const propertySchema = z.strictObject({ componentKey: componentKey.nullable(), name: requiredText(200), valueText: text.nullable(), valueNumber: z.number().finite().min(-1e12).max(1e12).nullable(), unit: z.string().max(50), ...evidence });
 
 // Shared definitions keep provider output and runtime validation in agreement.
 export const mjopExtractionSchema = z.strictObject({
   facts: z.array(factSchema).max(30),
   components: z.array(z.strictObject({
-    key: componentKey, name: z.string().min(1).max(200), kind: z.enum(componentKinds), location: shortText,
+    key: componentKey, name: requiredText(200), kind: z.enum(componentKinds), location: shortText,
     areaM2: nullableNumber, condition: z.number().int().min(1).max(6).nullable(), insulation: text, notes: text, ...evidence,
   })).max(100),
   maintenance: z.array(z.strictObject({
-    componentKey: componentKey.nullable(), action: z.string().min(1).max(300), year: z.number().int().min(1900).max(2300).nullable(),
+    componentKey: componentKey.nullable(), action: requiredText(300), year: z.number().int().min(1900).max(2300).nullable(),
     cost: nullableNumber, costBasis: z.enum(["Including VAT", "Excluding VAT", "Unspecified"]), cycleYears: z.number().int().min(1).max(200).nullable(), ...evidence,
   })).max(100),
   energy: z.array(z.strictObject({
     carrier: z.enum(energyCarriers), amount: nullableNumber, unit: z.enum(["kWh", "MWh", "m³"]),
-    periodStart: z.string().max(10), periodEnd: z.string().max(10), scope: z.enum(energyScopes), ...evidence,
+    periodStart: z.string().max(100), periodEnd: z.string().max(100), scope: z.enum(energyScopes), ...evidence,
   })).max(100),
-  notes: z.array(z.strictObject({ componentKey: componentKey.nullable(), text: z.string().min(1).max(4000), ...evidence })).max(100),
+  notes: z.array(z.strictObject({ componentKey: componentKey.nullable(), text: requiredText(4000), ...evidence })).max(100),
   properties: z.array(propertySchema).max(100),
   warnings: z.array(z.string().min(1).max(500)).max(30),
 });
@@ -44,12 +47,21 @@ export const mjopExtractionSchema = z.strictObject({
 // and to normalize supported document/plan descriptions without losing evidence.
 export const mjopModelSchema = mjopExtractionSchema.extend({
   facts: z.array(z.union([
-    factSchema.extend({ field: z.enum(textFactFields), valueText: text.min(1), valueNumber: z.null() }),
-    factSchema.extend({ field: z.enum(numericFactFields), valueText: z.null(), valueNumber: nullableNumber.unwrap() }),
+    factSchema.extend({ field: z.enum(textFactFields), valueText: requiredText(4000), valueNumber: z.null() }),
+    factSchema.extend({ field: z.enum(["name", "city"]), valueText: requiredText(200), valueNumber: z.null() }),
+    factSchema.extend({ field: z.literal("address"), valueText: requiredText(300), valueNumber: z.null() }),
+    factSchema.extend({ field: z.literal("assessmentDate"), valueText: modelDate, valueNumber: z.null() }),
+    factSchema.extend({ field: z.literal("constructionYear"), valueText: z.null(), valueNumber: z.number().int().min(1000).max(2200) }),
+    factSchema.extend({ field: z.literal("homes"), valueText: z.null(), valueNumber: z.number().int().min(1).max(100000) }),
+    factSchema.extend({ field: z.literal("floorAreaM2"), valueText: z.null(), valueNumber: nullableNumber.unwrap() }),
   ])).max(30),
   properties: z.array(z.union([
-    propertySchema.extend({ valueText: text.min(1), valueNumber: z.null() }),
+    propertySchema.extend({ valueText: requiredText(4000), valueNumber: z.null() }),
     propertySchema.extend({ valueText: z.null(), valueNumber: propertySchema.shape.valueNumber.unwrap() }),
+  ])).max(100),
+  energy: z.array(z.union([
+    mjopExtractionSchema.shape.energy.element.extend({ carrier: z.literal("Gas"), periodStart: z.union([z.literal(""), modelDate]), periodEnd: z.union([z.literal(""), modelDate]) }),
+    mjopExtractionSchema.shape.energy.element.extend({ carrier: z.enum(["Electricity", "Heat"]), unit: z.enum(["kWh", "MWh"]), periodStart: z.union([z.literal(""), modelDate]), periodEnd: z.union([z.literal(""), modelDate]) }),
   ])).max(100),
 });
 
@@ -96,7 +108,19 @@ function normalizedPlanType(value: string): "MJOP" | "DMJOP" | null {
 
 export function parseMjopExtraction(input: unknown, pageCount: number): MjopExtraction {
   const result = mjopExtractionSchema.parse(input);
+  function preserveDate(label: string, value: string, source: { page: number; quote: string }) {
+    const property = { componentKey: null, name: label + " (original text, review required)", valueText: value, valueNumber: null, unit: "", page: source.page, quote: source.quote };
+    if (!result.properties.some((p) => p.name === property.name && p.valueText === value && p.page === source.page && p.quote === source.quote)) result.properties.push(property);
+    const warning = "An incomplete, ambiguous or invalid date was kept as an extra property with its original text and source. No complete date was inferred; check the original document.";
+    if (result.warnings.length < 30 && !result.warnings.includes(warning)) result.warnings.push(warning);
+  }
   result.facts = result.facts.filter((row) => {
+    if (row.field === "assessmentDate" && row.valueText !== null && row.valueNumber === null && row.valueText.trim()) {
+      const date = parseDocumentDate(row.valueText);
+      if (date.iso) { row.valueText = date.iso; return true; }
+      preserveDate("Assessment date", row.valueText, row);
+      return false;
+    }
     if (row.field !== "maintenancePlan" || row.valueText === null || row.valueNumber !== null || !row.valueText.trim()) return true;
     const plan = normalizedPlanType(row.valueText);
     if (plan) { row.valueText = plan; return true; }
@@ -107,6 +131,15 @@ export function parseMjopExtraction(input: unknown, pageCount: number): MjopExtr
     if (!result.properties.some((p) => p.componentKey === null && p.name === property.name && p.valueText === property.valueText && p.page === property.page && p.quote === property.quote)) result.properties.push(property);
     return false;
   });
+  for (const row of result.energy) for (const field of ["periodStart", "periodEnd"] as const) {
+    if (!row[field]) continue;
+    const date = parseDocumentDate(row[field]);
+    if (date.iso) row[field] = date.iso;
+    else {
+      preserveDate(`Energy period ${field === "periodStart" ? "start" : "end"}: ${row.carrier}, ${row.scope}`, row[field], row);
+      row[field] = "";
+    }
+  }
   if (result.properties.length > 100) throw new ExtractionValidationError("properties", "The extracted properties exceed the 100-entry limit. Split the document into smaller PDFs.", "record_limit");
   const keys = new Set<string>();
   for (const [i, row] of result.components.entries()) {
@@ -136,7 +169,7 @@ export function parseMjopExtraction(input: unknown, pageCount: number): MjopExtr
     if (["name", "city"].includes(row.field) && row.valueText!.length > 200) throw new ExtractionValidationError(path + ".valueText", "The extracted name or city exceeds 200 characters.");
     if (row.field === "address" && row.valueText!.length > 300) throw new ExtractionValidationError(path + ".valueText", "The extracted address exceeds 300 characters.");
     if (row.field === "maintenancePlan" && !["MJOP", "DMJOP"].includes(row.valueText!)) throw new ExtractionValidationError(path + ".valueText", "The plan type must be MJOP or DMJOP.");
-    if (row.field === "assessmentDate" && !validDate(row.valueText!)) throw new ExtractionValidationError(path + ".valueText", "The assessment date must be a valid YYYY-MM-DD date.");
+    if (row.field === "assessmentDate" && !validDate(row.valueText!)) throw new ExtractionValidationError(path + ".valueText", "The assessment date must be a valid YYYY-MM-DD date.", "invalid_value", "assessmentDate");
   }
   for (const [i, row] of result.properties.entries()) if ((row.valueNumber === null) === (row.valueText === null) || row.valueText !== null && !row.valueText.trim()) throw new ExtractionValidationError(`properties[${i}]`, "An extracted extra property needs exactly one non-empty text or numeric value.", "exactly_one_value");
   for (const [i, row] of result.energy.entries()) {
