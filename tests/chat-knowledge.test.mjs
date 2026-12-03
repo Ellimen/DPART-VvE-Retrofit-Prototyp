@@ -105,3 +105,23 @@ test("assistant Markdown renders structure without executing HTML; long user tex
   assert.match(long, /Alles anzeigen/);
   assert.ok(!long.includes("<details open"));
 });
+
+test("web errors identify rejected credentials, permissions and quota without exposing provider bodies", async () => {
+  const previous = process.env.OLLAMA_API_KEY;
+  process.env.OLLAMA_API_KEY = "test-key";
+  try {
+    for (const [status, body, expected] of [
+      [401, "PRIVATE invalid credentials", /rejected the API key.*HTTP 401/],
+      [403, "PRIVATE forbidden", /refused web-search access.*HTTP 403/],
+      [403, "email must be verified PRIVATE", /verified email.*HTTP 403/],
+      [429, "PRIVATE quota", /limit was reached.*HTTP 429/],
+      [503, "PRIVATE server details", /server error.*HTTP 503/],
+    ]) {
+      await assert.rejects(() => searchWeb("VvE", new AbortController().signal, async () => new Response(body, { status })), error => {
+        assert.match(error.message, expected);
+        assert.ok(!error.message.includes("PRIVATE"));
+        return true;
+      });
+    }
+  } finally { if (previous === undefined) delete process.env.OLLAMA_API_KEY; else process.env.OLLAMA_API_KEY = previous; }
+});
