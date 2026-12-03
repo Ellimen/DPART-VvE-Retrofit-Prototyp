@@ -153,7 +153,7 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
         else if (event.type === "error") throw new Error(event.error);
         else if (event.type === "done") {
           completed = true; updateAnswer(threadId, answerId, m => ({ ...m, status: "complete", sources: event.sources }));
-          setNotice(event.truncated ? "The answer reached its length limit. You can ask the model to continue." : context.shortened ? "Only the recent part of this conversation was used." : event.notice || "Response ready.");
+          setNotice(event.truncated ? "The answer reached its length limit. You can ask the model to continue." : context.shortened ? "Only the recent part of this conversation was used." : event.notice || "");
           break;
         } else throw new Error("The chat returned an unreadable response.");
       }
@@ -179,11 +179,11 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
 
   return <section id="chat" className={"view vivi-chat" + (floating ? " vivi-floating" : "")} aria-labelledby="chat-title" hidden={hidden}
     onKeyDown={event => { if (floating && event.key === "Escape") { onClose?.(); event.stopPropagation(); } }}>
-    {floating && <div className="vivi-panel-toolbar"><a href="#chat">Open full chat</a><button type="button" className="quiet" onClick={onClose}>Close Atlas</button></div>}
-    <div className="row chat-page-heading"><h1 id="chat-title" tabIndex={-1}>Atlas</h1></div>
+    {floating && <div className="vivi-panel-toolbar"><a href="#chat">Open full chat</a><button type="button" className="quiet" onClick={onClose}>Close Mr VvE</button></div>}
+    <h1 id="chat-title" className={floating ? "floating-chat-title" : "sr-only"} tabIndex={-1}>Mr VvE</h1>
     <div className="chat-layout">
       <aside className="card chat-history" aria-labelledby="chat-history-title">
-        <div className="row"><h2 id="chat-history-title">Chat history</h2><button className="secondary" type="button" onClick={createThread} disabled={busy || reading || !loaded}>New chat</button></div>
+        <div className="row"><h2 id="chat-history-title">Mr VvE</h2><button className="secondary" type="button" onClick={createThread} disabled={busy || reading || !loaded}>New chat</button></div>
         <div id="chat-threads">{chat.threads.map(thread => <button key={thread.id} className="thread-button" type="button" title={thread.title} disabled={busy || reading} aria-current={thread.id === currentThread.id || undefined} onClick={() => { setChat(current => ({ ...current, active: thread.id })); setError(""); setNotice(""); followLatest.current = true; focusAfterRender("thread-title"); }}>{thread.title}</button>)}</div>
         {storageError && <p className="form-error" role="status">Chat history could not be saved in this browser. Keep this page open to retain this session.</p>}
         <ChatMemory />
@@ -194,7 +194,7 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
         <div id="chat-log" ref={logRef} role="log" aria-label="Conversation" aria-live="off" onScroll={() => { const log = logRef.current; if (log) followLatest.current = log.scrollHeight - log.clientHeight - log.scrollTop < 60; }}>
           {currentThread.messages.length ? currentThread.messages.map(message => (
             <div key={message.id} className={"message " + (message.role === "user" ? "question" : "answer")}>
-              <span className="message-author">{message.role === "user" ? "You" : "Atlas"}</span>
+              <span className="message-author">{message.role === "user" ? "You" : "Mr VvE"}</span>
               {message.role === "user" ? <UserMessage text={message.content} />
                 : <ChatMarkdown text={message.content || (message.status === "generating" ? "Generating…" : "No answer received.")} />}
               {Boolean(message.attachments?.length) && <ul className="chat-documents" aria-label="Attached documents">
@@ -215,9 +215,7 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
           {error && <p className="form-error chat-error" role="alert">{error}</p>}
           <p className="muted chat-status" role="status" aria-live="polite">{reading ? "Reading document text…" : busy ? "Generating response…" : notice}</p>
           {!busy && !reading && canRetry && <button className="quiet" type="button" disabled={!configuration?.configured} onClick={() => void sendQuestion("", true)}>Retry answer</button>}
-          <div className="chat-web-controls">
-            <label title={configuration?.webConfigured ? "Atlas will search for relevant public information." : "Web search is not configured."}><input type="checkbox" checked={webEnabled} onChange={event => setWebEnabled(event.target.checked)} disabled={busy || !configuration?.webConfigured} /> Search the web</label>
-          </div>
+
           <form id="chat-form" onSubmit={submitQuestion}>
             <label htmlFor="chat-input">Your message</label>
             {attachments.length > 0 && (
@@ -244,8 +242,12 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
                   }
                 }}
               />
-              {busy ? <button className="secondary" type="button" onClick={() => pending.current?.controller.abort()}>Stop response</button>
+              <div className="chat-send-controls">{busy ? <button className="secondary" type="button" onClick={() => pending.current?.controller.abort()}>Stop response</button>
                 : <button className="primary" type="submit" disabled={!loaded || reading || !configuration?.configured}>Send</button>}
+                <label className="chat-web-toggle" title={configuration?.webConfigured ? "Search Dutch VvE information." : "Web search is not configured."}>
+                  <input type="checkbox" checked={webEnabled} onChange={event => setWebEnabled(event.target.checked)} disabled={busy || !configuration?.webConfigured} /> Search the web
+                </label>
+              </div>
             </div>
             <div className="chat-attachment-controls">
               <input ref={fileInputRef} type="file" accept={chatFileExtensions.join(",")} multiple hidden onChange={event => void attachFiles(event)} />

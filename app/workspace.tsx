@@ -219,10 +219,10 @@ function WorkspaceContent() {
           </button>
         </div>
       </header>
-      <button className="vivi-launcher" type="button" aria-expanded={view === "chat" || chatOpen} aria-controls="chat" onClick={() => {
+      {view !== "chat" && <button className="vivi-launcher" type="button" aria-expanded={chatOpen} aria-controls="chat" onClick={() => {
         setChatOpen(current => !current);
         requestAnimationFrame(() => document.getElementById("chat-input")?.focus());
-      }}>✦ Atlas</button>
+      }}>✦ Mr VvE</button>}
       <main className={"shell detail-" + state.detail} onFocusCapture={event => {
         const target = event.target as HTMLElement;
         if (target.closest("#chat")) return;

@@ -11,6 +11,7 @@ import { createChatHandlers } from "../lib/chat-service.ts";
 import { jsonLines, maxChatUserChars } from "../lib/chat-model.ts";
 import { searchWeb } from "../lib/chat-web.ts";
 import { planWebQuery, rememberUserDetails } from "../lib/chat-agent.ts";
+import { quickReply } from "../lib/chat-style.ts";
 import { uiModules } from "./helpers/render-ui.mjs";
 
 const directory = mkdtempSync(join(tmpdir(), "vivi-rag-test-"));
@@ -70,7 +71,7 @@ test("chat sends current screen, detail preference and retrieved evidence to the
   assert.match(sent.messages[0].content, /Detailed view/);
   assert.match(sent.messages[0].content, /"view":"assessment"/);
   assert.match(sent.messages[0].content, /120 mm insulation/);
-  assert.match(sent.messages[0].content, /Atlas/);
+  assert.match(sent.messages[0].content, /Mr VvE/);
   assert.equal(events.at(-1).sources[0].title, "Roof inspection");
   assert.ok(maxChatUserChars >= 100000);
 });
@@ -88,7 +89,7 @@ test("web research sends only the explicit public query and returns usable sourc
         { title: "unsafe", url: "javascript:alert(1)", content: "skip" },
       ] });
     });
-    assert.deepEqual(sent, { query: "RVO SVVE insulation", max_results: 5 });
+    assert.deepEqual(sent, { query: "RVO SVVE insulation Netherlands -site:.de", max_results: 5 });
     assert.equal(found.length, 1);
     assert.equal(found[0].url, "https://www.rvo.nl/");
   } finally { if (previous === undefined) delete process.env.OLLAMA_API_KEY; else process.env.OLLAMA_API_KEY = previous; }
@@ -179,12 +180,13 @@ test("default English, precise Quick view and exact upload workflow are supplied
   }
   for (const prompt of prompts) {
     assert.match(prompt.messages[0].content, /Always answer in English by default/);
+    assert.match(prompt.messages[0].content, /Every building and renovation case in this application is in the Netherlands/);
     assert.match(prompt.messages[0].content, /Import building information from PDF > Analyze PDF/);
     assert.match(prompt.messages[0].content, /does not fill step 1.3/);
     assert.match(prompt.messages[0].content, /implementation details out of ordinary answers/);
     assert.match(prompt.messages[0].content, /4.3 Use and evaluate/);
   }
-  assert.match(prompts[0].messages[0].content, /Usually use 1–3 sentences/);
+  assert.match(prompts[0].messages[0].content, /at most 60 words/);
   assert.ok(prompts[0].options.num_predict < prompts[1].options.num_predict);
 });
 
@@ -211,8 +213,48 @@ test("enabling web search automatically plans and executes the public query", as
     }) }));
     const events = [];
     for await (const event of jsonLines(response.body)) events.push(event);
-    assert.deepEqual(searches, ["RVO SVVE grants"]);
+    assert.deepEqual(searches, ["RVO SVVE grants Netherlands -site:.de"]);
     assert.equal(events.at(-1).type, "done");
     assert.ok(events.at(-1).sources.some(source => source.url === "https://www.rvo.nl/"));
+  } finally { if (previous === undefined) delete process.env.OLLAMA_API_KEY; else process.env.OLLAMA_API_KEY = previous; }
+});
+
+test("Quick view limits an overlong model response while Detailed view preserves it", async () => {
+  const long = "Your building has Dutch energy label A. " + "This is additional explanation that the user did not ask for. ".repeat(50);
+  const handlers = createChatHandlers({
+    retrieve: () => [], remember: async () => {},
+    fetcher: async (url) => {
+      if (url.endsWith("/api/show")) return Response.json({ details: { format: "gguf" }, capabilities: ["completion"], model_info: { "qwen.context_length": 40960 } });
+      return new Response(JSON.stringify({ message: { content: long }, done: true, done_reason: "stop" }) + "\n");
+    },
+  });
+  const outputs = [];
+  for (const detail of ["compact", "detailed"]) {
+    const response = await handlers.POST(new Request("http://localhost/api/chat", { method: "POST", body: JSON.stringify({
+      messages: [{ role: "user", content: "Which energy label do I have?" }], context: { view: "chat", detail },
+    }) }));
+    let output = "";
+    for await (const event of jsonLines(response.body)) if (event.type === "delta") output += event.text;
+    outputs.push(output);
+  }
+  assert.ok(outputs[0].split(/\s+/).length <= 80);
+  assert.match(outputs[0], /^Your building has Dutch energy label A\./);
+  assert.equal(outputs[1], long);
+  assert.ok(quickReply("word ".repeat(200)).split(/\s+/).length <= 80);
+});
+
+test("the public search is scoped to the Netherlands and drops German-domain results", async () => {
+  const previous = process.env.OLLAMA_API_KEY;
+  process.env.OLLAMA_API_KEY = "test-key";
+  try {
+    const results = await searchWeb("Energieklasse", new AbortController().signal, async (_url, init) => {
+      const request = JSON.parse(init.body);
+      assert.match(request.query, /Netherlands -site:\.de/);
+      return Response.json({ results: [
+        { title: "German scheme", url: "https://www.example.de/energy", content: "Germany" },
+        { title: "Dutch label", url: "https://www.energielabel.nl/", content: "Netherlands" },
+      ] });
+    });
+    assert.deepEqual(results.map(item => item.title), ["Dutch label"]);
   } finally { if (previous === undefined) delete process.env.OLLAMA_API_KEY; else process.env.OLLAMA_API_KEY = previous; }
 });

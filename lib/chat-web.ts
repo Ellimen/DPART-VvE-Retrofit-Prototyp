@@ -6,7 +6,7 @@ export async function searchWeb(query: string, signal: AbortSignal, fetcher: typ
   const response = await fetcher("https://ollama.com/api/web_search", {
     method: "POST", redirect: "error", signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]),
     headers: { "Content-Type": "application/json", Authorization: "Bearer " + key },
-    body: JSON.stringify({ query, max_results: 5 }),
+    body: JSON.stringify({ query: query + " Netherlands -site:.de", max_results: 5 }),
   });
   if (!response.ok) {
     const body = (await response.text()).slice(0, 10000);
@@ -25,7 +25,10 @@ export async function searchWeb(query: string, signal: AbortSignal, fetcher: typ
   if (!Array.isArray(data?.results)) throw new Error("Web search returned unreadable results.");
   return data.results.flatMap((item: Record<string, unknown>): WebSource[] => {
     if (typeof item.title !== "string" || typeof item.url !== "string" || typeof item.content !== "string") return [];
-    try { if (!["https:", "http:"].includes(new URL(item.url).protocol)) return []; } catch { return []; }
+    try {
+      const url = new URL(item.url);
+      if (!["https:", "http:"].includes(url.protocol) || /\.de$/i.test(url.hostname)) return [];
+    } catch { return []; }
     return [{ title: item.title.slice(0, 250), url: item.url, text: item.content.slice(0, 2000) }];
   }).slice(0, 5);
 }

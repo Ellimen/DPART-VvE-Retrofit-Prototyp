@@ -10,7 +10,7 @@ const info = { details: { format: "gguf" }, capabilities: ["completion", "thinki
 const encoder = new TextEncoder();
 const part = (text, done = false, extra = {}) => ({ message: { role: "assistant", content: text, tool_calls: [] }, done, ...(done ? { done_reason: "stop" } : {}), ...extra });
 const answer = (chunks = [part("Hallo "), part("Elias!", true)]) => new Response(chunks.map(x => JSON.stringify(x)).join("\n"), { headers: { "Content-Type": "application/x-ndjson" } });
-const request = (messages = [{ role: "user", content: "Hallo" }], options = {}) => new Request("http://localhost/api/chat", { method: "POST", body: JSON.stringify({ messages }), ...options });
+const request = (messages = [{ role: "user", content: "Hallo" }], options = {}) => new Request("http://localhost/api/chat", { method: "POST", body: JSON.stringify({ messages, context: { view: "chat", detail: "detailed" } }), ...options });
 async function events(response) { assert.ok(response.body); const items = []; for await (const event of jsonLines(response.body)) items.push(event); return items; }
 const options = (chat) => ({ retrieve: () => [], remember: async () => {}, model: "qwen3:14b", fetcher: async (url, init) => url.endsWith("/api/show") ? Response.json(info) : chat(url, init) });
 
@@ -121,5 +121,5 @@ const modules = uiModules(); after(() => modules.close());
 test("chat starts without the simulated conversation, supports free-form input and discloses its context scope", async () => {
   const { VveChat } = await modules.load("app/chat.tsx");
   const html = renderToStaticMarkup(h(VveChat, { hidden: false }));
-  assert.ok(html.includes(">Atlas</h1>")); assert.doesNotMatch(html, /Local AI|Remember this|Public search query|characters indexed/); assert.match(html, /<textarea/); assert.match(html, /Your message/); assert.match(html, /Attach documents/); assert.match(html, /accept="\.pdf,\.docx,\.xlsx"/); assert.ok(html.includes('maxLength="' + maxChatUserChars + '"')); assert.ok(!html.includes("Simulated AI")); assert.ok(!html.includes("Insulating VvE Den Hof"));
+  assert.ok(html.includes(">Mr VvE</h1>")); assert.doesNotMatch(html, /Local AI|Remember this|Public search query|characters indexed/); assert.match(html, /<textarea/); assert.match(html, /Your message/); assert.match(html, /Attach documents/); assert.match(html, /accept="\.pdf,\.docx,\.xlsx"/); assert.ok(html.includes('maxLength="' + maxChatUserChars + '"')); assert.ok(!html.includes("Simulated AI")); assert.ok(!html.includes("Insulating VvE Den Hof"));
 });
