@@ -1493,6 +1493,39 @@ fieldset p {
 .vivi-chat .chat-web-toggle input { width:auto; min-height:0; flex:none; padding:0; border-radius:0; }
 #chat-form .chat-web-toggle { display:flex; font-size:12px; font-weight:400; }
 .floating-chat-title { font-size:22px; margin:4px 0 8px; }
+.vivi-chat .message, .vivi-chat:not(.vivi-floating) .message { font-size:14px; line-height:1.55; }
+.vivi-chat textarea, .vivi-chat button, .vivi-chat .thread-button { font-size:14px; }
+.vivi-chat .chat-markdown h2 { font-size:18px; }
+.vivi-chat .chat-markdown h3 { font-size:16px; }
+.vivi-chat .chat-markdown h4 { font-size:15px; }
+.vivi-chat .message-author, .vivi-chat #chat-form > label { font-size:12px; }
+.chat-files { display:flex; flex-wrap:wrap; gap:10px; list-style:none; margin:10px 0; padding:0; }
+.chat-file-card { position:relative; display:flex; align-items:center; gap:10px; padding:12px 38px 12px 12px; border:1px solid var(--line); border-radius:12px; background:var(--paper); width:min(100%,260px); min-width:0; }
+.chat-file-card.has-image { display:block; padding:0; overflow:hidden; width:min(100%,280px); }
+.chat-file-badge { flex:none; display:grid; place-items:center; width:42px; height:48px; background:var(--green); color:var(--accent); border-radius:8px; font-size:11px; font-weight:750; }
+.chat-file-info { min-width:0; font-size:13px; }
+.chat-file-info strong { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:13px; }
+.chat-file-info span { display:block; color:var(--muted); font-size:11px; margin-top:3px; }
+.has-image .chat-file-info { padding:9px 36px 10px 12px; }
+.chat-image-button { display:block; width:100%; padding:0; border:0; border-radius:0; background:#edf3f0; cursor:zoom-in; }
+.chat-image-button img { display:block; width:100%; height:155px; object-fit:contain; }
+.chat-file-remove { position:absolute; top:6px; right:6px; display:grid; place-items:center; width:25px; height:25px; min-height:25px; padding:0; border:1px solid var(--line); border-radius:50%; background:var(--paper); color:var(--ink); font-size:18px!important; }
+.chat-files + dialog { width:min(1100px,94vw); max-width:94vw; }
+.chat-image-full { display:block; width:100%; height:auto; max-height:76dvh; object-fit:contain; }
+.task-assistant { display:flex; gap:16px; padding:20px; margin:0 0 24px; border:1px solid #c9ded4; background:linear-gradient(115deg,#edf6f1,#fff 85%); border-radius:16px; }
+.task-assistant-avatar { flex:none; width:46px; height:52px; border-radius:13px; background:var(--accent); color:#fff; display:flex; flex-direction:column; justify-content:center; align-items:center; font-size:20px; font-weight:750; }
+.task-assistant-avatar span { font-size:10px; letter-spacing:1px; }
+.task-assistant-body { flex:1; min-width:0; }
+.task-assistant-heading { display:flex; justify-content:space-between; align-items:center; gap:10px; }
+.task-assistant h2 { font-size:15px; margin:0; }
+.task-assistant h2 span { font-size:12px; font-weight:400; color:var(--muted); margin-left:8px; }
+.task-assistant-todo { font-size:15px; line-height:1.55; margin:5px 0 12px; max-width:100ch; }
+.task-assistant-question { display:flex; align-items:center; gap:8px; }
+.task-assistant-question input { flex:1; min-width:0; border:1px solid var(--line); border-radius:9px; background:var(--paper); padding:10px 12px; font-size:14px; }
+.task-assistant-question button { font-size:13px; }
+.assessment-completion { margin:0 0 16px; font-size:14px; }
+.assessment-completion ul { list-style:none; padding-left:0; }
+@media(max-width:600px) { .task-assistant { gap:10px; padding:14px; } .task-assistant-avatar { display:none; } .task-assistant-question { flex-wrap:wrap; } .task-assistant-question input { flex-basis:70%; } .task-open-chat { margin-left:auto; } .vivi-chat textarea { font-size:16px; } }
 .chat-changes { border:1px solid var(--line); border-radius:12px; padding:16px; margin-top:14px; background:var(--card,#fff); }
 .chat-changes h3 { margin:0 0 6px; font-size:17px; }
 .chat-changes fieldset { border:0; padding:0; margin:0; min-width:0; }

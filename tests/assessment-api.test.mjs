@@ -1,3 +1,4 @@
+import { newAssessment } from "../lib/assessment-model.ts";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -17,7 +18,9 @@ test("assessment API persists saves and rejects invalid, cross-site and stale re
     const first = await GET();
     assert.equal(first.status, 200);
     assert.equal(first.headers.get("Cache-Control"), "no-store");
-    const data = await first.json();
+    const blank = await first.json();
+    assert.equal(blank.building.name, ""); assert.equal(blank.components.length, 0);
+    const data = newAssessment();
     const stale = structuredClone(data);
     assert.equal((await PUT(request("not JSON"))).status, 400);
     assert.equal((await PUT(request({}))).status, 400);

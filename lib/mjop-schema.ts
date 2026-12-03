@@ -231,7 +231,7 @@ function validDate(value: string) {
 
 export function emptyBuildingRecord(current: Assessment): Assessment {
   return {
-    building: { ...current.building, name: "Imported building", city: "", address: "", constructionYear: null, homes: null, floorAreaM2: null, assessmentDate: "", summary: "", assessmentSource: "", maintenancePlan: "Unknown", maintenanceSource: "", energyAdvice: "", energyAdviceSource: "", isExample: false },
+    building: { ...current.building, name: "", city: "", address: "", constructionYear: null, homes: null, floorAreaM2: null, assessmentDate: "", summary: "", assessmentSource: "", maintenancePlan: "Unknown", maintenanceSource: "", energyAdvice: "", energyAdviceSource: "", isExample: false },
     components: [], maintenance: [], energy: [], notes: [], properties: [],
   };
 }

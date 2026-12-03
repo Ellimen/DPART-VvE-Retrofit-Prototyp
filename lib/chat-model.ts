@@ -9,7 +9,7 @@ export const maxChatFileBytes = 25 * 1024 * 1024;
 export const maxChatAttachmentNameChars = 180;
 export const maxChatAttachmentTextChars = 1000000;
 
-export type ChatAttachment = { name: string; text: string; truncated: boolean; documentId?: string; characters?: number };
+export type ChatAttachment = { name: string; text: string; truncated: boolean; documentId?: string; characters?: number; assetId?: string; mimeType?: string; bytes?: number };
 export const chatFileExtensions = [".pdf", ".docx", ".xlsx", ".png", ".jpg", ".jpeg", ".webp"] as const;
 
 // Keep the full message in storage and select relevant passages when its size
@@ -37,6 +37,10 @@ export function isChatAttachment(value: unknown): value is ChatAttachment {
   return typeof name === "string" && name.length <= maxChatAttachmentNameChars && Boolean(name.trim())
     && typeof text === "string" && text.length <= maxChatAttachmentTextChars && Boolean(text.trim())
     && typeof truncated === "boolean";
+}
+
+export function attachmentImageUrl(file: ChatAttachment) {
+  return typeof file.assetId === "string" && /^image-[a-f0-9]{64}$/.test(file.assetId) ? "/api/chat/attachments/" + file.assetId : undefined;
 }
 
 export type ChatSource = { title: string; url?: string; kind: string };

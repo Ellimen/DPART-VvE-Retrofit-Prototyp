@@ -5,6 +5,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { uploadChatDocument } from "../lib/chat-documents.ts";
 import { openKnowledge } from "../lib/chat-knowledge.ts";
+import { chatImageResponse } from "../lib/chat-assets.ts";
+import { attachmentImageUrl, readChatState, messageForModel } from "../lib/chat-model.ts";
+import { createElement as h } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { uiModules } from "./helpers/render-ui.mjs";
 const directory = mkdtempSync(join(tmpdir(), "vve-image-test-"));
 let count = 0;
 beforeEach(() => { process.env.VVE_DATABASE_PATH = join(directory, ++count + ".sqlite"); });
@@ -27,7 +32,31 @@ test("screenshots reach only a checked local vision model and their reading is i
   assert.equal(calls[1].messages.at(-1).images[0], png.toString("base64"));
   assert.equal(calls[1].keep_alive, 0);
   assert.equal(attachment.truncated, false);
+  assert.match(attachment.assetId, /^image-[a-f0-9]{64}$/);
+  assert.equal(attachment.bytes, png.length);
+  const image = chatImageResponse(attachment.assetId);
+  assert.equal(image.headers.get("content-type"), "image/png");
+  assert.equal(image.headers.get("x-content-type-options"), "nosniff");
+  assert.deepEqual(Buffer.from(await image.arrayBuffer()), png);
+  assert.equal(chatImageResponse("../../data.sqlite").status, 404);
+  assert.equal(chatImageResponse("image-" + "0".repeat(64)).status, 404);
+  const restored = readChatState(JSON.stringify({ active: "a", threads: [{ id: "a", title: "Screenshot", messages: [{ id: "u", role: "user", content: "Check this.", attachments: [attachment] }] }] }));
+  assert.equal(attachmentImageUrl(restored.threads[0].messages[0].attachments[0]), "/api/chat/attachments/" + attachment.assetId);
   const db = openKnowledge(); try { assert.match(db.get(attachment.documentId).text, /homes 30/); } finally { db.close(); }
+});
+
+test("image previews and document cards render safely in drafts and sent messages", async () => {
+  const modules = uiModules();
+  try {
+    const { ChatAttachments } = await modules.load("app/chat-attachments.tsx");
+    const files = [{ name: "Screenshot-1234-0.png", text: "Read text", truncated: false, assetId: "image-" + "a".repeat(64), bytes: 2048 }, { name: "Inspection.pdf", text: "Report", truncated: false, bytes: 4000 }];
+    const html = renderToStaticMarkup(h(ChatAttachments, { files, onRemove() {} }));
+    assert.match(html, /<img[^>]+src="\/api\/chat\/attachments\/image-/);
+    assert.match(html, /Enlarge Screenshot/); assert.match(html, /Inspection.pdf/); assert.match(html, /2 KB/);
+    assert.equal(attachmentImageUrl({ ...files[0], assetId: 'javascript:alert(1)' }), undefined);
+    assert.match(html, /Remove Inspection.pdf/);
+    assert.doesNotMatch(html, /<form/, "attachment previews can be embedded inside the composer form");
+  } finally { modules.close(); }
 });
 
 test("missing, text-only and remote vision models produce actionable errors without uploading image bytes", async () => {

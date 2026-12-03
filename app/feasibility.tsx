@@ -1,5 +1,5 @@
 import { Icon } from "./icons";
-import { useState } from "react";
+import type { ReactNode } from "react";
 import {
   feasibilitySteps,
   type FeasibilityStep, type FeasibilityView, type ProjectState, type StepId,
@@ -7,7 +7,7 @@ import {
 import { BuildingReview } from "./assessment";
 import { useAssessment } from "./assessment-state";
 import {
-  costRange, guidance, preferredScenario, project, scenarioProposal, scenarios,
+  costRange, preferredScenario, project, scenarioProposal, scenarios,
 } from "./story";
 
 function ScenarioDefinition() {
@@ -143,12 +143,12 @@ function StepNavigation({
 }
 
 export function Feasibility({
-  view, state, onToggle, onReset,
+  view, state, onToggle, onReset, assistant,
 }: {
   view: "feasibility" | FeasibilityView;
   state: ProjectState;
   onToggle: (id: StepId) => void;
-  onReset: () => void;
+  onReset: () => void; assistant?: ReactNode;
 }) {
   const step = feasibilitySteps.find((item) => item.view === view);
   const position = step ? feasibilitySteps.indexOf(step) : -1;
@@ -156,7 +156,6 @@ export function Feasibility({
   const next = feasibilitySteps[position + 1];
   const Content = step && stepContent[step.id];
   const done = step && state.completed.includes(step.id);
-  const [showHint, setShowHint] = useState(false);
   const { record } = useAssessment();
   const review = step?.id === "2.1.1";
 
@@ -175,6 +174,7 @@ export function Feasibility({
         </div>
         <span className="status demo">{review && record?.building.isExample === false ? "Saved building record" : "Fictional example"}</span>
       </div>
+      {assistant}
       <div className="feasibility-grid">
         <div className="feasibility-main">
           {step && Content ? (
@@ -184,15 +184,6 @@ export function Feasibility({
                 <h2 id="example-title">{exampleTitles[step.id]}</h2>
                 {!review && record?.building.isExample === false && <p className="example-output"><strong>Sample scenario.</strong> The packages and estimates below belong to the original fictional VvE Den Hof case. They are not recalculated from your edited building record. Use <a href="#feasibility-1">2.1.1</a> to review your saved data.</p>}
                 {review ? <BuildingReview detail={state.detail} /> : <Content />}
-              </section>
-              <section className="card attention" aria-labelledby="guidance-title">
-                <div className="row"><h2 id="guidance-title">What to do in this step</h2><span className="status sim">Simulated AI</span></div>
-                {state.delivery === "auto" || showHint ? <p>{guidance[step.id]}</p> : (
-                  <button className="secondary" type="button" onClick={() => setShowHint(true)}>Show suggestion</button>
-                )}
-                {state.detail === "detailed" && (
-                  <p className="muted">Record the evidence you used and any items to pass to the next step.</p>
-                )}
               </section>
               <div className="feasibility-actions">
                 <button className={done ? "secondary" : "primary"} type="button" onClick={() => onToggle(step.id)}>

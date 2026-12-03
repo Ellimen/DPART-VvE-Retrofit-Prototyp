@@ -9,14 +9,17 @@ import {
 import { ChatMarkdown, UserMessage } from "./chat-markdown";
 import { ChatMemory } from "./chat-memory";
 import { ChatChanges } from "./chat-changes";
+import { ChatAttachments } from "./chat-attachments";
+import type { StepQuestion } from "./task-assistant";
 import { focusAfterRender } from "./project-ui";
 
 type Configuration = { configured: boolean; model: string; message?: string; webConfigured?: boolean };
 const prompts = ["What do you know about our building?", "Explain my current step.", "Which information is still missing?"];
 
-export function VveChat({ hidden, view = "chat", detail = "compact", floating = false, focus = "", unsaved = false, onClose }: {
+export function VveChat({ hidden, view = "chat", detail = "compact", floating = false, focus = "", unsaved = false, onClose, questionRequest, currentTodo = "", draftSummary = "", onBusyChange }: {
     hidden: boolean; view?: string; detail?: "compact" | "detailed"; floating?: boolean;
     focus?: string; unsaved?: boolean; onClose?: () => void;
+    questionRequest?: StepQuestion | null; currentTodo?: string; draftSummary?: string; onBusyChange?: (busy: boolean) => void;
   }) {
   const [chat, setChat] = useState(emptyChat);
   const [loaded, setLoaded] = useState(false);
@@ -36,6 +39,8 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
   const logRef = useRef<HTMLDivElement>(null);
   const followLatest = useRef(true);
   const pending = useRef<{ id: string; controller: AbortController } | null>(null);
+  const receivedQuestion = useRef("");
+  const handledQuestion = useRef("");
   const currentThread = chat.threads.find(t => t.id === chat.active) ?? chat.threads[0];
   const attachments = draftFiles[currentThread.id] ?? [];
   const last = currentThread.messages.at(-1);
@@ -58,6 +63,15 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
     if (!hidden && followLatest.current && logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
   }, [chat, hidden, busy]);
   useEffect(() => { if (!hidden && !configuration) void checkConfiguration(); }, [hidden, configuration]);
+  useEffect(() => { onBusyChange?.(busy || reading); }, [busy, reading, onBusyChange]);
+  useEffect(() => {
+    if (!questionRequest || handledQuestion.current === questionRequest.id) return;
+    if (receivedQuestion.current !== questionRequest.id) { receivedQuestion.current = questionRequest.id; setDraftText(questionRequest.text); }
+    if (!hidden && loaded && configuration?.configured && !busy && !reading) {
+      handledQuestion.current = questionRequest.id;
+      void sendQuestion(questionRequest.text);
+    }
+  }, [questionRequest, hidden, loaded, configuration?.configured, busy, reading]);
 
   async function checkConfiguration() {
     setChecking(true);
@@ -147,7 +161,7 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
     }
     let completed = false;
     try {
-      const response = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages: context.messages, context: { view, detail, focus, unsaved }, webSearch: webEnabled, prepareChanges: true }), signal: controller.signal });
+      const response = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages: context.messages, context: { view, detail, focus, unsaved, currentTodo, ...(unsaved ? { draftSummary } : {}) }, webSearch: webEnabled, prepareChanges: true }), signal: controller.signal });
       if (!response.ok) { const result = await response.json(); throw new Error(result.error ?? "The chat request failed."); }
       if (!response.body) throw new Error("The response has no readable text stream.");
       for await (const raw of jsonLines(response.body, controller.signal)) {
@@ -203,9 +217,7 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
               <span className="message-author">{message.role === "user" ? "You" : "Mr VvE"}</span>
               {message.role === "user" ? <UserMessage text={message.content} />
                 : <ChatMarkdown text={message.content || (message.status === "generating" ? "Generating…" : "No answer received.")} />}
-              {Boolean(message.attachments?.length) && <ul className="chat-documents" aria-label="Attached documents">
-                {message.attachments?.map((file, i) => <li key={file.name + i}>{file.name}{file.truncated && " · partial text"}</li>)}
-              </ul>}
+              {Boolean(message.attachments?.length) && <ChatAttachments files={message.attachments!} />}
               {message.sources?.length ? <details className="chat-sources">
                 <summary>Sources</summary><ul>{message.sources.map((source, i) => <li key={i}>
                   {source.url && /^https?:\/\//i.test(source.url) ? <a href={source.url} target="_blank" rel="noopener noreferrer">{source.title}</a> : source.title}
@@ -225,19 +237,7 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
 
           <form id="chat-form" onSubmit={submitQuestion}>
             <label htmlFor="chat-input">Your message</label>
-            {attachments.length > 0 && (
-              <ul className="chat-documents chat-draft-files" aria-label="Files to send">
-                {attachments.map((file, index) => (
-                  <li key={file.name + index}>
-                    <span>{file.name}</span>
-                    {file.truncated && <span className="chat-document-note">Partial text · document limit reached</span>}
-                    <button className="quiet" type="button" aria-label={"Remove " + file.name} disabled={reading || busy} onClick={() => {
-                      setDraftFiles(current => ({ ...current, [currentThread.id]: (current[currentThread.id] ?? []).filter((_, i) => i !== index) }));
-                    }}>Remove</button>
-                  </li>
-                ))}
-              </ul>
-            )}
+            {attachments.length > 0 && <ChatAttachments files={attachments} disabled={reading || busy} onRemove={index => setDraftFiles(current => ({ ...current, [currentThread.id]: (current[currentThread.id] ?? []).filter((_, i) => i !== index) }))} />}
             <div className="chat-input">
               <textarea id="chat-input" ref={inputRef} value={draftText} onChange={event => setDraftText(event.target.value)}
                 onPaste={event => {

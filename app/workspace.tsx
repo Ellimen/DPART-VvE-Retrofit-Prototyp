@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { VveChat } from "./chat";
+import { TaskAssistant, type StepQuestion } from "./task-assistant";
+import { draftTaskSummary } from "../lib/task-context";
 import { Feasibility } from "./feasibility";
 import { BuildingAssessment } from "./assessment";
 import { AssessmentProvider, useAssessment } from "./assessment-state";
@@ -84,10 +86,10 @@ function Dashboard({ state }: { state: ProjectState }) {
 }
 
 export function Workflow({ completed }: { completed: StepId[] }) {
-  const { record } = useAssessment();
+  const { record, assessmentComplete } = useAssessment();
   return (
     <section id="workflow" className="view" aria-labelledby="workflow-title">
-      <p className="eyebrow">{record?.building.name ?? project.name} · Retrofit project</p>
+      <p className="eyebrow">{record?.building.name || "Your building"} · Retrofit project</p>
       <h1 id="workflow-title" tabIndex={-1}>Project workflow</h1>
       <p className="subtitle">Open 1.3 to add building data. Continue in 2.1 to review the saved record and explore the feasibility steps.</p>
       <ul className="workflow-legend" aria-label="Decision types">
@@ -123,7 +125,7 @@ export function Workflow({ completed }: { completed: StepId[] }) {
                     </>
                   ) : step.id === "1.3" ? (
                     <>
-                      <a className="workflow-task-link" href="#assessment"><span className="step-id">{step.id}</span><span>{step.title}</span></a>
+                      <a className="workflow-task-link" href="#assessment"><span className="step-id">{step.id}</span><span>{step.title}</span>{assessmentComplete && <span className="completion-tick" aria-label="Completed">✓</span>}</a>
                       <p className="workflow-description">{step.description}</p>
                     </>
                   ) : (
@@ -160,8 +162,11 @@ function WorkspaceContent() {
   const [loaded, setLoaded] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [chatFocus, setChatFocus] = useState("");
+  const [chatBusy, setChatBusy] = useState(false);
+  const [stepQuestion, setStepQuestion] = useState<StepQuestion | null>(null);
+  const [currentTodo, setCurrentTodo] = useState("");
   const [lastTask, setLastTask] = useState<View>("dashboard");
-  const { dirty } = useAssessment();
+  const { dirty, draft } = useAssessment();
   const settingsDialog = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -182,6 +187,7 @@ function WorkspaceContent() {
   }, []);
 
   useEffect(() => { if (view !== "chat") setLastTask(view); }, [view]);
+  useEffect(() => { if (view !== "chat") setCurrentTodo(""); }, [view]);
 
   useEffect(() => {
     if (!loaded) return;
@@ -200,6 +206,9 @@ function WorkspaceContent() {
   }
 
   const navigationView = view === "dashboard" || view === "chat" ? view : "workflow";
+  const hasTaskAssistant = view === "assessment" || feasibilitySteps.some(step => step.view === view);
+  function openChat() { setChatOpen(true); requestAnimationFrame(() => document.getElementById("chat-input")?.focus()); }
+  const assistant = hasTaskAssistant ? <TaskAssistant key={view} view={view} state={state} paused={chatBusy} onTodo={setCurrentTodo} onOpen={openChat} onAsk={text => { setStepQuestion({ id: crypto.randomUUID(), text }); openChat(); }} /> : undefined;
 
   return (
     <>
@@ -219,13 +228,13 @@ function WorkspaceContent() {
           </button>
         </div>
       </header>
-      {view !== "chat" && <button className="vivi-launcher" type="button" aria-expanded={chatOpen} aria-controls="chat" onClick={() => {
+      {view !== "chat" && !hasTaskAssistant && <button className="vivi-launcher" type="button" aria-expanded={chatOpen} aria-controls="chat" onClick={() => {
         setChatOpen(current => !current);
         requestAnimationFrame(() => document.getElementById("chat-input")?.focus());
       }}>✦ Mr VvE</button>}
       <main className={"shell detail-" + state.detail} onFocusCapture={event => {
         const target = event.target as HTMLElement;
-        if (target.closest("#chat")) return;
+        if (target.closest("#chat, .task-assistant")) return;
         if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) {
           const label = target.labels?.[0]?.textContent?.trim() ?? target.getAttribute("aria-label") ?? target.name;
           setChatFocus((label + (target.value ? " · Current field value: " + target.value : "")).slice(0, 500));
@@ -233,14 +242,15 @@ function WorkspaceContent() {
       }}>
         {view === "dashboard" && <Dashboard state={state} />}
         {view === "workflow" && <Workflow completed={state.completed} />}
-        {view === "assessment" && <BuildingAssessment detail={state.detail} />}
+        {view === "assessment" && <BuildingAssessment detail={state.detail} assistant={assistant} />}
         {view !== "dashboard" && view !== "workflow" && view !== "chat" && view !== "assessment" && (
           <Feasibility key={view} view={view} state={state}
+            assistant={assistant}
             onToggle={toggleCompleted}
             onReset={() => setState((current) => ({ ...current, completed: [] }))}
           />
         )}
-        <VveChat hidden={view !== "chat" && !chatOpen} view={view === "chat" ? lastTask : view} detail={state.detail} floating={view !== "chat"} focus={chatFocus} unsaved={dirty} onClose={() => setChatOpen(false)} />
+        <VveChat hidden={view !== "chat" && !chatOpen} view={view === "chat" ? lastTask : view} detail={state.detail} floating={view !== "chat"} focus={chatFocus} unsaved={dirty} onClose={() => setChatOpen(false)} questionRequest={stepQuestion} currentTodo={currentTodo} draftSummary={dirty ? draftTaskSummary(draft) : ""} onBusyChange={setChatBusy} />
       </main>
       <Dialog id="preferences" title="Settings" dialogRef={settingsDialog}>
         <fieldset>

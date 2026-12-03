@@ -66,6 +66,15 @@ export function newAssessment(): Assessment {
 
 export class ValidationError extends Error {}
 
+export function emptyAssessment(): Assessment {
+  return {
+    building: { id: buildingId, name: "", city: "", address: "", constructionYear: null, homes: null, floorAreaM2: null,
+      assessmentDate: "", summary: "", assessmentSource: "", maintenancePlan: "Unknown", maintenanceSource: "", energyAdvice: "", energyAdviceSource: "",
+      revision: 0, isExample: false, updatedAt: "" },
+    components: [], maintenance: [], energy: [], notes: [], properties: [],
+  };
+}
+
 // Validate the transport payload explicitly; no untrusted field names become SQL.
 export function parseAssessment(input: unknown): Assessment {
   function object(value: unknown): Record<string, unknown> {
@@ -119,7 +128,7 @@ export function parseAssessment(input: unknown): Assessment {
   }
   return {
     building: {
-      id: buildingId, name: text(b.name, "building name", true, 200), city: text(b.city, "city", false, 200), address: text(b.address, "address", false, 300),
+      id: buildingId, name: text(b.name, "building name", false, 200), city: text(b.city, "city", false, 200), address: text(b.address, "address", false, 300),
       constructionYear: number(b.constructionYear, "construction year", 1000, 2200, true), homes: number(b.homes, "number of homes", 1, 100000, true), floorAreaM2: number(b.floorAreaM2, "floor area"),
       assessmentDate: date(b.assessmentDate, "assessment date"), summary: text(b.summary, "assessment summary"), assessmentSource: text(b.assessmentSource, "assessment source"),
       maintenancePlan: choice(b.maintenancePlan, ["MJOP", "DMJOP", "Not available", "Unknown"], "maintenance plan"), maintenanceSource: text(b.maintenanceSource, "maintenance source"),

@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { openKnowledge, workspaceKnowledge } from "../lib/chat-knowledge.ts";
-import { openAssessmentDatabase } from "../lib/assessment-db.ts";
+import { openAssessmentDatabase } from "./helpers/assessment-fixture.mjs";
 import { createChatHandlers } from "../lib/chat-service.ts";
 import { jsonLines, maxChatUserChars } from "../lib/chat-model.ts";
 import { searchWeb } from "../lib/chat-web.ts";

@@ -1,7 +1,9 @@
 import { mkdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { buildingId, newAssessment, type Assessment } from "./assessment-model.ts";
+import { buildingId, emptyAssessment, newAssessment, type Assessment } from "./assessment-model.ts";
+import { ValidationError } from "./assessment-model.ts";
+import { assessmentReadiness } from "./assessment-readiness.ts";
 
 export class RevisionConflict extends Error {}
 
@@ -10,6 +12,7 @@ export class RevisionConflict extends Error {}
 export function openAssessmentDatabase(path = process.env.VVE_DATABASE_PATH ?? join(process.cwd(), "data", "vve.sqlite")) {
   if (path !== ":memory:") mkdirSync(dirname(resolve(path)), { recursive: true });
   const db = new DatabaseSync(path);
+  db.exec("CREATE TABLE IF NOT EXISTS workflow_completion (step TEXT PRIMARY KEY, revision INTEGER NOT NULL) STRICT");
   db.exec(`PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;
     CREATE TABLE IF NOT EXISTS buildings (
       id TEXT PRIMARY KEY, name TEXT NOT NULL, city TEXT NOT NULL, address TEXT NOT NULL,
@@ -71,10 +74,14 @@ export function openAssessmentDatabase(path = process.env.VVE_DATABASE_PATH ?? j
     for (const r of a.properties) property.run(r.id, b.id, r.componentId || null, r.name, r.valueText, r.valueNumber, r.unit, r.source);
   }
 
-  // Seed once, atomically, so a restart never overwrites edits or deletions.
+  // Create a blank workspace; migrate only the exact untouched legacy example.
   db.exec("BEGIN IMMEDIATE");
   try {
-    if (!db.prepare("SELECT id FROM buildings WHERE id = ?").get(buildingId)) writeRows(newAssessment());
+    const existing = db.prepare("SELECT revision,is_example FROM buildings WHERE id = ?").get(buildingId);
+    if (!existing) { writeRows(emptyAssessment()); db.prepare("DELETE FROM workflow_completion WHERE step='1.3'").run(); }
+    else if (existing.revision === 0 && existing.is_example === 1 && JSON.stringify(read()) === JSON.stringify(newAssessment())) {
+      const empty = emptyAssessment(); empty.building.revision = 1; writeRows(empty);
+    }
     db.exec("COMMIT");
   } catch (error) { db.exec("ROLLBACK"); db.close(); throw error; }
 
@@ -103,9 +110,25 @@ export function openAssessmentDatabase(path = process.env.VVE_DATABASE_PATH ?? j
       if (current.revision !== a.building.revision) throw new RevisionConflict("This record changed in another tab. Reload the saved record before saving again.");
       const next = { ...a, building: { ...a.building, revision: a.building.revision + 1, isExample: false, updatedAt: new Date().toISOString() } };
       writeRows(next);
+      db.prepare("DELETE FROM workflow_completion WHERE step='1.3'").run();
       db.exec("COMMIT");
       return next;
     } catch (error) { db.exec("ROLLBACK"); throw error; }
   }
-  return { read, save, close: () => db.close() };
+  function completion() {
+    const saved = read();
+    return db.prepare("SELECT revision FROM workflow_completion WHERE step='1.3'").get()?.revision === saved.building.revision;
+  }
+  function setCompletion(revision: number, complete: boolean) {
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      const current = read();
+      if (current.building.revision !== revision) throw new RevisionConflict("Building data changed. Reload before completing 1.3.");
+      if (complete && assessmentReadiness(current).some(check => !check.done)) throw new ValidationError("Complete and save the required building information first.");
+      if (complete) db.prepare("INSERT INTO workflow_completion VALUES ('1.3',?) ON CONFLICT(step) DO UPDATE SET revision=excluded.revision").run(revision);
+      else db.prepare("DELETE FROM workflow_completion WHERE step='1.3'").run();
+      db.exec("COMMIT"); return complete;
+    } catch (error) { db.exec("ROLLBACK"); throw error; }
+  }
+  return { read, save, completion, setCompletion, close: () => db.close() };
 }

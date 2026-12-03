@@ -4,14 +4,14 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { proposeBuildingChanges, GET, POST } from "../lib/chat-changes.ts";
-import { openAssessmentDatabase } from "../lib/assessment-db.ts";
+import { openAssessmentDatabase } from "./helpers/assessment-fixture.mjs";
 import { openKnowledge, storeDocument, workspaceKnowledge } from "../lib/chat-knowledge.ts";
 import { createChatHandlers } from "../lib/chat-service.ts";
 import { jsonLines, readChatState, chatContext } from "../lib/chat-model.ts";
 
 const directory = mkdtempSync(join(tmpdir(), "vve-chat-edit-test-"));
 let counter = 0;
-beforeEach(() => { process.env.VVE_DATABASE_PATH = join(directory, ++counter + ".sqlite"); });
+beforeEach(() => { process.env.VVE_DATABASE_PATH = join(directory, ++counter + ".sqlite"); const db = openAssessmentDatabase(); db.close(); });
 after(() => rmSync(directory, { recursive: true, force: true }));
 const model = { model: "qwen3:14b", baseUrl: "http://127.0.0.1:11434", thinking: false };
 const signal = () => new AbortController().signal;

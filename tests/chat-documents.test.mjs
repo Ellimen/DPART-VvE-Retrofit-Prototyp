@@ -32,7 +32,7 @@ test("Word attachment keeps paragraph order, Unicode and table cell boundaries",
   </w:body></w:document>` });
   const result = await uploadChatDocument(request("Dämmung.DOCX", bytes));
   assert.equal(result.status, 200);
-  const { documentId, characters, ...rest } = await result.json(); assert.ok(documentId.startsWith("doc-")); assert.ok(characters > 0);
+  const { documentId, characters, bytes: size, ...rest } = await result.json(); assert.ok(documentId.startsWith("doc-")); assert.ok(characters > 0);
   assert.deepEqual(rest, { name: "Dämmung.DOCX", text: "VvE & Dämmung\nDach | 24.000 €", truncated: false });
 });
 

@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { openAssessmentDatabase, RevisionConflict } from "../lib/assessment-db.ts";
+import { openAssessmentDatabase, RevisionConflict } from "./helpers/assessment-fixture.mjs";
 import { newAssessment, parseAssessment, ValidationError, missingAssessmentInfo } from "../lib/assessment-model.ts";
 
 test("typed rows and building-specific properties survive closing and reopening SQLite", () => {
@@ -24,7 +24,7 @@ test("typed rows and building-specific properties survive closing and reopening 
     db.close();
     db = openAssessmentDatabase(path);
     assert.deepEqual(db.read(), saved);
-    assert.equal(saved.building.revision, 1);
+    assert.equal(saved.building.revision, input.building.revision + 1);
     assert.equal(saved.building.isExample, false);
     assert.equal(saved.maintenance[0].cost, 0);
     assert.equal(saved.building.floorAreaM2, null);

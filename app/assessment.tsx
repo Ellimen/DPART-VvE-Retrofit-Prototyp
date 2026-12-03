@@ -5,6 +5,7 @@ import {
   componentKinds, energyCarriers, energyScopes, evidenceStatuses, missingAssessmentInfo,
   type Assessment, type Component, type Maintenance, type EnergyRecord, type BuildingNote, type ExtraProperty,
 } from "../lib/assessment-model";
+import { assessmentReadiness } from "../lib/assessment-readiness";
 import { useAssessment } from "./assessment-state";
 import { MjopImport } from "./mjop-import";
 import { Icon, sectionIcons, type IconName } from "./icons";
@@ -42,9 +43,9 @@ function Entry({ title, summary, icon, detailed, isNew, onRemove, children }: { 
 const tabs = ["Building", "Components", "Maintenance", "Energy", "Notes", "Extra properties"] as const;
 type Tab = typeof tabs[number];
 
-export function BuildingAssessment({ detail = "compact" }: { detail?: "compact" | "detailed" }) {
+export function BuildingAssessment({ detail = "compact", assistant }: { detail?: "compact" | "detailed"; assistant?: ReactNode }) {
   const detailed = detail === "detailed";
-  const { draft, setDraft, record, loading, saving, error, savedMessage, dirty, save, reload, discard } = useAssessment();
+  const { draft, setDraft, record, loading, saving, error, savedMessage, dirty, save, reload, discard, assessmentComplete, completeAssessment } = useAssessment();
   const [tab, setTab] = useState<Tab>("Building");
   function updateBuilding(patch: Partial<Assessment["building"]>) {
     setDraft((current) => current && ({ ...current, building: { ...current.building, ...patch } }));
@@ -70,16 +71,20 @@ export function BuildingAssessment({ detail = "compact" }: { detail?: "compact" 
   }
 
   const b = draft?.building;
+  const checks = draft ? assessmentReadiness(draft) : [];
+  const ready = checks.length > 0 && checks.every(check => check.done);
   return (
     <section id="assessment" className="view phase-view" data-phase="1" aria-labelledby="assessment-title">
       <div className="breadcrumb"><a href="#workflow">Project workflow</a><span aria-hidden="true">/</span><span>Phase 1 · Onboarding</span></div>
       <div className="phase-context"><Icon name="building" /><span>Phase 1 · Onboarding</span></div>
-      <div className="view-heading"><div><p className="eyebrow">1.3 · BUILDING RECORD</p><h1 id="assessment-title" tabIndex={-1}>Assess the building</h1><p className="subtitle">Record the building’s condition, maintenance and energy use. Step 2.1.1 uses your saved information.</p></div><span className="status">{record?.building.isExample ? "Example starting record" : "Building record"}</span></div>
+      <div className="view-heading"><div><p className="eyebrow">1.3 · BUILDING RECORD</p><h1 id="assessment-title" tabIndex={-1}>Assess the building</h1><p className="subtitle">Record the building’s condition, maintenance and energy use. Step 2.1.1 uses your saved information.</p></div></div>
+      {assistant}
       {loading && <p role="status">Loading building data…</p>}
       {error && <div className="card form-error" role="alert"><p>{error}</p><button className="secondary" type="button" onClick={() => void reload()}>{draft ? "Reload saved record and discard edits" : "Try loading again"}</button></div>}
       {draft && !loading && <MjopImport detail={detail} onApplied={() => { setTab("Building"); requestAnimationFrame(() => { document.getElementById("building-record-tools")?.focus(); document.getElementById("building-record-tools")?.scrollIntoView({ block: "start" }); }); }} />}
       {draft && b && !loading && <form className="assessment-form" onInvalidCapture={(event) => { const parent = (event.target as HTMLElement).closest("details"); if (parent) parent.open = true; }} onSubmit={(event) => { event.preventDefault(); void save(); }}>
-        <div className="assessment-toolbar card" id="building-record-tools" tabIndex={-1}><div><strong>{b.name || "Building record"}</strong><p className="muted" role="status" aria-live="polite">{saving ? "Saving…" : dirty ? "Unsaved changes — retained while you move between steps" : savedMessage || (b.updatedAt ? "Last saved " + new Date(b.updatedAt).toLocaleString("en-GB") : "Fictional example data. Edit and save to start your record.")}</p></div><div className="assessment-buttons"><button type="submit" className="primary" disabled={saving || !dirty}><Icon name="save" />Save building data</button>{dirty && <button className="secondary" type="button" disabled={saving} onClick={discard}>Discard edits</button>}<a className="secondary" href="#feasibility-1">Review in 2.1.1</a></div></div>
+        <div className="assessment-toolbar card" id="building-record-tools" tabIndex={-1}><div><strong>{b.name || "Building record"}</strong><p className="muted" role="status" aria-live="polite">{saving ? "Saving…" : dirty ? "Unsaved changes — retained while you move between steps" : savedMessage || (b.updatedAt ? "Last saved " + new Date(b.updatedAt).toLocaleString("en-GB") : "Add your building information to get started.")}</p></div><div className="assessment-buttons"><button type="button" className={assessmentComplete ? "secondary" : "primary"} disabled={saving || dirty || (!assessmentComplete && !ready)} onClick={() => void completeAssessment(!assessmentComplete)}>{assessmentComplete ? "Reopen 1.3" : "Complete 1.3"}</button><button type="submit" className="primary" disabled={saving || !dirty}><Icon name="save" />Save building data</button>{dirty && <button className="secondary" type="button" disabled={saving} onClick={discard}>Discard edits</button>}<a className="secondary" href="#feasibility-1">Review in 2.1.1</a></div></div>
+        <details className="assessment-completion"><summary>{assessmentComplete ? "1.3 completed" : "Before completing 1.3 · " + checks.filter(check => !check.done).length + " checks remaining"}</summary><ul>{checks.map(check => <li key={check.label}>{check.done ? "✓ " : "○ "}{check.label}</li>)}</ul>{dirty && <p>Save your changes before completing this step.</p>}<p className="muted">Unknown floor area, optional advice and checks for later phases can remain open.</p></details>
         <fieldset className="assessment-editable" disabled={saving}><legend className="sr-only">Building assessment</legend>
         <div className="assessment-layout">
           <nav className="assessment-tabs" aria-label="Building assessment sections">{tabs.map((name) => {
@@ -91,7 +96,7 @@ export function BuildingAssessment({ detail = "compact" }: { detail?: "compact" 
             <p className="muted">{tab === "Building" ? "Start with the building details. Add assessment and source information below." : "Open an entry to edit its details and sources. Leave unknown values empty."}</p>
             {tab === "Building" && <>
               <div className="assessment-fields building-identity">
-                <Text label="Name" value={b.name} required onChange={(name) => updateBuilding({ name })} />
+                <Text label="Name" value={b.name} onChange={(name) => updateBuilding({ name })} />
                 <Text label="City" value={b.city} onChange={(city) => updateBuilding({ city })} />
                 <Text label="Address" value={b.address} onChange={(address) => updateBuilding({ address })} />
                 <NumberField label="Construction year" min={1000} max={2200} integer value={b.constructionYear} onChange={(constructionYear) => updateBuilding({ constructionYear })} />
