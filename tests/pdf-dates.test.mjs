@@ -90,7 +90,7 @@ test("date fallback retains source checks and descriptions from different PDFs",
   const data = empty(); data.facts = [assessment("2024")]; data.facts[0].quote = "Invented date quote";
   const handlers = createMjopImportHandlers({ fetcher: async (url) => url.endsWith("/api/show") ? Response.json(info) : Response.json({ done: true, done_reason: "stop", message: { content: JSON.stringify(data) } }) });
   const response = await handlers.POST(await upload("Building inspection report Opnamedatum 2024"));
-  assert.equal(response.status, 422); assert.equal((await response.json()).diagnostics.stage, "evidence");
+  assert.equal(response.status, 200); const skipped = await response.json(); assert.equal(skipped.review.skippedEntries[0].stage, "evidence"); assert.equal(skipped.extraction.properties.length, 0);
   const first = empty(), second = empty(); first.facts = [assessment("03/04/2024")]; second.facts = [assessment("04/03/2024")];
   const firstPreview = preview(parseMjopExtraction(first, 1)), secondPreview = preview(parseMjopExtraction(second, 1), "e");
   const initial = applyMjopImport(newAssessment(), firstPreview, ["properties-0"], true);

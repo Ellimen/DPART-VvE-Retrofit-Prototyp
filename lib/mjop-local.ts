@@ -1,7 +1,8 @@
+import { reviewExtractionRows, mergeImportReviews } from "./pdf-row-review.ts";
 import * as z from "zod";
 import { getDocumentProxy } from "unpdf";
 import { extractionInstructions, extractionIssues, ImportError } from "./mjop-common.ts";
-import { mjopModelSchema, parseMjopExtraction, consolidateBuildingFacts, buildingFactConflicts, factSources, type MjopExtraction, type ImportDiagnostics } from "./mjop-schema.ts";
+import { mjopModelSchema, parseMjopExtraction, consolidateBuildingFacts, buildingFactConflicts, factSources, ExtractionValidationError, type MjopExtraction, type ImportDiagnostics, type ImportReview } from "./mjop-schema.ts";
 
 export const defaultLocalModel = "qwen3:14b";
 const batchCharacters = 9000;
@@ -169,6 +170,7 @@ export async function extractWithOllama(bytes: Uint8Array, pageCount: number, re
     if (unreadPages.length) warnings.push("PDF pages with little or no readable text: " + unreadPages.join(", ") + ". Available text is included; image-only content cannot be read. Use local OCR if these pages contain scans.");
     const schema = z.toJSONSchema(mjopModelSchema); delete schema.$schema;
     const parts: MjopExtraction[] = [];
+    const reviews: ImportReview[] = [];
     for (const [batchIndex, batch] of batches.entries()) {
       signal.throwIfAborted();
       const context = { provider: "Ollama" as const, model: settings.model, section: batchIndex + 1, sectionCount: batches.length, pages: [...new Set(batch.map((p) => p.page))] };
@@ -209,9 +211,21 @@ export async function extractWithOllama(bytes: Uint8Array, pageCount: number, re
           try { rawData = JSON.parse(output.message.content); }
           catch { throw new ImportError("The local model returned invalid JSON. No partial data was imported.", 422, { ...context, stage: "json", issues: [{ path: "$", code: "invalid_json", message: "The response is not a valid JSON document. Raw model output is omitted from this diagnostic report." }] }); }
           let data: MjopExtraction;
-          try { data = parseMjopExtraction(rawData, pageCount); }
-          catch (error) { throw new ImportError("The local model returned invalid building data. See the diagnostic details for the section and fields that failed validation. No partial data was imported.", 422, { ...context, stage: "schema", issues: extractionIssues(error) }); }
-          checkEvidence(data, batch, context);
+          try {
+            try { data = parseMjopExtraction(rawData, pageCount); }
+            catch (error) { throw new ImportError("The local model returned invalid building data. See the diagnostic details for the section and fields that failed validation. No partial data was imported.", 422, { ...context, stage: "schema", issues: extractionIssues(error) }); }
+            checkEvidence(data, batch, context);
+          } catch (error) {
+            if (!(error instanceof ImportError) || !error.diagnostics || !["schema", "evidence"].includes(error.diagnostics.stage) || attempt === 1 && error.diagnostics.stage === "schema") throw error;
+            try {
+              const recovered = reviewExtractionRows(rawData, pageCount, { section: batchIndex + 1, pages: context.pages }, (candidate) => checkEvidence(candidate, batch, context));
+              data = recovered.extraction;
+              reviews.push(recovered.review);
+            } catch (recoveryError) {
+              if (recoveryError instanceof z.ZodError || recoveryError instanceof ExtractionValidationError) throw error;
+              throw recoveryError;
+            }
+          }
           if (listFields.some((field) => data[field].length === (field === "facts" ? 30 : 100))) data.warnings.push("A PDF section reached the record limit. Check for additional entries or split the report.");
           if (attempt > 1 && data.warnings.length < 30) data.warnings.push("PDF section " + (batchIndex + 1) + " required a second model response after a validation failure. Review its proposed values and source pages carefully.");
           parts.push(data);
@@ -230,7 +244,7 @@ export async function extractWithOllama(bytes: Uint8Array, pageCount: number, re
         }
       }
     }
-    try { return { data: mergeLocalExtractions(parts, warnings), model: settings.model }; }
+    try { return { data: mergeLocalExtractions(parts, warnings), model: settings.model, review: mergeImportReviews(reviews) }; }
     catch (error) {
       if (error instanceof ImportError) throw error;
       throw new ImportError("The combined PDF sections could not be validated. No building data was changed.", 422, { provider: "Ollama", model: settings.model, stage: "merge", issues: extractionIssues(error) });

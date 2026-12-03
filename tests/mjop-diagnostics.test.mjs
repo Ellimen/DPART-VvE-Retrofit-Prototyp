@@ -48,7 +48,7 @@ test("semantic diagnostics pinpoint invalid references and exclusive property va
   assert.equal(issues(data)[0].code, "exactly_one_value");
 });
 
-test("local failures report the actual failing section and distinguish JSON, schema, output and evidence", async () => {
+test("local diagnostics distinguish skipped entries from incomplete section responses", async () => {
   for (const variant of ["json", "schema", "reference", "evidence", "limit"]) {
     let calls = 0;
     const handlers = createMjopImportHandlers({ fetcher: async (url) => {
@@ -62,16 +62,19 @@ test("local failures report the actual failing section and distinguish JSON, sch
       return Response.json({ done: true, done_reason: variant === "limit" ? "length" : "stop", message: { content: variant === "json" ? "PRIVATE_RAW_INVALID_JSON" : JSON.stringify(data) } });
     } });
     const response = await handlers.POST(await request());
-    assert.equal(response.status, 422);
+    const partial = ["schema", "reference", "evidence"].includes(variant);
+    assert.equal(response.status, partial ? 200 : 422);
     const report = await response.json();
-    assert.equal(report.diagnostics.section, 2);
-    assert.equal(report.diagnostics.sectionCount, 2);
-    assert.deepEqual(report.diagnostics.pages, [3]);
-    assert.equal(report.diagnostics.provider, "Ollama");
-    assert.equal(report.diagnostics.stage, variant === "reference" ? "schema" : variant === "limit" ? "model_output" : variant);
-    assert.equal(report.diagnostics.issues[0].code, { json: "invalid_json", schema: "invalid_value", reference: "unresolved_reference", evidence: "source_not_found", limit: "output_limit" }[variant]);
+    const diagnostic = partial ? report.review.skippedEntries[0] : report.diagnostics;
+    if (partial) { assert.equal(report.review.skippedEntryCount, 1); assert.equal(report.extraction.notes.length, 0); assert.equal(report.extraction.energy.length, 0); }
+    assert.equal(diagnostic.section, 2);
+    if (!partial) assert.equal(diagnostic.sectionCount, 2);
+    assert.deepEqual(diagnostic.pages, [3]);
+    if (!partial) assert.equal(diagnostic.provider, "Ollama");
+    assert.equal(diagnostic.stage, variant === "reference" ? "schema" : variant === "limit" ? "model_output" : variant);
+    assert.equal(diagnostic.issues[0].code, { json: "invalid_json", schema: "invalid_value", reference: "unresolved_reference", evidence: "source_not_found", limit: "output_limit" }[variant]);
     assert.ok(!JSON.stringify(report).includes("PRIVATE"));
-    assert.ok(!("extraction" in report));
+    if (!partial) assert.ok(!("extraction" in report));
   }
 });
 

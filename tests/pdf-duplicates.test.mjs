@@ -76,8 +76,8 @@ test('local duplicate/conflict analysis succeeds in one attempt with all source 
   let calls=0;const data=empty();data.facts=[year(1985),year(1985,2,invalidSource?'Invented quote':'Bouwjaar 1985'),year(1986,2)];
   const handlers=createMjopImportHandlers({fetcher:async(url)=>{if(url.endsWith('/api/show'))return Response.json(info);calls++;return Response.json({done:true,done_reason:'stop',message:{content:JSON.stringify(data)}});}});
   const response=await handlers.POST(await upload(['Bouwjaar 1985','Bouwjaar 1985 en Bouwjaar 1986']));
-  assert.equal(response.status,invalidSource?422:200);
-  const output=await response.json();if(invalidSource)assert.equal(output.diagnostics.stage,'evidence');else{assert.equal(output.extraction.facts.length,2);assert.equal(factSources(output.extraction.facts[0]).length,2);}
+  assert.equal(response.status,200);
+  const output=await response.json();if(invalidSource){assert.equal(output.review.skippedEntryCount,1);assert.equal(output.extraction.facts.length,2);assert.equal(factSources(output.extraction.facts[0]).length,1);}else{assert.equal(output.extraction.facts.length,2);assert.equal(factSources(output.extraction.facts[0]).length,2);}
   assert.equal(calls,1);
  }
 });

@@ -110,7 +110,14 @@ export function buildingFactConflicts(facts: BuildingFact[]) {
 export type ImportPreview = {
   document: { filename: string; sha256: string; pageCount: number };
   extraction: MjopExtraction; model: string; provider?: "Ollama" | "OpenAI"; createdAt: string;
+  review?: ImportReview;
 };
+
+export type SkippedImportEntry = {
+  section: number; pages: number[]; path: string; field?: typeof factFields[number];
+  stage: "schema" | "evidence"; issues: ImportDiagnostics["issues"];
+};
+export type ImportReview = { skippedEntryCount: number; skippedEntries: SkippedImportEntry[] };
 
 export type ImportDiagnostics = {
   stage: "json" | "schema" | "evidence" | "model_output" | "merge";

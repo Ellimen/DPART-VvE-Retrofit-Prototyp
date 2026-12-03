@@ -86,10 +86,10 @@ test("general document descriptions still undergo source validation", async () =
   const data = empty(); data.facts = [fact("Invented report title")];
   const handlers = createMjopImportHandlers({ fetcher: async (url) => url.endsWith("/api/show") ? Response.json(info) : Response.json({ done: true, done_reason: "stop", message: { content: JSON.stringify(data) } }) });
   const response = await handlers.POST(await upload("Energy report with a different title"));
-  assert.equal(response.status, 422);
+  assert.equal(response.status, 200);
   const report = await response.json();
-  assert.equal(report.diagnostics.stage, "evidence");
-  assert.equal(report.diagnostics.issues[0].path, "properties[0].quote");
+  assert.equal(report.review.skippedEntries[0].stage, "evidence");
+  assert.equal(report.extraction.properties.length, 0);
 });
 
 

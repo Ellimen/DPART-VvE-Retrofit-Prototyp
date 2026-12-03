@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { applyMjopImport, importCandidates, toggleImportCandidate } from "../lib/mjop-import";
-import { maxPdfBytes, maxPdfPages, buildingFactConflicts, type ImportPreview, type ImportDiagnostics } from "../lib/mjop-schema";
+import { maxPdfBytes, maxPdfPages, buildingFactConflicts, factLabels, type ImportPreview, type ImportDiagnostics } from "../lib/mjop-schema";
 import { useAssessment } from "./assessment-state";
 
 type Configuration = { configured: boolean; provider: string; model: string; message?: string };
@@ -60,7 +60,7 @@ export function MjopImport({ onApplied }: { onApplied: () => void }) {
       setPreview(result);
       setPreviewBase(JSON.stringify(currentDraft));
       setChecked(importCandidates(currentDraft, result).filter((r) => r.selected).map((r) => r.id));
-      setMessage("Analysis complete. Check the proposals and their source pages before applying them.");
+      setMessage(result.review?.skippedEntryCount ? `Analysis completed with ${result.review.skippedEntryCount} skipped proposals. Review the skipped entries and the usable proposals before applying them.` : "Analysis complete. Check the proposals and their source pages before applying them.");
       requestAnimationFrame(() => statusRef.current?.focus());
     } catch (error) {
       if (!currentController.signal.aborted) setError(error instanceof Error ? error.message : "The PDF analysis failed. No data was changed.");
@@ -126,13 +126,20 @@ export function MjopImport({ onApplied }: { onApplied: () => void }) {
     {preview && draft && <div className="import-preview">
       <h3>Review extracted information</h3>
       <p className="muted">{preview.document.filename} · {preview.document.pageCount} pages · {preview.provider ? preview.provider + " · " : ""}{preview.model}. Check every proposed value and source quote against the PDF.</p>
+      {!!preview.review?.skippedEntryCount && <aside className="example-output"><strong>{preview.review.skippedEntryCount} proposals were skipped</strong>
+        <p>These proposals did not pass validation and cannot be selected. Skipped proposals do not replace existing building values. Check the source pages and fill missing information manually in 1.3.</p>
+        <ul>{preview.review.skippedEntries.map((entry, i) => <li key={i}><strong>{entry.field ? factLabels[entry.field] : entry.path}</strong> · Section {entry.section} · PDF pages {entry.pages.join(", ")}
+          <ul>{entry.issues.map((issue, j) => <li key={j}><code>{issue.path}</code>: {issue.message}</li>)}</ul>
+        </li>)}</ul>
+        {preview.review.skippedEntryCount > preview.review.skippedEntries.length && <p>Showing {preview.review.skippedEntries.length} of {preview.review.skippedEntryCount} skipped proposals. Split the report into smaller PDFs to inspect the remaining details.</p>}
+      </aside>}
       {conflicts.length > 0 && <aside className="example-output"><strong>Different values need your review</strong><ul>{conflicts.map((conflict) => <li key={conflict.field}>{conflict.label} · PDF pages {conflict.pages.join(", ")}. Choose at most one alternative below; none is preselected.</li>)}</ul></aside>}
       {!!preview.extraction.warnings.length && <aside className="example-output"><strong>Document checks</strong><ul>{preview.extraction.warnings.map((warning, i) => <li key={i}>{warning}</li>)}</ul></aside>}
       <label className="import-fresh"><input type="checkbox" checked={fresh} onChange={(event) => { const value = event.target.checked; setFresh(value); setChecked(importCandidates(draft, preview, value).filter((r) => r.selected).map((r) => r.id)); }} /><span>Start a new building record from this PDF. This replaces the current draft, including example data, when you apply the selection.</span></label>
       {!fresh && <p>Existing building values are unchecked by default. Check a value to replace it. Matching components only receive missing information; existing entries are retained.</p>}
       {fresh && <p className="example-output">The saved record stays unchanged until you save the new draft. Unselected and missing information will be empty in the new record.</p>}
       <div className="assessment-buttons"><button type="button" className="secondary" onClick={() => setChecked(candidates.filter((r) => r.selected).map((r) => r.id))}>Select suggested entries</button><button type="button" className="quiet" onClick={() => setChecked([])}>Clear selection</button></div>
-      {!candidates.length && <p>No usable building information was found. Read the document checks above or try another report.</p>}
+      {!candidates.length && <p>{preview.review?.skippedEntryCount ? "No usable proposals remain after validation. Review the skipped entries above or enter the information manually." : "No usable building information was found. Read the document checks above or try another report."}</p>}
       {sections.map((section) => <details className="import-section" key={section} open={section === "Building"}>
         <summary>{section} · {candidates.filter((r) => r.section === section && checked.includes(r.id)).length} selected / {candidates.filter((r) => r.section === section).length} found</summary>
         {candidates.filter((r) => r.section === section).map((r) => <article className="import-candidate" key={r.id}>

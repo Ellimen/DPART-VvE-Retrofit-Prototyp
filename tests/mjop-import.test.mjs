@@ -158,7 +158,7 @@ test("missing API credentials are reported without accepting a paid request", as
   assert.equal((await handlers.POST(upload(await pdfBytes()))).status, 503);
 });
 
-test("invalid or partial model output is rejected rather than being imported", async () => {
+test("invalid proposal is omitted while malformed or incomplete cloud responses fail", async () => {
   const bytes = await pdfBytes();
   for (const value of ["bad JSON", "bad schema", "bad page", "partial", "refusal"]) {
     const handlers = createMjopImportHandlers({ provider: "openai", apiKey: "test", fetcher: async () => {
@@ -168,7 +168,9 @@ test("invalid or partial model output is rejected rather than being imported", a
       if (value === "refusal") return Response.json({ status: "completed", output: [{ type: "message", content: [{ type: "refusal" }] }] });
       return response(extraction(), "incomplete");
     } });
-    assert.equal((await handlers.POST(upload(bytes))).status, 422, value);
+    const result = await handlers.POST(upload(bytes));
+    if (value === "bad page") { assert.equal(result.status, 200); const data = await result.json(); assert.equal(data.review.skippedEntryCount, 1); assert.ok(!data.extraction.facts.some(r => r.field === "name")); }
+    else assert.equal(result.status, 422, value);
   }
 });
 

@@ -158,7 +158,7 @@ test("PDFs without usable text require OCR, while mixed PDFs warn and preserve p
   assert.ok(result.extraction.warnings.some((w) => /readable text: 1/.test(w)));
 });
 
-test("invented quotes, wrong physical pages, incomplete JSON and output limits reject the whole local import", async () => {
+test("bad proposals are skipped while incomplete or structurally unreadable responses fail", async () => {
   for (const variant of ["quote", "page", "limit", "bad-json", "schema", "remote"]) {
     const handlers = createMjopImportHandlers({ fetcher: async (url) => {
       if (url.endsWith("/api/show")) return Response.json(modelInfo());
@@ -170,8 +170,10 @@ test("invented quotes, wrong physical pages, incomplete JSON and output limits r
       return modelResponse(data);
     } });
     const result = await handlers.POST(upload(await pdfBytes(["", "Meerjarenonderhoudsplan VvE Example"])));
-    assert.equal(result.status, variant === "remote" ? 503 : 422, variant);
-    assert.ok(!(await result.text()).includes('"extraction"'));
+    if (["quote", "page"].includes(variant)) {
+      assert.equal(result.status, 200, variant); const data = await result.json();
+      assert.equal(data.extraction.facts.length, 0); assert.equal(data.review.skippedEntryCount, 1);
+    } else { assert.equal(result.status, variant === "remote" ? 503 : 422, variant); assert.ok(!(await result.text()).includes('"extraction"')); }
   }
 });
 

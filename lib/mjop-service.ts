@@ -1,9 +1,10 @@
+import { reviewExtractionRows } from "./pdf-row-review.ts";
 import { extractionInstructions, extractionIssues, ImportError } from "./mjop-common.ts";
 import { checkLocalModel, extractWithOllama, defaultLocalModel, type LocalImportOptions } from "./mjop-local.ts";
 import { createHash } from "node:crypto";
 import { PDFDocument } from "pdf-lib";
 import * as z from "zod";
-import { maxPdfBytes, maxPdfPages, mjopModelSchema, parseMjopExtraction, buildingFactConflicts, type ImportPreview } from "./mjop-schema.ts";
+import { maxPdfBytes, maxPdfPages, mjopModelSchema, parseMjopExtraction, buildingFactConflicts, type ImportPreview, type ImportReview } from "./mjop-schema.ts";
 
 export const defaultImportModel = "gpt-6.2-sol";
 
@@ -97,14 +98,23 @@ export function createMjopImportHandlers(options: ServiceOptions = {}) {
       } catch { throw new ImportError("The PDF could not be opened. Use an unencrypted, readable PDF.", 400); }
       if (!pageCount || pageCount > maxPdfPages) throw new ImportError("Use a PDF with 1–80 pages. Split longer reports into sections before importing.", 413);
       const filename = file.name.replace(/[\x00-\x1f\x7f/\\]/g, "_").slice(0, 200);
-      const result = provider === "ollama"
+      const result: { data: unknown; model: string; review?: ImportReview } = provider === "ollama"
         ? await extractWithOllama(bytes, pageCount, request.signal, options)
         : await extractWithOpenAI(bytes, filename, request.signal, options);
       let extraction;
+      let review: ImportReview | undefined = result.review;
       try { extraction = parseMjopExtraction(result.data, pageCount); }
-      catch (error) { throw new ImportError("The extracted data did not pass validation. No building data was changed. Retry or review the PDF manually.", 422, {
-        provider: provider === "ollama" ? "Ollama" : "OpenAI", model: result.model, stage: provider === "ollama" ? "merge" : "schema", issues: extractionIssues(error),
-      }); }
+      catch (error) {
+        if (provider === "openai") {
+          try {
+            const recovered = reviewExtractionRows(result.data, pageCount, { section: 1, pages: Array.from({ length: pageCount }, (_, i) => i + 1) });
+            extraction = recovered.extraction; review = recovered.review;
+          } catch {
+            throw new ImportError("The extracted data did not pass validation. No building data was changed. Retry or review the PDF manually.", 422, { provider: "OpenAI", model: result.model, stage: "schema", issues: extractionIssues(error) });
+          }
+        } else throw new ImportError("The combined PDF sections did not pass validation. No building data was changed.", 422, { provider: "Ollama", model: result.model, stage: "merge", issues: extractionIssues(error) });
+      }
+
       for (const conflict of buildingFactConflicts(extraction.facts)) {
         const warning = `Conflicting ${conflict.field} (${conflict.label}) values on PDF pages ${conflict.pages.join(", ")}. No alternative is preselected; review all values and sources.`;
         if (extraction.warnings.length < 30 && !extraction.warnings.includes(warning)) extraction.warnings.push(warning);
@@ -113,7 +123,7 @@ export function createMjopImportHandlers(options: ServiceOptions = {}) {
         if (extraction.warnings.length < 30) extraction.warnings.push("A section reached the 100-entry limit. Check whether the PDF contains additional records.");
         else extraction.warnings[29] = "A section reached the 100-entry limit. Additional warnings may be omitted; split the report to review all records and warnings.";
       }
-      const preview: ImportPreview = { document: { filename, sha256: createHash("sha256").update(bytes).digest("hex"), pageCount }, extraction, model: result.model, provider: provider === "ollama" ? "Ollama" : "OpenAI", createdAt: new Date().toISOString() };
+      const preview: ImportPreview = { document: { filename, sha256: createHash("sha256").update(bytes).digest("hex"), pageCount }, extraction, ...(review?.skippedEntryCount ? { review } : {}), model: result.model, provider: provider === "ollama" ? "Ollama" : "OpenAI", createdAt: new Date().toISOString() };
       return Response.json(preview, { headers });
     } catch (error) {
       if (error instanceof ImportError) return Response.json({ error: error.message, ...(error.diagnostics ? { diagnostics: error.diagnostics } : {}) }, { status: error.status, headers });

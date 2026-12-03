@@ -83,7 +83,7 @@ test("a slot failure retries only the current section with rules and unchanged s
   assert.equal(requests.length, 3);
 });
 
-test("persistent fact failures stop after two attempts and preserve field diagnostics", async () => {
+test("persistent fact failures stop after two attempts and omit the rejected fact with a review report", async () => {
   let calls = 0;
   const handlers = createMjopImportHandlers({ fetcher: async (url) => {
     if (url.endsWith("/api/show")) return Response.json(info);
@@ -91,13 +91,12 @@ test("persistent fact failures stop after two attempts and preserve field diagno
     const data = empty(); data.facts = [field("assessmentDate", null, 1985)]; return reply(data);
   } });
   const response = await handlers.POST(await upload());
-  assert.equal(response.status, 422);
+  assert.equal(response.status, 200);
   const report = await response.json();
-  assert.equal(report.diagnostics.attempt, 2);
-  assert.equal(report.diagnostics.maxAttempts, 2);
-  assert.equal(report.diagnostics.issues[0].field, "assessmentDate");
+  assert.equal(report.review.skippedEntryCount, 1);
+  assert.equal(report.review.skippedEntries[0].field, "assessmentDate");
+  assert.equal(report.extraction.facts.length, 0);
   assert.equal(calls, 2);
-  assert.ok(!("extraction" in report));
 });
 
 test("source failures and output limits are not retried away", async () => {
@@ -113,15 +112,16 @@ test("source failures and output limits are not retried away", async () => {
       return reply(data);
     } });
     const response = await handlers.POST(await upload());
-    assert.equal(response.status, 422);
+    assert.equal(response.status, reason === "evidence" ? 200 : 422);
     const report = await response.json();
+    if (reason === "evidence") { assert.equal(report.extraction.facts.length, 0); assert.equal(report.review.skippedEntryCount, 1); assert.equal(calls, 1); continue; }
     assert.equal(report.diagnostics.attempt, 1);
     assert.equal(report.diagnostics.maxAttempts, 1);
     assert.equal(calls, 1);
   }
 });
 
-test("a retry with invented evidence still fails before any proposal is returned", async () => {
+test("a retry with invented evidence is skipped and never appears among usable proposals", async () => {
   let calls = 0;
   const handlers = createMjopImportHandlers({ fetcher: async (url) => {
     if (url.endsWith("/api/show")) return Response.json(info);
@@ -130,9 +130,9 @@ test("a retry with invented evidence still fails before any proposal is returned
     return reply(data);
   } });
   const response = await handlers.POST(await upload());
-  assert.equal(response.status, 422);
+  assert.equal(response.status, 200);
   const report = await response.json();
-  assert.equal(report.diagnostics.stage, "evidence");
-  assert.equal(report.diagnostics.attempt, 2);
+  assert.equal(report.review.skippedEntries[0].stage, "evidence");
+  assert.equal(report.extraction.facts.length, 0);
   assert.equal(calls, 2);
 });
