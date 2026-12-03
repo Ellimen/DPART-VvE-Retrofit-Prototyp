@@ -10,6 +10,7 @@ import { openAssessmentDatabase } from "../lib/assessment-db.ts";
 import { createChatHandlers } from "../lib/chat-service.ts";
 import { jsonLines, maxChatUserChars } from "../lib/chat-model.ts";
 import { searchWeb } from "../lib/chat-web.ts";
+import { planWebQuery, rememberUserDetails } from "../lib/chat-agent.ts";
 import { uiModules } from "./helpers/render-ui.mjs";
 
 const directory = mkdtempSync(join(tmpdir(), "vivi-rag-test-"));
@@ -52,6 +53,7 @@ test("persisted knowledge retrieves a passage near the end of a large document a
 test("chat sends current screen, detail preference and retrieved evidence to the checked local model", async () => {
   let sent;
   const handlers = createChatHandlers({
+    remember: async () => {},
     retrieve: () => [{ id: "roof", title: "Roof inspection", kind: "building", text: "Source: inspection page 2; 120 mm insulation" }],
     fetcher: async (url, init) => {
       if (url.endsWith("/api/show")) return Response.json({ details: { format: "gguf" }, capabilities: ["completion"], model_info: { "qwen.context_length": 40960 } });
@@ -68,7 +70,7 @@ test("chat sends current screen, detail preference and retrieved evidence to the
   assert.match(sent.messages[0].content, /Detailed view/);
   assert.match(sent.messages[0].content, /"view":"assessment"/);
   assert.match(sent.messages[0].content, /120 mm insulation/);
-  assert.match(sent.messages[0].content, /Vivi/);
+  assert.match(sent.messages[0].content, /Atlas/);
   assert.equal(events.at(-1).sources[0].title, "Roof inspection");
   assert.ok(maxChatUserChars >= 100000);
 });
@@ -123,5 +125,94 @@ test("web errors identify rejected credentials, permissions and quota without ex
         return true;
       });
     }
+  } finally { if (previous === undefined) delete process.env.OLLAMA_API_KEY; else process.env.OLLAMA_API_KEY = previous; }
+});
+
+test("the assistant prepares a web query from a follow-up without requiring a separate input", async () => {
+  const model = { baseUrl: "http://127.0.0.1:11434", model: "qwen3:14b", thinking: true };
+  let prompt;
+  const result = await planWebQuery(model, "What are the current grants?", "user: We are discussing roof insulation.", new AbortController().signal, {
+    fetcher: async (_url, init) => {
+      prompt = JSON.parse(init.body);
+      return Response.json({ done: true, done_reason: "stop", message: { content: JSON.stringify({ query: "RVO SVVE roof insulation grants" }) } });
+    },
+  });
+  assert.equal(result, "RVO SVVE roof insulation grants");
+  assert.match(prompt.messages[1].content, /roof insulation/);
+  assert.match(prompt.messages[0].content, /Exclude private/);
+});
+
+test("automatic memories require user evidence, survive another chat and deduplicate retries", async () => {
+  const model = { baseUrl: "http://127.0.0.1:11434", model: "qwen3:14b", thinking: false };
+  const question = "Our owners prefer to renovate the building in stages.";
+  const options = { fetcher: async () => Response.json({
+    done: true, done_reason: "stop", message: { content: JSON.stringify({ memories: [
+      { title: "Work in stages", fact: "The user reports a preference for phased renovation.", quote: "owners prefer to renovate the building in stages" },
+      { title: "Invented", fact: "A project has been approved.", quote: "owners approved the project" },
+    ] }) },
+  }) };
+  await rememberUserDetails(model, question, new AbortController().signal, options);
+  await rememberUserDetails(model, question, new AbortController().signal, options);
+  const db = openKnowledge();
+  try {
+    assert.equal(db.list().filter(item => item.title === "Work in stages").length, 1);
+    assert.ok(!db.list().some(item => item.title === "Invented"));
+    assert.ok(db.search("phased renovation").some(item => item.title === "Work in stages"));
+  } finally { db.close(); }
+});
+
+test("default English, precise Quick view and exact upload workflow are supplied on every turn", async () => {
+  const prompts = [];
+  const handlers = createChatHandlers({
+    retrieve: () => [], remember: async () => {},
+    fetcher: async (url, init) => {
+      if (url.endsWith("/api/show")) return Response.json({ details: { format: "gguf" }, capabilities: ["completion"], model_info: { "qwen.context_length": 40960 } });
+      prompts.push(JSON.parse(init.body));
+      return new Response(JSON.stringify({ message: { content: "Use Analyze PDF in step 1.3." }, done: true, done_reason: "stop" }) + "\n");
+    },
+  });
+  for (const detail of ["compact", "detailed"]) {
+    const response = await handlers.POST(new Request("http://localhost/api/chat", { method: "POST", body: JSON.stringify({
+      messages: [{ role: "user", content: "Kann ich hier ein Dokument für 1.3 hochladen?" }], context: { view: "assessment", detail },
+    }) }));
+    for await (const event of jsonLines(response.body)) assert.notEqual(event.type, "error");
+  }
+  for (const prompt of prompts) {
+    assert.match(prompt.messages[0].content, /Always answer in English by default/);
+    assert.match(prompt.messages[0].content, /Import building information from PDF > Analyze PDF/);
+    assert.match(prompt.messages[0].content, /does not fill step 1.3/);
+    assert.match(prompt.messages[0].content, /implementation details out of ordinary answers/);
+    assert.match(prompt.messages[0].content, /4.3 Use and evaluate/);
+  }
+  assert.match(prompts[0].messages[0].content, /Usually use 1–3 sentences/);
+  assert.ok(prompts[0].options.num_predict < prompts[1].options.num_predict);
+});
+
+test("enabling web search automatically plans and executes the public query", async () => {
+  const previous = process.env.OLLAMA_API_KEY;
+  process.env.OLLAMA_API_KEY = "test-key";
+  const searches = [];
+  try {
+    const handlers = createChatHandlers({
+      retrieve: () => [], remember: async () => {},
+      fetcher: async (url, init) => {
+        const body = JSON.parse(init.body);
+        if (url.endsWith("/api/show")) return Response.json({ details: { format: "gguf" }, capabilities: ["completion"], model_info: { "qwen.context_length": 40960 } });
+        if (url === "https://ollama.com/api/web_search") {
+          searches.push(body.query);
+          return Response.json({ results: [{ title: "RVO", url: "https://www.rvo.nl/", content: "Grants for VvEs" }] });
+        }
+        if (body.format === "json") return Response.json({ done: true, done_reason: "stop", message: { content: '{"query":"RVO SVVE grants"}' } });
+        return new Response(JSON.stringify({ message: { content: "See the RVO programme." }, done: true, done_reason: "stop" }) + "\n");
+      },
+    });
+    const response = await handlers.POST(new Request("http://localhost/api/chat", { method: "POST", body: JSON.stringify({
+      messages: [{ role: "user", content: "Which grants are available for VvEs?" }], webSearch: true,
+    }) }));
+    const events = [];
+    for await (const event of jsonLines(response.body)) events.push(event);
+    assert.deepEqual(searches, ["RVO SVVE grants"]);
+    assert.equal(events.at(-1).type, "done");
+    assert.ok(events.at(-1).sources.some(source => source.url === "https://www.rvo.nl/"));
   } finally { if (previous === undefined) delete process.env.OLLAMA_API_KEY; else process.env.OLLAMA_API_KEY = previous; }
 });

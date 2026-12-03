@@ -12,7 +12,7 @@ const part = (text, done = false, extra = {}) => ({ message: { role: "assistant"
 const answer = (chunks = [part("Hallo "), part("Elias!", true)]) => new Response(chunks.map(x => JSON.stringify(x)).join("\n"), { headers: { "Content-Type": "application/x-ndjson" } });
 const request = (messages = [{ role: "user", content: "Hallo" }], options = {}) => new Request("http://localhost/api/chat", { method: "POST", body: JSON.stringify({ messages }), ...options });
 async function events(response) { assert.ok(response.body); const items = []; for await (const event of jsonLines(response.body)) items.push(event); return items; }
-const options = (chat) => ({ retrieve: () => [], model: "qwen3:14b", fetcher: async (url, init) => url.endsWith("/api/show") ? Response.json(info) : chat(url, init) });
+const options = (chat) => ({ retrieve: () => [], remember: async () => {}, model: "qwen3:14b", fetcher: async (url, init) => url.endsWith("/api/show") ? Response.json(info) : chat(url, init) });
 
 test("real local chat requests carry conversation history, a fixed system role and stream incremental answers", async () => {
   const calls = [];
@@ -21,7 +21,7 @@ test("real local chat requests carry conversation history, a fixed system role a
   const history = [{ role: "user", content: "Ich heiße Elias" }, { role: "assistant", content: "Hallo Elias" }, { role: "user", content: "Wie heiße ich?" }];
   const response = await handlers.POST(request(history)); assert.equal(response.status, 200); assert.match(response.headers.get("content-type"), /ndjson/);
   const result = await events(response); assert.deepEqual(result.map(e => e.type), ["delta", "delta", "done"]); assert.equal(result.filter(e => e.type === "delta").map(e => e.text).join(""), "Hallo Elias!");
-  assert.deepEqual(calls[0].messages.slice(1), history); assert.equal(calls[0].messages[0].role, "system"); assert.match(calls[0].messages[0].content, /supplies saved SQLite records/); assert.equal(calls[0].stream, true); assert.equal(calls[0].think, false); assert.equal(calls[0].format, undefined);
+  assert.deepEqual(calls[0].messages.slice(1), history); assert.equal(calls[0].messages[0].role, "system"); assert.match(calls[0].messages[0].content, /current saved building details/); assert.equal(calls[0].stream, true); assert.equal(calls[0].think, false); assert.equal(calls[0].format, undefined);
 });
 
 test("empty, injected system, overlong and cross-site chat requests are rejected before reaching Ollama", async () => {
@@ -121,5 +121,5 @@ const modules = uiModules(); after(() => modules.close());
 test("chat starts without the simulated conversation, supports free-form input and discloses its context scope", async () => {
   const { VveChat } = await modules.load("app/chat.tsx");
   const html = renderToStaticMarkup(h(VveChat, { hidden: false }));
-  assert.match(html, /Local AI/); assert.match(html, /<textarea/); assert.match(html, /Your message/); assert.match(html, /Attach documents/); assert.match(html, /accept="\.pdf,\.docx,\.xlsx"/); assert.ok(html.includes('maxLength="' + maxChatUserChars + '"')); assert.ok(!html.includes("Simulated AI")); assert.ok(!html.includes("Insulating VvE Den Hof"));
+  assert.ok(html.includes(">Atlas</h1>")); assert.doesNotMatch(html, /Local AI|Remember this|Public search query|characters indexed/); assert.match(html, /<textarea/); assert.match(html, /Your message/); assert.match(html, /Attach documents/); assert.match(html, /accept="\.pdf,\.docx,\.xlsx"/); assert.ok(html.includes('maxLength="' + maxChatUserChars + '"')); assert.ok(!html.includes("Simulated AI")); assert.ok(!html.includes("Insulating VvE Den Hof"));
 });
