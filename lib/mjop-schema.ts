@@ -9,7 +9,7 @@ const numericFactFields = ["constructionYear", "homes", "floorAreaM2"] as const;
 const textFactFields = ["summary", "maintenancePlan", "energyAdvice"] as const;
 export const factLabels: Record<typeof factFields[number], string> = {
   name: "Building name", city: "City", address: "Address", constructionYear: "Construction year", homes: "Number of homes", floorAreaM2: "Usable floor area (m²)",
-  assessmentDate: "Assessment date", summary: "Building condition summary", maintenancePlan: "Maintenance plan type", energyAdvice: "Existing energy advice",
+  assessmentDate: "Assessment date", summary: "Building condition summary", maintenancePlan: "Multi-year maintenance plan (MJOP)", energyAdvice: "Existing energy advice",
 };
 const text = z.string().max(4000);
 const shortText = z.string().max(300);

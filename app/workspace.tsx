@@ -91,7 +91,6 @@ export function Workflow({ completed }: { completed: StepId[] }) {
     <section id="workflow" className="view" aria-labelledby="workflow-title">
       <p className="eyebrow">{record?.building.name || "Your building"} · Retrofit project</p>
       <h1 id="workflow-title" tabIndex={-1}>Project workflow</h1>
-      <p className="subtitle">Open 1.3 to add building data. Continue in 2.1 to review the saved record and explore the feasibility steps.</p>
       <ul className="workflow-legend" aria-label="Decision types">
         <li className="marker decision">{markerLabels.decision}</li>
         <li className="marker conditional">{markerLabels.conditional}</li>
@@ -259,9 +258,10 @@ function WorkspaceContent() {
           <label><input type="radio" name="detail" checked={state.detail === "detailed"} onChange={() => setState((current) => ({ ...current, detail: "detailed" }))} /> Detailed view</label>
         </fieldset>
         <fieldset>
-          <legend>AI suggestions</legend>
+          <legend>Additional AI suggestions</legend>
           <label><input type="radio" name="delivery" checked={state.delivery === "auto"} onChange={() => setState((current) => ({ ...current, delivery: "auto" }))} /> Show automatically</label>
           <label><input type="radio" name="delivery" checked={state.delivery === "manual"} onChange={() => setState((current) => ({ ...current, delivery: "manual" }))} /> Show only when requested</label>
+          <p className="muted">Your next to-do always updates automatically.</p>
         </fieldset>
         <p className="muted">Your settings are saved in this browser.</p>
       </Dialog>

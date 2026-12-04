@@ -11,6 +11,10 @@
   --paper:#fff;
 }
 
+
+.mjop-intake h2 { font-size:18px; margin:0 0 8px; }
+.mjop-intake p { margin:0 0 14px; max-width:85ch; }
+.building-evidence .reading-body { padding:0 16px 16px; }
 * {
   box-sizing:border-box;
 }

@@ -80,7 +80,7 @@ test("Quick view shows existing component and maintenance values before opening 
   const a = newAssessment(); a.components.push(savedComponent());
   const e = empty(); e.components = [component()];
   let html = render(p(e), a); assert.match(html, /Current: Garage roof/); assert.match(html, /99 m²/); assert.match(html, /If selected:/); assert.match(html, /Fills empty fields only/); assert.ok(!html.includes('class="proposal-comparison" open'));
-  html = render(p(e), a, "detailed"); assert.match(html, /class="proposal-comparison" open=""/); assert.match(html, /<th scope="col">Current/); assert.match(html, /<th scope="col">From PDF/);
+  html = render(p(e), a, "detailed"); assert.doesNotMatch(html, /class="proposal-comparison" open/); assert.match(html, /<th scope="col">Current/); assert.match(html, /<th scope="col">From PDF/);
   e.components = []; e.maintenance = [work(null)]; a.maintenance = [{ id: "current", componentId: "", action: "Replace roof", year: 2030, cost: 12345, cycleYears: 10, source: "Current quotation" }];
   html = render(p(e), a); assert.match(html, /Current: Replace roof/); assert.match(html, /12345/); assert.match(html, /does not replace it/);
 });

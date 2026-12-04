@@ -127,7 +127,7 @@ export function applyMjopImport(current: Assessment, preview: ImportPreview, che
     if (!selected.has("facts-" + i)) return;
     Object.assign(a.building, { [r.field]: r.valueNumber ?? r.valueText });
     const sources = factSources(r), chunks = factSourceChunks(preview, r);
-    const summary = sources.length === 1 ? chunks[0] : preview.document.filename + ", PDF p. " + [...new Set(sources.map((s) => s.page))].join(", ") + " — all source quotes in Notes";
+    const summary = sources.length === 1 ? chunks[0] : preview.document.filename + ", PDF p. " + [...new Set(sources.map((s) => s.page))].join(", ") + " — all source quotes in Building sources";
     if (r.field === "summary" || r.field === "assessmentDate") a.building.assessmentSource = summary;
     if (r.field === "maintenancePlan") a.building.maintenanceSource = summary;
     if (r.field === "energyAdvice") a.building.energyAdviceSource = summary;

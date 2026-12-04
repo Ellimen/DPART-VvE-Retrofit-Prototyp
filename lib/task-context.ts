@@ -1,5 +1,8 @@
 import { missingAssessmentInfo, type Assessment } from "./assessment-model.ts";
+import { splitAssessmentNotes } from "./assessment-notes.ts";
 import { assessmentReadiness } from "./assessment-readiness.ts";
+
+export const noOpenTasks = "No to-dos open for this step.";
 
 /** A bounded snapshot for guidance; never marks a step complete or saves data. */
 export function taskSnapshot(record: Assessment) {
@@ -11,7 +14,7 @@ export function taskSnapshot(record: Assessment) {
   if (record.building.floorAreaM2 === null) gaps.push("Usable floor area is unknown.");
   return {
     building, gaps: gaps.slice(0, 20), gapCount: gaps.length, completionChecks: assessmentReadiness(record),
-    counts: { components: record.components.length, maintenance: record.maintenance.length, energy: record.energy.length, notes: record.notes.length, properties: record.properties.length },
+    counts: { components: record.components.length, maintenance: record.maintenance.length, energy: record.energy.length, notes: splitAssessmentNotes(record).notes.length, properties: record.properties.length },
     components: record.components.slice(0, 12).map(row => ({ name: row.name, kind: row.kind, condition: row.condition, insulation: row.insulation.slice(0, 300), status: row.status, source: row.source.slice(0, 200) })),
     energy: record.energy.slice(0, 6),
     maintenance: record.maintenance.slice(0, 6).map(row => ({ action: row.action, year: row.year, source: row.source.slice(0, 200) })),

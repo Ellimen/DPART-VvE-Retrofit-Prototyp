@@ -27,12 +27,12 @@ test("guidance is generated from current saved data, task progress and explicitl
   const generated = await first.json(); assert.ok(generated.todo);
   await post(request()); assert.equal(calls.length, 1, "same-state cache avoids generating repeatedly");
   const db = openAssessmentDatabase(); const saved = db.read(); saved.building.name = "My VvE"; db.save(saved); db.close();
-  await post(request({ view: "feasibility-1", completed: ["2.1.1"] }));
+  await post(request({ view: "feasibility-1", completed: [] }));
   await post(request({ dirty: true, draftSummary: "Unsaved roof insulation changed to 120 mm." }));
   const contexts = calls.map(body => JSON.parse(body.messages[1].content));
   assert.equal(contexts[0].saved.building.name, "");
   assert.equal(contexts[1].saved.building.name, "My VvE");
-  assert.equal(contexts[1].currentStepMarkedComplete, true);
+  assert.equal(contexts[1].currentStepMarkedComplete, false);
   assert.match(contexts[2].unsavedDraft, /120 mm/);
   assert.equal(contexts[2].unsavedChanges, true);
   assert.match(calls[0].messages[0].content, /Netherlands/);
@@ -40,9 +40,9 @@ test("guidance is generated from current saved data, task progress and explicitl
   assert.equal(calls[0].think, false);
   assert.equal(contexts[0].step.id, "1.3");
   assert.equal(contexts[1].step.id, "2.1.1");
-  assert.equal(contexts[0].saved.completionChecks.find(check => check.id === "maintenance").target.section, "Maintenance");
+  assert.ok(!contexts[0].saved.completionChecks.some(check => check.id === "maintenance"));
   assert.deepEqual(contexts[0].saved.completionChecks.find(check => check.id === "energy").missing, ["An energy consumption record"]);
-  assert.match(calls[0].messages[0].content, /Never ask for energy advice with a consumption period/);
+  assert.match(calls[0].messages[0].content, /All sources are optional/);
 });
 
 test("unavailable, incomplete and remote guidance produces an error instead of a static AI task", async () => {

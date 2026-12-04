@@ -11,7 +11,7 @@ type Configuration = { configured: boolean; provider: string; model: string; mes
 
 export function MjopImport({ onApplied, detail = "compact" }: { onApplied: () => void; detail?: "compact" | "detailed" }) {
   const detailed = detail === "detailed";
-  const { draft, setDraft, loading, saving } = useAssessment();
+  const { draft, setDraft, loading, saving, answerMjop } = useAssessment();
   const [configuration, setConfiguration] = useState<Configuration | null>(null);
   const [configError, setConfigError] = useState("");
   const [file, setFile] = useState<File | null>(null);
@@ -80,6 +80,7 @@ export function MjopImport({ onApplied, detail = "compact" }: { onApplied: () =>
     try {
       const result = applyMjopImport(draft, preview, checked);
       setDraft(result);
+      if (preview.extraction.facts.some((fact, i) => fact.field === "maintenancePlan" && checked.includes("facts-" + i))) void answerMjop("yes");
       setPreview(null);
       setError("");
       setMessage("Selected PDF information added to the draft. Review 1.3, then use Save building data to update 2.1.1.");
@@ -98,7 +99,7 @@ export function MjopImport({ onApplied, detail = "compact" }: { onApplied: () =>
     {configError && <p role="alert">{configError} <button type="button" className="quiet" onClick={() => void checkConfiguration()}>Retry</button></p>}
     {configuration && !configuration.configured && <p role="alert">PDF analysis is currently unavailable. <button type="button" className="quiet" disabled={busy} onClick={() => void checkConfiguration()}>Try again</button></p>}
     <form className="import-upload" onSubmit={(event) => { event.preventDefault(); void analyse(); }}>
-      <label className="assessment-field"><span>PDF · up to 10 MB and {maxPdfPages} pages</span><input type="file" accept="application/pdf,.pdf" disabled={busy || saving || loading} onChange={(event) => { setFile(event.target.files?.[0] ?? null); setPreview(null); setChecked([]); setError(""); setDiagnostics(null); setMessage(""); }} /></label>
+      <label className="assessment-field"><span>PDF · up to 10 MB and {maxPdfPages} pages</span><input id="building-pdf-file" type="file" accept="application/pdf,.pdf" disabled={busy || saving || loading} onChange={(event) => { setFile(event.target.files?.[0] ?? null); setPreview(null); setChecked([]); setError(""); setDiagnostics(null); setMessage(""); }} /></label>
       <div className="assessment-buttons"><button type="submit" className="primary" disabled={!file || !configuration?.configured || busy || saving || !draft}>{busy ? "Analyzing PDF…" : "Analyze PDF"}</button>{busy && <button type="button" className="secondary" onClick={() => { controller.current?.abort(); setMessage("Analysis cancelled. No building data was changed."); }}>Cancel analysis</button>}{pdfUrl && <a className="secondary" href={pdfUrl} target="_blank" rel="noopener noreferrer">Open selected PDF</a>}</div>
     </form>
     <p className="import-message" role="status" aria-live="polite" ref={statusRef} tabIndex={-1}>{busy ? "" : message}</p>

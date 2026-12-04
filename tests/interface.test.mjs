@@ -37,7 +37,7 @@ test("quick PDF review bounds the list, folds sources and keeps the total select
   assert.equal((detailed.match(/class="import-candidate/g) ?? []).length, 10);
   assert.match(quick, /25 of 25 selected/); assert.match(quick, /Page 1 of 4/);
   assert.ok(!quick.includes('class="proposal-evidence" open'));
-  assert.match(detailed, /class="proposal-evidence" open=""/);
+  assert.doesNotMatch(detailed, /class="proposal-evidence" open/);
   assert.match(quick, /1 document check/); assert.ok(!quick.includes('class="review-notice" open'));
   assert.ok(!quick.includes("Start a new building"));
   assert.match(quick, /Apply 25 selected/); assert.match(quick, /Save building data afterwards/);
@@ -96,7 +96,7 @@ test("assessment and saved review honour Quick view with real building data and 
     const detailed = renderToStaticMarkup(h(BuildingAssessment, { detail: "detailed" }));
     assert.match(quick, /data-phase="1"/); assert.match(quick, /id="building-record-tools"/); assert.match(quick, /Save building data/);
     assert.ok(!quick.includes('class="building-group" open'));
-    assert.equal((detailed.match(/class="building-group" open=""/g) ?? []).length, 1);
+    assert.equal((detailed.match(/class="building-group" open=""/g) ?? []).length, 0);
     for (const html of [quick, detailed]) { assert.ok(!html.includes("Set up the local model")); assert.ok(!html.includes("ollama pull")); assert.ok(!html.includes("Start a new building")); }
     const review = renderToStaticMarkup(h(BuildingReview, { detail: "compact" }));
     assert.match(review, /Missing information and open checks/); assert.ok(!review.includes('class="reading-group" open'));

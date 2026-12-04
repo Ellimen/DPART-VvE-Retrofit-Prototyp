@@ -2,7 +2,7 @@ import { mkdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { buildingId, emptyAssessment, newAssessment, type Assessment } from "./assessment-model.ts";
-import { ValidationError } from "./assessment-model.ts";
+import { type MjopAvailability, ValidationError } from "./assessment-model.ts";
 import { assessmentReadiness } from "./assessment-readiness.ts";
 
 export class RevisionConflict extends Error {}
@@ -74,11 +74,13 @@ export function openAssessmentDatabase(path = process.env.VVE_DATABASE_PATH ?? j
     for (const r of a.properties) property.run(r.id, b.id, r.componentId || null, r.name, r.valueText, r.valueNumber, r.unit, r.source);
   }
 
+  db.exec("CREATE TABLE IF NOT EXISTS mjop_intake (building_id TEXT PRIMARY KEY REFERENCES buildings(id) ON DELETE CASCADE, answer TEXT NOT NULL CHECK(answer IN ('yes','no','later'))) STRICT");
+
   // Create a blank workspace; migrate only the exact untouched legacy example.
   db.exec("BEGIN IMMEDIATE");
   try {
     const existing = db.prepare("SELECT revision,is_example FROM buildings WHERE id = ?").get(buildingId);
-    if (!existing) { writeRows(emptyAssessment()); db.prepare("DELETE FROM workflow_completion WHERE step='1.3'").run(); }
+    if (!existing) { db.prepare("DELETE FROM mjop_intake WHERE building_id=?").run(buildingId); writeRows(emptyAssessment()); db.prepare("DELETE FROM workflow_completion WHERE step='1.3'").run(); }
     else if (existing.revision === 0 && existing.is_example === 1 && JSON.stringify(read()) === JSON.stringify(newAssessment())) {
       const empty = emptyAssessment(); empty.building.revision = 1; writeRows(empty);
     }
@@ -115,6 +117,17 @@ export function openAssessmentDatabase(path = process.env.VVE_DATABASE_PATH ?? j
       return next;
     } catch (error) { db.exec("ROLLBACK"); throw error; }
   }
+  function mjopAvailability(): MjopAvailability | null {
+    const answer = db.prepare("SELECT answer FROM mjop_intake WHERE building_id=?").get(buildingId)?.answer;
+    if (answer) return answer as MjopAvailability;
+    const plan = read().building.maintenancePlan;
+    return plan === "MJOP" || plan === "DMJOP" ? "yes" : plan === "Not available" ? "no" : null;
+  }
+  function setMjopAvailability(answer: MjopAvailability) {
+    if (!["yes", "no", "later"].includes(answer)) throw new ValidationError("Choose an MJOP answer.");
+    db.prepare("INSERT INTO mjop_intake VALUES (?,?) ON CONFLICT(building_id) DO UPDATE SET answer=excluded.answer").run(buildingId, answer);
+    return answer;
+  }
   function completion() {
     const saved = read();
     return db.prepare("SELECT revision FROM workflow_completion WHERE step='1.3'").get()?.revision === saved.building.revision;
@@ -130,5 +143,5 @@ export function openAssessmentDatabase(path = process.env.VVE_DATABASE_PATH ?? j
       db.exec("COMMIT"); return complete;
     } catch (error) { db.exec("ROLLBACK"); throw error; }
   }
-  return { read, save, completion, setCompletion, close: () => db.close() };
+  return { read, save, completion, setCompletion, mjopAvailability, setMjopAvailability, close: () => db.close() };
 }

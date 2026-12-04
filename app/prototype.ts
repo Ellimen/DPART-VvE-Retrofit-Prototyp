@@ -12,7 +12,7 @@ export const feasibilitySteps = [
     id: "2.1.1",
     view: "feasibility-1",
     title: "Review the building and energy advice",
-    description: "Review the building assessment, the existing MJOP or DMJOP, and any available energy advice. Identify missing or outdated information.",
+    description: "Review the building assessment, any available multi-year maintenance plan (MJOP), sustainable version (DMJOP) and energy advice. Identify missing or outdated information.",
   },
   {
     id: "2.1.2",
@@ -76,7 +76,7 @@ export const phases: { title: string; steps: WorkflowStep[] }[] = [
         id: "1.2",
         completed: true,
         title: "Gather information",
-        description: "Collect building details, energy-use data, the deed of division and the maintenance plan. Look at the first renovation options.",
+        description: "Collect building details, energy-use data, the deed of division and any available multi-year maintenance plan (MJOP). Look at the first renovation options.",
       },
       {
         id: "D1",
@@ -178,7 +178,7 @@ export const phases: { title: string; steps: WorkflowStep[] }[] = [
       {
         id: "4.3",
         title: "Use and evaluate",
-        description: "Check how the renovated building performs and ask residents for feedback. Update the long-term maintenance plan.",
+        description: "Check how the renovated building performs and ask residents for feedback. Update the multi-year maintenance plan (MJOP).",
       },
     ],
   },

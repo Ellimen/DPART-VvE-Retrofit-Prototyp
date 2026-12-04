@@ -1,3 +1,6 @@
+export const maintenancePlanLabel = "Multi-year maintenance plan (MJOP)";
+export type MjopAvailability = "yes" | "no" | "later";
+
 export const buildingId = "den-hof";
 
 export const componentKinds = ["Roof", "Wall", "Glazing", "Floor", "Heating", "Ventilation", "Other"] as const;
@@ -157,14 +160,10 @@ export function parseAssessment(input: unknown): Assessment {
 export function missingAssessmentInfo(a: Assessment): string[] {
   const gaps: string[] = [];
   if (!a.building.summary) gaps.push("Building assessment summary is missing.");
-  if (!a.building.assessmentSource) gaps.push("The building assessment has no source reference.");
   if (!a.components.length) gaps.push("No building components have been recorded.");
-  if (a.building.maintenancePlan === "Unknown" || a.building.maintenancePlan === "Not available") gaps.push("An MJOP or DMJOP is not available or has not been checked.");
-  if (!a.building.energyAdvice) gaps.push("Energy advice has not been recorded yet.");
   if (!a.energy.some((r) => r.amount !== null)) gaps.push("No energy consumption value has been recorded.");
   for (const component of a.components) {
     if (component.status === "To check") gaps.push(component.name + ": further verification is needed.");
-    if (!component.source) gaps.push(component.name + ": source reference is missing.");
   }
   return gaps;
 }
