@@ -13,7 +13,7 @@ import {
 } from "./prototype";
 import { Icon, phaseIcons } from "./icons";
 import { energyLabelState } from "../lib/energy-label";
-import { Dialog } from "./project-ui";
+import { Dialog, revealChat } from "./project-ui";
 import { guidance, project } from "./story";
 
 const projectStorageKey = "vve-den-hof-feasibility-v1";
@@ -203,7 +203,7 @@ function WorkspaceContent() {
 
   const navigationView = view === "dashboard" || view === "chat" ? view : "workflow";
   const hasTaskAssistant = view === "assessment" || feasibilitySteps.some(step => step.view === view);
-  function openChat() { setChatOpen(true); requestAnimationFrame(() => document.getElementById("chat-input")?.focus()); }
+  function openChat() { setChatOpen(true); revealChat(); }
   function askQuestion(text: string) { setStepQuestion({ id: crypto.randomUUID(), text }); openChat(); }
   const renderAssistant = (children?: ReactNode) => <TaskAssistant key={view} view={view} state={state} paused={chatBusy} onTodo={setCurrentTodo} chatSlot={setAssistantTarget}>{children}</TaskAssistant>;
   const assistant = hasTaskAssistant ? renderAssistant() : undefined;

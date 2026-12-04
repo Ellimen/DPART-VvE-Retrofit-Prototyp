@@ -62,9 +62,9 @@ The chat uses smaller text and compact file cards showing file type and size. Th
 
 The four workflow phases have distinct colours, phase labels and icons, repeated on the available task pages (1.3 and 2.1). Colour is an additional cue; phase numbers and text remain visible. The assessment uses a shared full-width layout for the PDF import, save toolbar and editor, with a section menu on desktop and wrapping section buttons on smaller screens.
 
-**Settings → Level of detail** controls answer length and optional review detail. Forms and sources stay collapsed until opened. Record and import lists show all entries continuously, with search where useful; there are no pagination buttons.
+**Settings → Level of detail** controls answer length and optional review detail. Quick view shows core building, component, maintenance and consumption inputs; secondary fields such as source references, areas, evidence status and recurrence cycles remain available under closed More details sections. Existing values are retained when switching views. Detailed view exposes those inputs without automatically opening record or source groups. Lists continue without pagination.
 
-All six PDF categories show current and proposed values. Quick view omits If selected, Compare fields and source-reference controls. Detailed view keeps comparisons and evidence available in collapsed sections. Conflicting values for one building field and same-named extra properties appear next to one another; the one-value-per-building-field selection rule remains enforced. Every proposal stays individually selectable.
+All six PDF categories show current and proposed values. Quick view omits If selected, Compare fields, source-reference controls, skipped-proposal notices, document checks and the global conflict banner. Those notices remain available in Detailed view; conflicting alternatives still start unchecked and the one-value-per-field rule applies in both views. Detailed view keeps comparisons and evidence available in collapsed sections. Conflicting values for one building field and same-named extra properties appear next to one another; the one-value-per-building-field selection rule remains enforced. Every proposal stays individually selectable.
 
 The Ollama installation walkthrough is removed from the application; setup instructions remain in this README. The UI shows availability and a retry control.
 
@@ -166,6 +166,8 @@ The API currently allows one import at a time per Node process. It is intended f
 ## Storage
 
 ### Field help and building groups
+
+Selecting a field's question mark expands Mr VvE and explicitly scrolls the shared panel into view, including when a response has already disabled its input. Save/Complete/Reopen actions appear above Mr VvE and again below the editor, before Previous/Next navigation. The import selection has Cancel import controls in its header and footer; cancelling clears only the preview and selection, preserving the existing draft and saved building values.
 
 The dynamic workspace opts out of automatic page translation with `translate="no"` and the standard no-translate metadata. This mitigates React DOM reconciliation errors caused by translation extensions replacing live text nodes. The application remains English; this does not add an in-app language selector.
 

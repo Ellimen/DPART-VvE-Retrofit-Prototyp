@@ -16,6 +16,16 @@
 .task-assistant .vivi-inline #chat-form > label { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0); }
 .task-assistant .vivi-inline .chat-status:empty { display:none; }
 .field-hint { font-size:.8125rem; line-height:1.45; margin:5px 0 0; }
+.task-assistant { scroll-margin-top:110px; }
+.optional-fields { min-width:0; margin:8px 0; border-top:1px solid var(--line); }
+.optional-fields > summary { display:flex; align-items:center; gap:8px; padding:10px 0; cursor:pointer; font-size:.875rem; font-weight:600; color:var(--accent); list-style:none; }
+.optional-fields > summary::-webkit-details-marker { display:none; }
+.optional-fields > summary > .icon:last-child { margin-left:auto; width:16px; height:16px; }
+.optional-fields[open] > summary > .icon:last-child { transform:rotate(180deg); }
+.optional-fields > .assessment-fields { padding:8px 0 12px; }
+.proposal-heading-actions,.proposal-footer-actions { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+.proposal-footer-actions { justify-content:space-between; margin-top:18px; }
+.proposal-choice-hint { color:var(--muted); font-size:.8125rem; }
 .step-navigation { display:flex; justify-content:space-between; align-items:center; gap:16px; margin:28px 0 8px; padding-top:18px; border-top:1px solid var(--line); }
 .assessment-toolbar { position:static; }
 .proposal-alternatives { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); gap:12px; padding:12px; background:var(--phase-soft,#edf4fa); border-radius:10px; margin:10px 0; }

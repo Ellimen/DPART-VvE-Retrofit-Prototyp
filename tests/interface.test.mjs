@@ -38,7 +38,7 @@ test("PDF review shows every proposal, keeps quick mode concise and retains the 
   assert.match(quick, /25 of 25 selected/); assert.doesNotMatch(quick, /list-pager|Page \d+ of/);
   assert.ok(!quick.includes('class="proposal-evidence" open'));
   assert.doesNotMatch(detailed, /class="proposal-evidence" open/);
-  assert.match(quick, /1 document check/); assert.ok(!quick.includes('class="review-notice" open'));
+  assert.doesNotMatch(quick, /document check|skipped proposals|review-notice/); assert.match(detailed, /1 document check/); assert.ok(!quick.includes('class="review-notice" open'));
   assert.ok(!quick.includes("Start a new building"));
   assert.match(quick, /Apply 25 selected/); assert.match(quick, /Save building data afterwards/);
 });
@@ -55,10 +55,12 @@ test("selection survives category/page changes and applies only explicit replace
   assert.equal(draft.components.length, current.components.length); assert.equal(current.building.name, "VvE Den Hof");
 });
 
-test("quick review keeps conflict and skipped counts prominent, with no alternatives preselected", () => {
+test("Detailed review retains conflict and skipped notices, with no alternatives preselected", () => {
   const data = preview(0); data.extraction.facts = [1985, 1986].map(valueNumber => ({ field: "constructionYear", valueText: null, valueNumber, page: 1, quote: "Bouwjaar" }));
   data.review = { skippedEntryCount: 12, skippedEntries: Array.from({ length: 12 }, () => ({ section: 1, pages: [1,2], path: "facts[2]", field: "summary", stage: "schema", issues: [{ path: "facts[2].quote", code: "too_big", message: "The source quote exceeds 240 characters." }] })) };
-  const html = renderPreview(data);
+  const html = renderPreview(data, "detailed");
+  const quick = renderPreview(data);
+  assert.doesNotMatch(quick, /skipped proposals|Review alternatives|proposal-conflicts|document checks/);
   assert.match(html, /12 skipped proposals/); assert.match(html, /1 building field has/); assert.match(html, /Review alternatives/); assert.match(html, /0 of 2 selected/);
   assert.equal((html.match(/source quote exceeds/g) ?? []).length, 12, "skipped details remain in one continuous list");
   assert.ok(!html.includes('type="checkbox" checked'));

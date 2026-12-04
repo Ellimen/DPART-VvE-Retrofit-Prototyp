@@ -62,7 +62,7 @@ export function MjopImport({ onApplied, detail = "compact" }: { onApplied: () =>
       setPreview(result);
       setPreviewBase(JSON.stringify(currentDraft));
       setChecked(importCandidates(currentDraft, result).filter((r) => r.selected).map((r) => r.id));
-      setMessage(result.review?.skippedEntryCount ? `Analysis completed with ${result.review.skippedEntryCount} skipped proposals. Review the skipped entries and the usable proposals before applying them.` : "Analysis complete. Check the proposals and their source pages before applying them.");
+      setMessage("Review the proposed values.");
       requestAnimationFrame(() => statusRef.current?.focus());
     } catch (error) {
       if (!currentController.signal.aborted) setError(error instanceof Error ? error.message : "The PDF analysis failed. No data was changed.");
@@ -88,6 +88,12 @@ export function MjopImport({ onApplied, detail = "compact" }: { onApplied: () =>
     } catch (error) { setError(error instanceof Error ? error.message : "The selected data could not be applied. Your existing draft is unchanged."); }
   }
 
+  function cancelPreview() {
+    setPreview(null); setChecked([]); setPreviewBase(""); setError(""); setDiagnostics(null);
+    setMessage("Import cancelled. No values were applied.");
+    requestAnimationFrame(() => document.getElementById("building-pdf-file")?.focus());
+  }
+
   const candidates = draft && preview ? importCandidates(draft, preview, false, checked) : [];
 
   return <section className="card mjop-import" aria-labelledby="mjop-import-title">
@@ -104,7 +110,7 @@ export function MjopImport({ onApplied, detail = "compact" }: { onApplied: () =>
     </form>
     <p className="import-message" role="status" aria-live="polite" ref={statusRef} tabIndex={-1}>{busy ? "" : message}</p>
     {error && <div className="form-error import-error" role="alert">{error}</div>}
-    {diagnostics && <details className="import-section" open>
+    {detailed && diagnostics && <details className="import-section">
       <summary>Import diagnostics</summary>
       <p>{diagnostics.provider} · {diagnostics.model} · Stage: <strong>{diagnostics.stage}</strong>{diagnostics.section !== undefined && <> · Section {diagnostics.section} of {diagnostics.sectionCount}</>}{diagnostics.pages?.length ? <> · PDF {diagnostics.pages.length === 1 ? "page" : "pages"} {diagnostics.pages.join(", ")}</> : null}{diagnostics.attempt !== undefined && <> · Attempt {diagnostics.attempt} of {diagnostics.maxAttempts}</>}</p>
       <ul>{diagnostics.issues.map((issue, i) => <li key={i}><code>{issue.path}</code>: {issue.message} <span className="muted">({issue.code})</span></li>)}</ul>
@@ -115,7 +121,7 @@ export function MjopImport({ onApplied, detail = "compact" }: { onApplied: () =>
       }}>Copy diagnostics</button>
       <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{JSON.stringify(diagnostics, null, 2)}</pre>
     </details>}
-    {preview && draft && <PdfProposals preview={preview} candidates={candidates} checked={checked} onChecked={setChecked} onSuggested={() => setChecked(importCandidates(draft, preview).filter(r => r.selected).map(r => r.id))} detail={detail} pdfUrl={pdfUrl} saving={saving} onApply={apply} onDismiss={() => { setPreview(null); setMessage("Import preview dismissed. No building data was changed."); }} />}
+    {preview && draft && <PdfProposals preview={preview} candidates={candidates} checked={checked} onChecked={setChecked} onSuggested={() => setChecked(importCandidates(draft, preview).filter(r => r.selected).map(r => r.id))} detail={detail} pdfUrl={pdfUrl} saving={saving} onApply={apply} onDismiss={cancelPreview} />}
 
   </section>;
 }
