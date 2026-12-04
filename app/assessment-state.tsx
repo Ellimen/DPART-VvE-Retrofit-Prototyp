@@ -1,0 +1,105 @@
+"use client";
+
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import type { Assessment } from "../lib/assessment-model";
+
+function useBuildingRecord() {
+  const [record, setRecord] = useState<Assessment | null>(null);
+  const [draft, setDraft] = useState<Assessment | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [savedMessage, setSavedMessage] = useState("");
+  const [assessmentComplete, setAssessmentComplete] = useState(false);
+  const completionVersion = useRef(0);
+  const dirty = Boolean(draft && record && JSON.stringify(draft) !== JSON.stringify(record));
+
+  const reload = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const response = await fetch("/api/assessment", { cache: "no-store" });
+      if (!response.ok) throw new Error("Could not load the building record.");
+      const data: Assessment = await response.json();
+      setRecord(data);
+      setDraft(data);
+    } catch (error) { setError(error instanceof Error ? error.message : "Could not load the building record."); }
+    finally { setLoading(false); }
+  }, []);
+
+  useEffect(() => { void reload(); }, [reload]);
+  useEffect(() => {
+    const version = ++completionVersion.current;
+    setAssessmentComplete(false);
+    if (!record) return;
+    const controller = new AbortController();
+    void fetch("/api/assessment/completion", { cache: "no-store", signal: controller.signal }).then(response => response.ok ? response.json() : null).then(result => {
+      if (!controller.signal.aborted && version === completionVersion.current && result?.revision === record.building.revision) setAssessmentComplete(Boolean(result.complete));
+    }).catch(() => {});
+    return () => controller.abort();
+  }, [record?.building.revision]);
+  useEffect(() => {
+    if (!dirty) return;
+    const beforeUnload = (event: BeforeUnloadEvent) => { event.preventDefault(); };
+    window.addEventListener("beforeunload", beforeUnload);
+    return () => window.removeEventListener("beforeunload", beforeUnload);
+  }, [dirty]);
+
+  async function save() {
+    if (!draft || saving) return;
+    setSaving(true);
+    setError("");
+    setSavedMessage("");
+    try {
+      const response = await fetch("/api/assessment", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(draft) });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error ?? "Could not save the building record.");
+      setRecord(data);
+      setDraft(data);
+      setSavedMessage("Building data saved. Step 2.1.1 now uses this record.");
+    } catch (error) { setError(error instanceof Error ? error.message : "Could not save. Please try again."); }
+    finally { setSaving(false); }
+  }
+
+  function discard() { setDraft(record); setError(""); setSavedMessage(""); }
+  async function saveChatChanges(id: string, selected: number[]) {
+    if (dirty || saving || loading) throw new Error("Save or discard your unsaved building edits before applying chat changes.");
+    setSaving(true);
+    try {
+      const response = await fetch("/api/chat/changes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, selected }) });
+      const result = await response.json();
+      if (!response.ok) {
+        if (response.status === 409) await reload();
+        throw new Error(result.error ?? "Could not save building changes.");
+      }
+      setRecord(result); setDraft(result); setError("");
+      setSavedMessage("Building changes from chat saved. Step 2.1.1 now uses this record.");
+    } finally { setSaving(false); }
+  }
+  async function completeAssessment(complete: boolean) {
+    if (!record || dirty || saving) return;
+    setSaving(true); setError("");
+    completionVersion.current++;
+    try {
+      const response = await fetch("/api/assessment/completion", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ revision: record.building.revision, complete }) });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error);
+      setAssessmentComplete(result.complete);
+    } catch (error) { setError(error instanceof Error ? error.message : "Could not complete 1.3."); }
+    finally { setSaving(false); }
+  }
+  return { record, draft, setDraft, loading, saving, error, savedMessage, dirty, reload, save, discard, saveChatChanges, assessmentComplete, completeAssessment };
+}
+
+const AssessmentContext = createContext<ReturnType<typeof useBuildingRecord> | null>(null);
+
+export function AssessmentProvider({ children }: { children: ReactNode }) {
+  const value = useBuildingRecord();
+  return <AssessmentContext.Provider value={value}>{children}</AssessmentContext.Provider>;
+}
+
+export function useAssessment() {
+  const context = useContext(AssessmentContext);
+  if (!context) throw new Error("AssessmentProvider is missing.");
+  return context;
+}

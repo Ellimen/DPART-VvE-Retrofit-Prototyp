@@ -1,0 +1,217 @@
+export type FeasibilityView =
+  | "feasibility-1"
+  | "feasibility-2"
+  | "feasibility-3"
+  | "feasibility-4"
+  | "feasibility-5";
+
+export type View = "dashboard" | "workflow" | "assessment" | "feasibility" | "chat" | FeasibilityView;
+
+export const feasibilitySteps = [
+  {
+    id: "2.1.1",
+    view: "feasibility-1",
+    title: "Review the building and energy advice",
+    description: "Review the building assessment, the existing MJOP or DMJOP, and any available energy advice. Identify missing or outdated information.",
+  },
+  {
+    id: "2.1.2",
+    view: "feasibility-2",
+    title: "Define renovation scenarios",
+    description: "Combine possible measures into scenarios that the board can compare.",
+  },
+  {
+    id: "2.1.3",
+    view: "feasibility-3",
+    title: "Check technical feasibility",
+    description: "Check what appears feasible for each scenario and flag any specialist assessments that may be needed.",
+  },
+  {
+    id: "2.1.4",
+    view: "feasibility-4",
+    title: "Compare estimated costs and energy benefits",
+    description: "Compare rough investment costs and expected energy savings or generation. Use indicative prices where available.",
+  },
+  {
+    id: "2.1.5",
+    view: "feasibility-5",
+    title: "Prepare the scenario decision",
+    description: "Summarise the scenarios, key differences and open checks in a decision brief for D2.",
+  },
+] as const satisfies readonly {
+  id: string;
+  view: FeasibilityView;
+  title: string;
+  description: string;
+}[];
+
+export type FeasibilityStep = (typeof feasibilitySteps)[number];
+export type StepId = FeasibilityStep["id"];
+
+export function resolveView(hash: string): View {
+  const view = hash.replace(/^#/, "");
+  if (view === "workflow" || view === "assessment" || view === "feasibility" || view === "chat") return view;
+  return feasibilitySteps.find((step) => step.view === view)?.view ?? "dashboard";
+}
+
+type WorkflowStep = {
+  id: string;
+  title: string;
+  description: string;
+  completed?: boolean;
+  marker?: "decision" | "conditional" | "mixed" | "approval";
+};
+
+export const phases: { title: string; steps: WorkflowStep[] }[] = [
+  {
+    title: "Onboarding",
+    steps: [
+      {
+        id: "1.1",
+        completed: true,
+        title: "Recognise the need",
+        description: "Check if the VvE is ready. Set up a board or working group. Tell owners about the plans and ask residents what matters to them.",
+      },
+      {
+        id: "1.2",
+        completed: true,
+        title: "Gather information",
+        description: "Collect building details, energy-use data, the deed of division and the maintenance plan. Look at the first renovation options.",
+      },
+      {
+        id: "D1",
+        completed: true,
+        title: "Mandate to investigate or commission a plan",
+        description: "Decide whether to investigate or have a master plan prepared. Agree on a budget if needed.",
+        marker: "decision",
+      },
+      {
+        id: "1.3",
+        title: "Assess the building",
+        description: "Record the building’s condition. Check its energy use and where it could save energy.",
+      },
+    ],
+  },
+  {
+    title: "In-depth",
+    steps: [
+      {
+        id: "2.1",
+        title: "Study feasibility",
+        description: "Compare renovation options, rough costs and expected energy savings. Ask for rough prices and identify which specialist assessments may be needed.",
+      },
+      {
+        id: "D2",
+        title: "Vote on a scenario",
+        description: "Choose an option to study in more detail.",
+        marker: "decision",
+      },
+      {
+        id: "C2",
+        title: "Specialist assessments",
+        description: "Complete any required assessments. Use the findings to update the preferred scenario and its cost estimate.",
+        marker: "conditional",
+      },
+      {
+        id: "2.2",
+        title: "Plan the finances",
+        description: "Estimate the total cost and the cost for each household. Check how the costs affect savings and monthly owner payments.",
+      },
+      {
+        id: "D3",
+        title: "Decide the investment amount",
+        description: "Set a rough budget. Get formal approval if this commits the VvE to spending money.",
+        marker: "mixed",
+      },
+      {
+        id: "2.3",
+        title: "Specify the plan",
+        description: "List the work to be done and set the technical requirements. Prepare the proposal for the owners meeting.",
+      },
+    ],
+  },
+  {
+    title: "Transaction",
+    steps: [
+      {
+        id: "3.1",
+        title: "Identify finance",
+        description: "Find grants and loans. Check who can apply and which documents they need.",
+      },
+      {
+        id: "3.2",
+        title: "Arrange funding",
+        description: "Apply for funding. Use the quotes from 4.1 when applying for an SVVE grant for renovation work. Follow the applications and confirm the funding.",
+      },
+      {
+        id: "3.3",
+        title: "Arrange permissions",
+        description: "Check if the VvE needs permits or changes to the deed of division. Apply for permits and arrange any legal steps you need.",
+      },
+      {
+        id: "C1",
+        title: "If applicable",
+        description: "Get any required loan approval (3.2). If the project requires a change to the deed of division, follow the legal steps (3.3).",
+        marker: "conditional",
+      },
+    ],
+  },
+  {
+    title: "Implementation and use",
+    steps: [
+      {
+        id: "4.1",
+        title: "Prepare the work",
+        description: "Ask for quotes and compare them. Pick a preferred contractor and check what the quote covers. Use quotes in 3.2 if needed.",
+      },
+      {
+        id: "D4",
+        title: "Approve the renovation and project expenditure",
+        description: "Approve the shared renovation work and its budget.",
+        marker: "approval",
+      },
+      {
+        id: "4.2",
+        title: "Carry out renovation",
+        description: "Give the contractor the job after the required approvals. Organise the work and check its quality. Check that everything works and record the handover.",
+      },
+      {
+        id: "4.3",
+        title: "Use and evaluate",
+        description: "Check how the renovated building performs and ask residents for feedback. Update the long-term maintenance plan.",
+      },
+    ],
+  },
+];
+
+export const workflowNotes = [
+  {
+    title: "Quotes and funding",
+    text: "For an SVVE grant for renovation work, get the quotes in 4.1 before applying in 3.2. Apply before starting the work or buying equipment.",
+  },
+  {
+    title: "Decisions across phases",
+    text: "Prepare and record votes and link each task to the decision or work it supports. For a project delivered in stages, the owners may approve spending and permission to start separately.",
+  },
+  {
+    title: "Project-specific permissions",
+    text: "Check loan approval and changes to the deed of division separately. Check permits and tenant consent in 3.3 where applicable.",
+  },
+];
+
+export type ProjectState = {
+  completed: StepId[];
+  detail: "compact" | "detailed";
+  delivery: "auto" | "manual";
+};
+
+export const initialProject: ProjectState = {
+  completed: [],
+  detail: "compact",
+  delivery: "auto",
+};
+
+export function nextStep(completed: StepId[]) {
+  return feasibilitySteps.find((step) => !completed.includes(step.id));
+}
+

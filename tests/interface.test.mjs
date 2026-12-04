@@ -1,0 +1,105 @@
+import assert from "node:assert/strict";
+import { test, after } from "node:test";
+import { resolve } from "node:path";
+import { createElement as h } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { listWindow } from "../lib/list-view.ts";
+import { newAssessment } from "../lib/assessment-model.ts";
+import { importCandidates, toggleImportCandidate, applyMjopImport } from "../lib/mjop-import.ts";
+import { uiModules } from "./helpers/render-ui.mjs";
+const modules = uiModules(); after(() => modules.close());
+const { PdfProposals } = await modules.load("app/pdf-proposals.tsx");
+const { RecordList } = await modules.load("app/record-list.tsx");
+const { Workflow } = await modules.load("app/workspace.tsx");
+const { AssessmentProvider } = await modules.load("app/assessment-state.tsx");
+function preview(count = 25) {
+  return { document: { filename: "report.pdf", pageCount: 2, sha256: "f".repeat(64) }, model: "test", createdAt: "2026-12-03T00:00:00Z", extraction: { facts: [], components: [], maintenance: Array.from({ length: count }, (_, i) => ({ componentKey: null, action: "Action " + (i + 1), year: 2030, cost: i, costBasis: "Unspecified", cycleYears: null, page: 1, quote: "Roof work" })), energy: [], notes: [], properties: [], warnings: ["Check the cost columns"] } };
+}
+function renderPreview(data, detail = "compact", checked) {
+  const candidates = importCandidates(newAssessment(), data);
+  return renderToStaticMarkup(h(PdfProposals, { preview: data, candidates, checked: checked ?? candidates.filter(r => r.selected).map(r => r.id), detail, pdfUrl: "blob:pdf", saving: false, onApply() {}, onDismiss() {}, onChecked() {} }));
+}
+
+test("search and pagination preserve every record and clamp pages after filtering or removal", () => {
+  const rows = Array.from({ length: 25 }, (_, i) => ({ id: "row-" + i, name: "Roof " + i }));
+  const original = structuredClone(rows), collected = [];
+  for (let page = 0; page < 4; page++) { const result = listWindow(rows, "", page, 8, r => r.name); collected.push(...result.items.map(r => r.id)); }
+  assert.deepEqual(collected, rows.map(r => r.id));
+  const filtered = listWindow(rows, "ROOF 24", 3, 8, r => r.name); assert.equal(filtered.page, 0); assert.equal(filtered.items[0].id, "row-24");
+  assert.equal(listWindow([], "", 9, 8, r => r.name).start, 0);
+  assert.equal(listWindow(rows.slice(0, 3), "", 3, 8, r => r.name).end, 3);
+  assert.deepEqual(rows, original);
+});
+
+test("quick PDF review bounds the list, folds sources and keeps the total selected count visible", () => {
+  const data = preview(), quick = renderPreview(data), detailed = renderPreview(data, "detailed");
+  assert.equal((quick.match(/class="import-candidate/g) ?? []).length, 8);
+  assert.equal((detailed.match(/class="import-candidate/g) ?? []).length, 10);
+  assert.match(quick, /25 of 25 selected/); assert.match(quick, /Page 1 of 4/);
+  assert.ok(!quick.includes('class="proposal-evidence" open'));
+  assert.match(detailed, /class="proposal-evidence" open=""/);
+  assert.match(quick, /1 document check/); assert.ok(!quick.includes('class="review-notice" open'));
+  assert.ok(!quick.includes("Start a new building"));
+  assert.match(quick, /Apply 25 selected/); assert.match(quick, /Save building data afterwards/);
+});
+
+test("selection survives category/page changes and applies only explicit replacements to the existing draft", () => {
+  const data = preview(); data.extraction.facts = [{ field: "name", valueText: "Imported name", valueNumber: null, page: 1, quote: "Imported name" }];
+  const current = newAssessment(), candidates = importCandidates(current, data);
+  let selected = ["maintenance-0", "maintenance-24"];
+  listWindow(candidates.filter(r => r.section === "Maintenance"), "", 3, 8, r => r.title);
+  selected = toggleImportCandidate(selected, candidates, "facts-0", true);
+  const draft = applyMjopImport(current, data, selected);
+  assert.equal(draft.building.name, "Imported name"); assert.equal(draft.building.city, current.building.city);
+  assert.equal(draft.maintenance.length, current.maintenance.length + 2);
+  assert.equal(draft.components.length, current.components.length); assert.equal(current.building.name, "VvE Den Hof");
+});
+
+test("quick review keeps conflict and skipped counts prominent, with no alternatives preselected", () => {
+  const data = preview(0); data.extraction.facts = [1985, 1986].map(valueNumber => ({ field: "constructionYear", valueText: null, valueNumber, page: 1, quote: "Bouwjaar" }));
+  data.review = { skippedEntryCount: 12, skippedEntries: Array.from({ length: 12 }, () => ({ section: 1, pages: [1,2], path: "facts[2]", field: "summary", stage: "schema", issues: [{ path: "facts[2].quote", code: "too_big", message: "The source quote exceeds 240 characters." }] })) };
+  const html = renderPreview(data);
+  assert.match(html, /12 skipped proposals/); assert.match(html, /1 building field has/); assert.match(html, /Review alternatives/); assert.match(html, /0 of 2 selected/);
+  assert.equal((html.match(/source quote exceeds/g) ?? []).length, 5, "skipped details are paginated as well");
+  assert.ok(!html.includes('type="checkbox" checked'));
+});
+
+test("large saved-record lists render bounded pages and keep detailed forms optional", () => {
+  const rows = Array.from({ length: 100 }, (_, i) => ({ id: String(i), name: "Roof " + i }));
+  for (const [detailed, count] of [[false, 10], [true, 5]]) {
+    const html = renderToStaticMarkup(h(RecordList, { rows, detailed, label: "Components", describe: r => r.name, children: r => h("article", { key: r.id }, r.name) }));
+    assert.equal((html.match(/<article>/g) ?? []).length, count); assert.match(html, /of 100/); assert.match(html, /Search Components/);
+  }
+});
+
+test("workflow phases expose both numbered labels and icons alongside colour hooks", () => {
+  const html = renderToStaticMarkup(h(AssessmentProvider, null, h(Workflow, { completed: [] })));
+  for (let phase = 1; phase <= 4; phase++) { assert.match(html, new RegExp('data-phase="' + phase + '"')); assert.match(html, new RegExp('Phase ' + phase)); }
+  assert.equal((html.match(/class="phase-label"/g) ?? []).length, 4);
+  assert.match(html, /Onboarding/); assert.match(html, /Transaction/);
+  assert.equal((html.match(/class="workflow-task-link"/g) ?? []).length, 7);
+  for (const id of ["1.1", "1.2", "D1"]) assert.ok(html.includes('aria-label="' + id + ' completed"'));
+  assert.equal((html.match(/class="workflow-completed"/g) ?? []).length, 3);
+  assert.ok(!html.includes("Add or edit building data"));
+  for (const view of ["assessment", "feasibility", "feasibility-1", "feasibility-2", "feasibility-3", "feasibility-4", "feasibility-5"]) assert.ok(html.includes('class="workflow-task-link" href="#' + view + '"'));
+
+});
+
+
+test("assessment and saved review honour Quick view with real building data and expose the existing-record save flow", async () => {
+  const data = newAssessment();
+  const mock = `const data = ${JSON.stringify(data)}; export function useAssessment() { return { draft:data, record:data, loading:false, saving:false, error:"", savedMessage:"", dirty:false, setDraft(){}, save(){}, reload(){}, discard(){} }; }`;
+  const isolated = uiModules({ [resolve("app/assessment-state.tsx")]: mock });
+  try {
+    const { BuildingAssessment, BuildingReview } = await isolated.load("app/assessment.tsx");
+    const quick = renderToStaticMarkup(h(BuildingAssessment, { detail: "compact" }));
+    const detailed = renderToStaticMarkup(h(BuildingAssessment, { detail: "detailed" }));
+    assert.match(quick, /data-phase="1"/); assert.match(quick, /id="building-record-tools"/); assert.match(quick, /Save building data/);
+    assert.ok(!quick.includes('class="building-group" open'));
+    assert.equal((detailed.match(/class="building-group" open=""/g) ?? []).length, 2);
+    for (const html of [quick, detailed]) { assert.ok(!html.includes("Set up the local model")); assert.ok(!html.includes("ollama pull")); assert.ok(!html.includes("Start a new building")); }
+    const review = renderToStaticMarkup(h(BuildingReview, { detail: "compact" }));
+    assert.match(review, /Missing information and open checks/); assert.ok(!review.includes('class="reading-group" open'));
+    assert.match(review, /Components and installations/); assert.match(review, /records/);
+  } finally { isolated.close(); }
+});
