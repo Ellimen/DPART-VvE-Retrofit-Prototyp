@@ -157,13 +157,41 @@ export function parseAssessment(input: unknown): Assessment {
   };
 }
 
-export function missingAssessmentInfo(a: Assessment): string[] {
-  const gaps: string[] = [];
-  if (!a.building.summary) gaps.push("Building assessment summary is missing.");
-  if (!a.components.length) gaps.push("No building components have been recorded.");
-  if (!a.energy.some((r) => r.amount !== null)) gaps.push("No energy consumption value has been recorded.");
+export type AssessmentGap = { id: string; text: string; componentId?: string };
+
+/** A check belongs to a record, not its editable display name. */
+export function assessmentGaps(a: Assessment): AssessmentGap[] {
+  const gaps: AssessmentGap[] = [];
+  if (!a.building.summary) gaps.push({ id: "building:summary", text: "Building assessment summary is missing." });
+  if (!a.components.length) gaps.push({ id: "building:components", text: "No building components have been recorded." });
+  if (!a.energy.some(row => row.amount !== null)) gaps.push({ id: "building:energy", text: "No energy consumption value has been recorded." });
+
+  const normalize = (text: string) => text.trim().replace(/\s+/g, " ").toLocaleLowerCase();
+  const names = new Map<string, number>();
   for (const component of a.components) {
-    if (component.status === "To check") gaps.push(component.name + ": further verification is needed.");
+    const name = normalize(component.name);
+    names.set(name, (names.get(name) ?? 0) + 1);
   }
+  const labels = a.components.map(component => {
+    const name = component.name.trim() || "Unnamed component";
+    const location = component.location.trim();
+    return (names.get(normalize(name)) ?? 0) > 1 && location && !normalize(name).includes(normalize(location))
+      ? name + " · " + location : name;
+  });
+  const counts = new Map<string, number>(), occurrences = new Map<string, number>();
+  for (const label of labels) counts.set(normalize(label), (counts.get(normalize(label)) ?? 0) + 1);
+  a.components.forEach((component, index) => {
+    const label = labels[index], key = normalize(label), total = counts.get(key)!;
+    const occurrence = (occurrences.get(key) ?? 0) + 1;
+    occurrences.set(key, occurrence);
+    if (component.status !== "To check") return;
+    const title = total > 1 ? label + " (entry " + occurrence + " of " + total + ")" : label;
+    gaps.push({ id: "component:" + component.id + ":verification", componentId: component.id, text: title + ": further verification is needed." });
+  });
   return gaps;
+}
+
+/** Preserve the text interface used by guidance and other consumers. */
+export function missingAssessmentInfo(a: Assessment): string[] {
+  return assessmentGaps(a).map(gap => gap.text);
 }

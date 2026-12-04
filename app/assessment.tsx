@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useState, type ReactNode } from "react";
 import {
-  componentKinds, energyCarriers, energyScopes, evidenceStatuses, missingAssessmentInfo, maintenancePlanLabel,
+  componentKinds, energyCarriers, energyScopes, evidenceStatuses, assessmentGaps, maintenancePlanLabel,
   type Assessment, type Component, type Maintenance, type EnergyRecord, type BuildingNote, type ExtraProperty,
 } from "../lib/assessment-model";
 import { assessmentReadiness, type AssessmentCheck, type AssessmentTarget } from "../lib/assessment-readiness";
@@ -257,14 +257,14 @@ export function BuildingReview({ detail = "compact" }: { detail?: "compact" | "d
   if (!record) return <div role="alert"><p>{error || "No building record available."}</p><button type="button" className="secondary" onClick={() => void reload()}>Try again</button></div>;
   const b = record.building;
   const detailed = detail === "detailed";
-  const gaps = missingAssessmentInfo(record);
+  const gaps = assessmentGaps(record);
   const componentName = (id: string) => record.components.find((c) => c.id === id)?.name ?? "Whole building";
   const extra = [...splitAssessmentNotes(record).notes.map(r => ({ id: "note-" + r.id, title: componentName(r.componentId), text: r.text, source: r.source })), ...record.properties.filter(r => energyLabelState(record).multiple || !isEnergyLabelProperty(r)).map(r => ({ id: "property-" + r.id, title: r.name + " · " + componentName(r.componentId), text: String(r.valueNumber ?? r.valueText ?? "Unknown") + (r.unit ? " " + r.unit : ""), source: r.source }))];
   return <>
     <div className="record-summary-heading"><p>Review the saved record from <a href="#assessment">1.3 Assess the building</a>, any available multi-year maintenance plan (MJOP) or sustainable version (DMJOP) and any available energy advice.</p><a className="secondary" href="#assessment">Edit building data</a></div>
     {dirty && <p className="example-output">There are unsaved changes in 1.3. This review shows the last saved record.</p>}
     <dl className="building-facts"><div><dt>Building</dt><dd>{b.name}</dd></div><div><dt>Location</dt><dd>{[b.address, b.city].filter(Boolean).join(", ") || "Unknown"}</dd></div><div><dt>Built</dt><dd>{b.constructionYear ?? "Unknown"}</dd></div><div><dt>Homes</dt><dd>{b.homes ?? "Unknown"}</dd></div><div><dt>Recorded energy label</dt><dd>{energyLabelState(record).display || "Unknown"}</dd></div><div><dt>Usable floor area</dt><dd>{b.floorAreaM2 === null ? "Unknown" : b.floorAreaM2 + " m²"}</dd></div><div><dt>Assessment date</dt><dd>{b.assessmentDate || "Unknown"}</dd></div></dl>
-    <aside className="example-output"><h3>Missing information and open checks</h3>{gaps.length ? <ul>{gaps.map((gap) => <li key={gap}>{gap}</li>)}</ul> : <p>No gaps detected in the basic checklist. Review the technical content with your advisor.</p>}</aside>
+    <aside className="example-output"><h3>Missing information and open checks</h3>{gaps.length ? <ul>{gaps.map((gap) => <li key={gap.id}>{gap.text}</li>)}</ul> : <p>No gaps detected in the basic checklist. Review the technical content with your advisor.</p>}</aside>
     <ReviewGroup key={detail + "advice"} title="Assessment and energy advice" icon="note" detailed={detailed}>
       <dl className="evidence-list"><div><dt>Building assessment</dt><dd>{b.summary || "Not yet recorded"}</dd><dd className="muted">Source · {b.assessmentSource || "Not supplied"}</dd></div><div><dt>{maintenancePlanLabel}</dt><dd>{b.maintenancePlan === "Unknown" ? "Not recorded (optional)" : b.maintenancePlan}</dd>{b.maintenanceSource && <dd className="muted">{b.maintenanceSource}</dd>}</div><div><dt>Energy advice</dt><dd>{b.energyAdvice || "Not yet available"}</dd><dd className="muted">Source · {b.energyAdviceSource || "Not supplied"}</dd></div></dl>
     </ReviewGroup>
