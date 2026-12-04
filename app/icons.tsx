@@ -1,8 +1,17 @@
 import type { ReactNode } from "react";
+import type { GroupFilter } from "../lib/assessment-groups";
 
 const paths = {
   building: <><path d="M4 21V3h12v18M16 9h4v12M2 21h20M8 7h4M8 11h4M8 15h4M8 21v-2h4v2" /></>,
   layers: <><path d="m12 3 10 5-10 5L2 8l10-5ZM2 12l10 5 10-5M2 16l10 5 10-5" /></>,
+  grid: <><rect x="3" y="3" width="7" height="7" rx="1" /><rect x="14" y="3" width="7" height="7" rx="1" /><rect x="3" y="14" width="7" height="7" rx="1" /><rect x="14" y="14" width="7" height="7" rx="1" /></>,
+  roof: <><path d="m2 12 10-9 10 9M5 10v11h14V10M15 5V3h3v5M9 21v-6h6v6" /></>,
+  facade: <><path d="M4 21V3h16v18M2 21h20M4 12h16" /><path d="M8 6h3v3H8zM14 6h3v3h-3zM8 15h3v3H8zM14 15h3v3h-3z" /></>,
+  interior: <><path d="M3 21h18M5 21V3h14v18M8 21V5l8 3v13M12 13v2" /></>,
+  pipes: <><path d="M3 4h6v5h6V4h6v6h-3v5H9v5H3v-6h3v-2H3V4ZM6 1v3M18 1v3M1 17h2M1 7h2M21 7h2M6 20v3" /></>,
+  structure: <><path d="M3 3h18v4H3zM5 7v11M9 7v11M15 7v11M19 7v11M3 18h18v3H3z" /></>,
+  grounds: <><path d="m12 2-6 7h3l-5 7h6v6h4v-6h6l-5-7h3l-6-7ZM2 22h20" /></>,
+  other: <><rect x="3" y="3" width="18" height="18" rx="3" /><circle cx="7" cy="12" r=".6" /><circle cx="12" cy="12" r=".6" /><circle cx="17" cy="12" r=".6" /></>,
   tool: <><path d="m14 6 4 4M14 6l1-4a6 6 0 0 1 7 7l-4 1-9 10a3 3 0 0 1-5-5L14 6Z" /><path d="m6 17 1 1" /></>,
   energy: <path d="m13 2-9 12h7l-1 8 10-13h-7l1-7Z" />,
   note: <><path d="M14 3H4v18h16V9l-6-6ZM14 3v6h6M8 13h8M8 17h6" /></>,
@@ -19,4 +28,9 @@ export function Icon({ name, className = "" }: { name: IconName; className?: str
   return <svg className={"icon " + className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">{paths[name]}</svg>;
 }
 export const sectionIcons: Record<string, IconName> = { Building: "building", Components: "layers", Maintenance: "tool", Energy: "energy", Notes: "note", "Extra properties": "sliders" };
+// Share the same visual identity between sidebar categories and their records.
+export const buildingGroupIcons: Record<GroupFilter, IconName> = {
+  all: "grid", roof: "roof", exterior: "facade", interior: "interior",
+  installations: "pipes", structure: "structure", grounds: "grounds", other: "other",
+};
 export const phaseIcons: IconName[] = ["building", "search", "wallet", "tool"];

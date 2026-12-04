@@ -12,7 +12,7 @@ import { splitAssessmentNotes } from "../lib/assessment-notes";
 import { EnergyLabelField } from "./energy-label-field";
 import { MjopIntake } from "./mjop-intake";
 import { MjopImport } from "./mjop-import";
-import { Icon, sectionIcons, type IconName } from "./icons";
+import { Icon, sectionIcons, buildingGroupIcons, type IconName } from "./icons";
 import { RecordList } from "./record-list";
 import { Field } from "./assessment-field";
 import { GroupNavigation } from "./assessment-groups";
@@ -161,7 +161,7 @@ export function BuildingAssessment({ detail = "compact", assistant, onAskField }
             </Fragment>;
           })}<p className="muted assessment-nav-hint">{detailed ? "Detailed view · open an entry to edit" : "Quick view · open an entry to edit"}</p></nav>
           <section className="card assessment-panel" aria-labelledby="assessment-panel-title">
-            <h2 id="assessment-panel-title" className="section-title"><Icon name={sectionIcons[tab]} />{tab}{activeGroupLabel && <span className="assessment-group-title">/ {activeGroupLabel}</span>}</h2>
+            <h2 id="assessment-panel-title" className="section-title"><Icon name={activeGroupLabel ? buildingGroupIcons[activeGroup] : sectionIcons[tab]} />{tab}{activeGroupLabel && <span className="assessment-group-title">/ {activeGroupLabel}</span>}</h2>
             <p className="muted">{tab === "Building" ? "Start with the building details. Add assessment and source information below." : "Open an entry to edit its details and sources. Leave unknown values empty."}</p>
             {tab === "Building" && <>
               <div className="assessment-fields building-identity" id="assessment-building-identity">
@@ -183,7 +183,7 @@ export function BuildingAssessment({ detail = "compact", assistant, onAskField }
               </details>}
             </>}
             {tab === "Components" && <>
-              <RecordList key={"components-" + detail + componentFilter + navigation?.token} initialRowId={newEntryId ?? navigation?.target.rowId} rows={components} detailed={detailed} label="Components" describe={(r) => [r.name,r.kind,r.location].join(" ")}>{(r) => <Entry id={"assessment-component-" + r.id} key={r.id + detail} title={r.name || "New component"} summary={[r.kind, r.location, r.condition === null ? "Condition unknown" : "Condition " + conditionDescription(r.condition)].filter(Boolean).join(" · ")} icon={sectionIcons["Components"]} detailed={detailed} isNew={r.id === newEntryId} onRemove={() => remove("components", r.id)}>
+              <RecordList key={"components-" + detail + componentFilter + navigation?.token} initialRowId={newEntryId ?? navigation?.target.rowId} rows={components} detailed={detailed} label="Components" describe={(r) => [r.name,r.kind,r.location].join(" ")}>{(r) => <Entry id={"assessment-component-" + r.id} key={r.id + detail} title={r.name || "New component"} summary={[r.kind, r.location, r.condition === null ? "Condition unknown" : "Condition " + conditionDescription(r.condition)].filter(Boolean).join(" · ")} icon={buildingGroupIcons[componentGroup(r)]} detailed={detailed} isNew={r.id === newEntryId} onRemove={() => remove("components", r.id)}>
                 <Text label="Component name" value={r.name} required onChange={(name) => updateRow("components", r.id, { name })} />
                 <Select label="Component type" value={r.kind} options={componentKinds} onChange={(kind) => updateRow("components", r.id, { kind })} />
                 <Text label="Location" value={r.location} onChange={(location) => updateRow("components", r.id, { location })} />
@@ -199,7 +199,7 @@ export function BuildingAssessment({ detail = "compact", assistant, onAskField }
               <p className="muted section-help">Add a separate entry for each roof, façade section or installation. Removing a component keeps its related notes and maintenance under the whole building.</p>
             </>}
             {tab === "Maintenance" && <>
-              <RecordList key={"maintenance-" + detail + maintenanceFilter} initialRowId={newEntryId ?? undefined} rows={maintenance} detailed={detailed} label="Maintenance" describe={(r) => [r.action,r.year,r.cost].join(" ")}>{(r) => <Entry key={r.id + detail} title={r.action || "New maintenance item"} summary={[r.year ?? "Year unknown", r.cost === null ? "Cost unknown" : euros.format(r.cost)].join(" · ")} icon={sectionIcons["Maintenance"]} detailed={detailed} isNew={r.id === newEntryId} onRemove={() => remove("maintenance", r.id)}>
+              <RecordList key={"maintenance-" + detail + maintenanceFilter} initialRowId={newEntryId ?? undefined} rows={maintenance} detailed={detailed} label="Maintenance" describe={(r) => [r.action,r.year,r.cost].join(" ")}>{(r) => <Entry key={r.id + detail} title={r.action || "New maintenance item"} summary={[r.year ?? "Year unknown", r.cost === null ? "Cost unknown" : euros.format(r.cost)].join(" · ")} icon={buildingGroupIcons[maintenanceGroup(r, draft.components)]} detailed={detailed} isNew={r.id === newEntryId} onRemove={() => remove("maintenance", r.id)}>
                 <Text label="Work to be done" value={r.action} required onChange={(action) => updateRow("maintenance", r.id, { action })} />
                 <ComponentSelect value={r.componentId} components={draft.components} onChange={(componentId) => updateRow("maintenance", r.id, { componentId })} />
                 <NumberField label="Planned year" value={r.year} min={1900} max={2300} integer onChange={(year) => updateRow("maintenance", r.id, { year })} />

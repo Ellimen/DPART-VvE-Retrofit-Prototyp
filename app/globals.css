@@ -1195,7 +1195,8 @@ fieldset p {
 .assessment-tabs .selected .count-badge { background:white; color:var(--phase); }
 .assessment-subgroups { display:grid; gap:3px; margin:0 0 5px 20px; padding-left:7px; border-left:1px solid var(--line); }
 .assessment-tabs .assessment-subgroup { display:flex; align-items:center; gap:6px; width:100%; padding:7px 8px; border:1px solid transparent; border-radius:6px; font-size:.8125rem; line-height:1.35; }
-.assessment-tabs .assessment-subgroup > span:first-child { min-width:0; }
+.assessment-tabs .assessment-subgroup > span:not(.count-badge) { min-width:0; flex:1; }
+.assessment-subgroup .assessment-group-icon { width:17px; height:17px; align-self:flex-start; margin-top:1px; }
 .assessment-tabs .assessment-subgroup.selected { box-shadow:none; color:var(--phase); background:var(--phase-soft); }
 .assessment-group-title { font-size:1rem; font-weight:500; color:var(--muted); }
 @media(min-width:901px) { .assessment-tabs { max-height:calc(100dvh - 145px); overflow-y:auto; padding-right:3px; scrollbar-width:thin; } }
