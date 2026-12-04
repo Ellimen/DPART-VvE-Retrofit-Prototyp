@@ -40,6 +40,9 @@ test("guidance is generated from current saved data, task progress and explicitl
   assert.equal(calls[0].think, false);
   assert.equal(contexts[0].step.id, "1.3");
   assert.equal(contexts[1].step.id, "2.1.1");
+  assert.equal(contexts[0].saved.completionChecks.find(check => check.id === "maintenance").target.section, "Maintenance");
+  assert.deepEqual(contexts[0].saved.completionChecks.find(check => check.id === "energy").missing, ["An energy consumption record"]);
+  assert.match(calls[0].messages[0].content, /Never ask for energy advice with a consumption period/);
 });
 
 test("unavailable, incomplete and remote guidance produces an error instead of a static AI task", async () => {

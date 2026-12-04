@@ -8,9 +8,9 @@ export function ListPager({ page, pages, start, end, total, onPage }: { page: nu
   return <div className="list-pager"><span className="muted" role="status">{start}–{end} of {total}</span>{pages > 1 && <div><button type="button" className="secondary" disabled={page === 0} onClick={() => onPage(page - 1)}>Previous</button><span className="muted">Page {page + 1} of {pages}</span><button type="button" className="secondary" disabled={page + 1 === pages} onClick={() => onPage(page + 1)}>Next</button></div>}</div>;
 }
 
-export function RecordList<T extends { id: string }>({ rows, detailed, label, describe, children }: { rows: T[]; detailed: boolean; label: string; describe: (row: T) => string; children: (row: T, index: number) => ReactNode }) {
+export function RecordList<T extends { id: string }>({ rows, detailed, label, describe, children, initialRowId }: { rows: T[]; detailed: boolean; label: string; describe: (row: T) => string; children: (row: T, index: number) => ReactNode; initialRowId?: string }) {
   const [query, setQuery] = useState("");
-  const [page, setPage] = useState(0);
+  const [page, setPage] = useState(() => Math.floor(Math.max(0, rows.findIndex(row => row.id === initialRowId)) / (detailed ? 5 : 10)));
   const count = useRef(rows.length);
   const anchor = useRef<HTMLDivElement>(null);
   const size = detailed ? 5 : 10;

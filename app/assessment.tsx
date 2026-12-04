@@ -1,18 +1,18 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   componentKinds, energyCarriers, energyScopes, evidenceStatuses, missingAssessmentInfo,
   type Assessment, type Component, type Maintenance, type EnergyRecord, type BuildingNote, type ExtraProperty,
 } from "../lib/assessment-model";
-import { assessmentReadiness } from "../lib/assessment-readiness";
+import { assessmentReadiness, type AssessmentCheck, type AssessmentTarget } from "../lib/assessment-readiness";
 import { useAssessment } from "./assessment-state";
 import { MjopImport } from "./mjop-import";
 import { Icon, sectionIcons, type IconName } from "./icons";
 import { RecordList } from "./record-list";
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
-  return <label className="assessment-field"><span>{label}</span>{children}</label>;
+  return <label className="assessment-field" data-field={label}><span>{label}</span>{children}</label>;
 }
 function Text({ label, value, onChange, required = false, multiline = false }: { label: string; value: string; onChange: (value: string) => void; required?: boolean; multiline?: boolean }) {
   const longText = multiline || label.toLowerCase().includes("source");
@@ -32,9 +32,9 @@ function DateField({ label, value, onChange }: { label: string; value: string; o
 function ComponentSelect({ value, components, onChange }: { value: string; components: Component[]; onChange: (value: string) => void }) {
   return <Field label="Applies to"><select value={value} onChange={(e) => onChange(e.target.value)}><option value="">Whole building</option>{components.map((c) => <option value={c.id} key={c.id}>{c.name || "Unnamed component"}</option>)}</select></Field>;
 }
-function Entry({ title, summary, icon, detailed, isNew, onRemove, children }: { title: string; summary: string; icon: IconName; detailed: boolean; isNew: boolean; onRemove: () => void; children: ReactNode }) {
+function Entry({ id, title, summary, icon, detailed, isNew, onRemove, children }: { id?: string; title: string; summary: string; icon: IconName; detailed: boolean; isNew: boolean; onRemove: () => void; children: ReactNode }) {
   const [open, setOpen] = useState(detailed || isNew);
-  return <details className="record-entry" open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
+  return <details id={id} className="record-entry" open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
     <summary><span className="entry-icon"><Icon name={icon} /></span><span className="entry-heading"><strong>{title}</strong><span className="muted">{summary}</span></span><Icon name="chevron" className="entry-chevron" /></summary>
     <fieldset className="assessment-entry"><legend className="sr-only">{title}</legend><div className="assessment-fields">{children}</div><button className="quiet remove-entry" type="button" onClick={onRemove} aria-label={"Remove " + title}>Remove entry</button></fieldset>
   </details>;
@@ -43,10 +43,38 @@ function Entry({ title, summary, icon, detailed, isNew, onRemove, children }: { 
 const tabs = ["Building", "Components", "Maintenance", "Energy", "Notes", "Extra properties"] as const;
 type Tab = typeof tabs[number];
 
+export function AssessmentCompletion({ checks, complete, dirty, saving, onOpen }: { checks: AssessmentCheck[]; complete: boolean; dirty: boolean; saving: boolean; onOpen: (target: AssessmentTarget) => void }) {
+  const remaining = checks.filter(check => !check.done);
+  return <details className="assessment-completion" open={remaining.length > 0}>
+    <summary>{complete ? "1.3 completed" : remaining.length ? `Before completing 1.3 · ${remaining.length} ${remaining.length === 1 ? "check" : "checks"} remaining` : dirty ? "All required details entered · save your changes" : "Ready to complete 1.3"}</summary>
+    {remaining.length > 0 && <ul className="completion-actions">{remaining.map(check => <li key={check.id}>
+      <div><strong>{check.label}</strong><p>{check.help}</p><p className="completion-missing">Still needed: {check.missing.join(", ")}.</p></div>
+      <button type="button" className="secondary" disabled={saving} onClick={() => onOpen(check.target)}>Open {check.target.section}</button>
+    </li>)}</ul>}
+    {checks.some(check => check.done) && <p className="muted completion-done">✓ {checks.filter(check => check.done).map(check => check.label).join(" · ")}</p>}
+    {dirty && <p role="status">Checks reflect your current entries. Save building data before completing 1.3.</p>}
+  </details>;
+}
+
 export function BuildingAssessment({ detail = "compact", assistant }: { detail?: "compact" | "detailed"; assistant?: ReactNode }) {
   const detailed = detail === "detailed";
   const { draft, setDraft, record, loading, saving, error, savedMessage, dirty, save, reload, discard, assessmentComplete, completeAssessment } = useAssessment();
   const [tab, setTab] = useState<Tab>("Building");
+  const [navigation, setNavigation] = useState<{ target: AssessmentTarget; token: number } | null>(null);
+  useEffect(() => {
+    if (!navigation) return;
+    const root = document.getElementById(navigation.target.id);
+    if (!root) return;
+    if (root instanceof HTMLDetailsElement) root.open = true;
+    const field = Array.from(root.querySelectorAll<HTMLElement>("[data-field]")).find(element => element.dataset.field === navigation.target.field);
+    const control = field?.querySelector<HTMLElement>("input,select,textarea") ?? root.querySelector<HTMLElement>("input,select,textarea,button") ?? root;
+    control.focus({ preventScroll: true });
+    root.scrollIntoView({ block: "center", behavior: "instant" });
+  }, [navigation]);
+  function openCheck(target: AssessmentTarget) {
+    setTab(target.section);
+    setNavigation(current => ({ target, token: (current?.token ?? 0) + 1 }));
+  }
   function updateBuilding(patch: Partial<Assessment["building"]>) {
     setDraft((current) => current && ({ ...current, building: { ...current.building, ...patch } }));
   }
@@ -84,7 +112,7 @@ export function BuildingAssessment({ detail = "compact", assistant }: { detail?:
       {draft && !loading && <MjopImport detail={detail} onApplied={() => { setTab("Building"); requestAnimationFrame(() => { document.getElementById("building-record-tools")?.focus(); document.getElementById("building-record-tools")?.scrollIntoView({ block: "start" }); }); }} />}
       {draft && b && !loading && <form className="assessment-form" onInvalidCapture={(event) => { const parent = (event.target as HTMLElement).closest("details"); if (parent) parent.open = true; }} onSubmit={(event) => { event.preventDefault(); void save(); }}>
         <div className="assessment-toolbar card" id="building-record-tools" tabIndex={-1}><div><strong>{b.name || "Building record"}</strong><p className="muted" role="status" aria-live="polite">{saving ? "Saving…" : dirty ? "Unsaved changes — retained while you move between steps" : savedMessage || (b.updatedAt ? "Last saved " + new Date(b.updatedAt).toLocaleString("en-GB") : "Add your building information to get started.")}</p></div><div className="assessment-buttons"><button type="button" className={assessmentComplete ? "secondary" : "primary"} disabled={saving || dirty || (!assessmentComplete && !ready)} onClick={() => void completeAssessment(!assessmentComplete)}>{assessmentComplete ? "Reopen 1.3" : "Complete 1.3"}</button><button type="submit" className="primary" disabled={saving || !dirty}><Icon name="save" />Save building data</button>{dirty && <button className="secondary" type="button" disabled={saving} onClick={discard}>Discard edits</button>}<a className="secondary" href="#feasibility-1">Review in 2.1.1</a></div></div>
-        <details className="assessment-completion"><summary>{assessmentComplete ? "1.3 completed" : "Before completing 1.3 · " + checks.filter(check => !check.done).length + " checks remaining"}</summary><ul>{checks.map(check => <li key={check.label}>{check.done ? "✓ " : "○ "}{check.label}</li>)}</ul>{dirty && <p>Save your changes before completing this step.</p>}<p className="muted">Unknown floor area, optional advice and checks for later phases can remain open.</p></details>
+        <AssessmentCompletion checks={checks} complete={assessmentComplete} dirty={dirty} saving={saving} onOpen={openCheck} />
         <fieldset className="assessment-editable" disabled={saving}><legend className="sr-only">Building assessment</legend>
         <div className="assessment-layout">
           <nav className="assessment-tabs" aria-label="Building assessment sections">{tabs.map((name) => {
@@ -95,7 +123,7 @@ export function BuildingAssessment({ detail = "compact", assistant }: { detail?:
             <h2 id="assessment-panel-title" className="section-title"><Icon name={sectionIcons[tab]} />{tab}</h2>
             <p className="muted">{tab === "Building" ? "Start with the building details. Add assessment and source information below." : "Open an entry to edit its details and sources. Leave unknown values empty."}</p>
             {tab === "Building" && <>
-              <div className="assessment-fields building-identity">
+              <div className="assessment-fields building-identity" id="assessment-building-identity">
                 <Text label="Name" value={b.name} onChange={(name) => updateBuilding({ name })} />
                 <Text label="City" value={b.city} onChange={(city) => updateBuilding({ city })} />
                 <Text label="Address" value={b.address} onChange={(address) => updateBuilding({ address })} />
@@ -103,20 +131,15 @@ export function BuildingAssessment({ detail = "compact", assistant }: { detail?:
                 <NumberField label="Number of homes" min={1} max={100000} integer value={b.homes} onChange={(homes) => updateBuilding({ homes })} />
                 <NumberField label="Usable floor area (m²)" value={b.floorAreaM2} onChange={(floorAreaM2) => updateBuilding({ floorAreaM2 })} />
               </div>
-              <details key={detail + "assessment"} className="building-group" open={detailed}><summary><Icon name="note" /><span>Assessment and sources</span><span className="muted">{b.assessmentDate || "Date not recorded"}</span><Icon name="chevron" /></summary><div className="assessment-fields">
+              <details id="assessment-condition" key={detail + "assessment"} className="building-group" open={detailed}><summary><Icon name="note" /><span>Assessment and sources</span><span className="muted">{b.assessmentDate || "Date not recorded"}</span><Icon name="chevron" /></summary><div className="assessment-fields">
                 <DateField label="Assessment date" value={b.assessmentDate} onChange={(assessmentDate) => updateBuilding({ assessmentDate })} />
                 <Text label="Assessment source" value={b.assessmentSource} onChange={(assessmentSource) => updateBuilding({ assessmentSource })} />
                 <div className="field-wide"><Text label="Assessment summary" multiline value={b.summary} onChange={(summary) => updateBuilding({ summary })} /></div>
               </div></details>
-              <details key={detail + "advice"} className="building-group" open={detailed}><summary><Icon name="energy" /><span>Maintenance plan and energy advice</span><span className="muted">{b.maintenancePlan}</span><Icon name="chevron" /></summary><div className="assessment-fields">
-                <Select label="Available maintenance plan" value={b.maintenancePlan} options={["MJOP", "DMJOP", "Not available", "Unknown"] as const} onChange={(maintenancePlan) => updateBuilding({ maintenancePlan })} />
-                <Text label="Maintenance plan source" value={b.maintenanceSource} onChange={(maintenanceSource) => updateBuilding({ maintenanceSource })} />
-                <div className="field-wide"><Text label="Available energy advice" multiline value={b.energyAdvice} onChange={(energyAdvice) => updateBuilding({ energyAdvice })} /></div>
-                <Text label="Energy advice source" value={b.energyAdviceSource} onChange={(energyAdviceSource) => updateBuilding({ energyAdviceSource })} />
-              </div></details>
+              <p className="muted section-help">Record your maintenance plan under <button className="quiet" type="button" onClick={() => openCheck({ section: "Maintenance", id: "assessment-maintenance-plan" })}>Maintenance</button> and consumption or optional energy advice under <button className="quiet" type="button" onClick={() => setTab("Energy")}>Energy</button>.</p>
             </>}
             {tab === "Components" && <>
-              <RecordList key={"components-" + detail} rows={draft.components} detailed={detailed} label="Components" describe={(r) => [r.name,r.kind,r.location].join(" ")}>{(r) => <Entry key={r.id + detail} title={r.name || "New component"} summary={[r.kind, r.location, r.condition === null ? "Condition unknown" : "Condition " + r.condition].filter(Boolean).join(" · ")} icon={sectionIcons["Components"]} detailed={detailed} isNew={!r.name} onRemove={() => remove("components", r.id)}>
+              <RecordList key={"components-" + detail + navigation?.token} initialRowId={navigation?.target.rowId} rows={draft.components} detailed={detailed} label="Components" describe={(r) => [r.name,r.kind,r.location].join(" ")}>{(r) => <Entry id={"assessment-component-" + r.id} key={r.id + detail} title={r.name || "New component"} summary={[r.kind, r.location, r.condition === null ? "Condition unknown" : "Condition " + r.condition].filter(Boolean).join(" · ")} icon={sectionIcons["Components"]} detailed={detailed} isNew={!r.name} onRemove={() => remove("components", r.id)}>
                 <Text label="Component name" value={r.name} required onChange={(name) => updateRow("components", r.id, { name })} />
                 <Select label="Component type" value={r.kind} options={componentKinds} onChange={(kind) => updateRow("components", r.id, { kind })} />
                 <Text label="Location" value={r.location} onChange={(location) => updateRow("components", r.id, { location })} />
@@ -128,11 +151,19 @@ export function BuildingAssessment({ detail = "compact", assistant }: { detail?:
                 <div className="field-wide"><Text label="Open checks and notes" multiline value={r.notes} onChange={(notes) => updateRow("components", r.id, { notes })} /></div>
               </Entry>}</RecordList>
               {!draft.components.length && <p>No components recorded yet.</p>}
-              <button type="button" className="secondary" disabled={draft.components.length >= 100} onClick={() => add("components", { id: crypto.randomUUID(), name: "", kind: "Other", location: "", areaM2: null, condition: null, insulation: "", source: "", status: "To check", notes: "" } satisfies Component)}>Add component</button>
+              <button id="assessment-component-add" type="button" className="secondary" disabled={draft.components.length >= 100} onClick={() => add("components", { id: crypto.randomUUID(), name: "", kind: "Other", location: "", areaM2: null, condition: null, insulation: "", source: "", status: "To check", notes: "" } satisfies Component)}>Add component</button>
               <p className="muted section-help">Add a separate entry for each roof, façade section or installation. Condition: 1 = excellent; 6 = very poor. Removing a component keeps its related notes and maintenance under the whole building.</p>
             </>}
             {tab === "Maintenance" && <>
-              <p>Use the existing MJOP or DMJOP. A DMJOP is optional at this stage.</p>
+              <section id="assessment-maintenance-plan" className="maintenance-plan-fields" aria-labelledby="maintenance-plan-title">
+                <h3 id="maintenance-plan-title">Maintenance plan (MJOP)</h3>
+                <p className="muted">An MJOP is a multi-year maintenance plan describing planned work and costs. A DMJOP also considers sustainability and is optional at this stage.</p>
+                <div className="assessment-fields">
+                  <Select label="Available maintenance plan" value={b.maintenancePlan} options={["MJOP", "DMJOP", "Not available", "Unknown"] as const} onChange={(maintenancePlan) => updateBuilding({ maintenancePlan })} />
+                  <Text label="Plan source or availability note" value={b.maintenanceSource} onChange={(maintenanceSource) => updateBuilding({ maintenanceSource })} />
+                </div>
+                <p className="muted section-help">Choose Not available if there is no plan. Record its filename and date, or how you checked availability, for example: “Board confirmed no plan is available.”</p>
+              </section>
               <RecordList key={"maintenance-" + detail} rows={draft.maintenance} detailed={detailed} label="Maintenance" describe={(r) => [r.action,r.year,r.cost].join(" ")}>{(r) => <Entry key={r.id + detail} title={r.action || "New maintenance item"} summary={[r.year ?? "Year unknown", r.cost === null ? "Cost unknown" : euros.format(r.cost)].join(" · ")} icon={sectionIcons["Maintenance"]} detailed={detailed} isNew={!r.action} onRemove={() => remove("maintenance", r.id)}>
                 <Text label="Work to be done" value={r.action} required onChange={(action) => updateRow("maintenance", r.id, { action })} />
                 <ComponentSelect value={r.componentId} components={draft.components} onChange={(componentId) => updateRow("maintenance", r.id, { componentId })} />
@@ -145,7 +176,8 @@ export function BuildingAssessment({ detail = "compact", assistant }: { detail?:
               <button type="button" className="secondary" disabled={draft.maintenance.length >= 100} onClick={() => add("maintenance", { id: crypto.randomUUID(), componentId: "", action: "", year: null, cost: null, cycleYears: null, source: "" } satisfies Maintenance)}>Add maintenance item</button>
             </>}
             {tab === "Energy" && <>
-              <RecordList key={"energy-" + detail} rows={draft.energy} detailed={detailed} label="Energy" describe={(r) => [r.carrier,r.scope,r.periodStart,r.periodEnd].join(" ")}>{(r) => <Entry key={r.id + detail} title={r.carrier + " · " + r.scope} summary={(r.amount === null ? "Consumption unknown" : r.amount + " " + r.unit) + " · " + (r.periodStart || "Period unknown")} icon={sectionIcons["Energy"]} detailed={detailed} isNew={!r.source} onRemove={() => remove("energy", r.id)}>
+              <p className="muted">For 1.3, complete at least one consumption record with its start and end dates, scope and source. An energy label or advice text is separate from consumption.</p>
+              <RecordList key={"energy-" + detail + navigation?.token} initialRowId={navigation?.target.rowId} rows={draft.energy} detailed={detailed} label="Energy" describe={(r) => [r.carrier,r.scope,r.periodStart,r.periodEnd].join(" ")}>{(r) => <Entry id={"assessment-energy-" + r.id} key={r.id + detail} title={r.carrier + " · " + r.scope} summary={(r.amount === null ? "Consumption unknown" : r.amount + " " + r.unit) + " · " + (r.periodStart || "Period unknown")} icon={sectionIcons["Energy"]} detailed={detailed} isNew={!r.source} onRemove={() => remove("energy", r.id)}>
                 <Select label="Energy carrier" value={r.carrier} options={energyCarriers} onChange={(carrier) => updateRow("energy", r.id, { carrier, unit: r.unit === "m³" && carrier !== "Gas" ? "kWh" : r.unit })} />
                 <Select label="Consumption scope" value={r.scope} options={energyScopes} onChange={(scope) => updateRow("energy", r.id, { scope })} />
                 <NumberField label="Consumption" value={r.amount} onChange={(amount) => updateRow("energy", r.id, { amount })} />
@@ -156,7 +188,11 @@ export function BuildingAssessment({ detail = "compact", assistant }: { detail?:
                 <Text label="Source reference" value={r.source} onChange={(source) => updateRow("energy", r.id, { source })} />
               </Entry>}</RecordList>
               {!draft.energy.length && <p>No energy records available.</p>}
-              <button type="button" className="secondary" disabled={draft.energy.length >= 100} onClick={() => add("energy", { id: crypto.randomUUID(), carrier: "Electricity", amount: null, unit: "kWh", periodStart: "", periodEnd: "", scope: "Communal installations", source: "", status: "To check" } satisfies EnergyRecord)}>Add energy record</button>
+              <button id="assessment-energy-add" type="button" className="secondary" disabled={draft.energy.length >= 100} onClick={() => add("energy", { id: crypto.randomUUID(), carrier: "Electricity", amount: null, unit: "kWh", periodStart: "", periodEnd: "", scope: "Communal installations", source: "", status: "To check" } satisfies EnergyRecord)}>Add energy record</button>
+              <details key={detail + "advice"} className="building-group" open={detailed}><summary><Icon name="energy" /><span>Energy advice (optional)</span><Icon name="chevron" /></summary><div className="assessment-fields">
+                <div className="field-wide"><Text label="Available energy advice" multiline value={b.energyAdvice} onChange={(energyAdvice) => updateBuilding({ energyAdvice })} /></div>
+                <Text label="Energy advice source" value={b.energyAdviceSource} onChange={(energyAdviceSource) => updateBuilding({ energyAdviceSource })} />
+              </div></details>
             </>}
             {tab === "Notes" && <>
               <p>Record access restrictions, unusual details and questions that need an answer.</p>
