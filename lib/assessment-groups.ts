@@ -1,0 +1,55 @@
+import type { Component, Maintenance } from "./assessment-model.ts";
+
+// Simplified navigation inspired by NL-SfB element families, not official codes.
+export const buildingGroups = [
+  { id: "roof", label: "Roof" },
+  { id: "exterior", label: "Exterior" },
+  { id: "interior", label: "Interior" },
+  { id: "installations", label: "Installations" },
+  { id: "structure", label: "Structure & foundations" },
+  { id: "grounds", label: "Grounds" },
+  { id: "other", label: "Other" },
+] as const;
+export type BuildingGroup = typeof buildingGroups[number]["id"];
+export type GroupFilter = "all" | BuildingGroup;
+
+const normalize = (value: string) => value.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
+const patterns: [BuildingGroup, RegExp][] = [
+  ["roof", /\b(roof\w*|dak\w*|dach\w*|gutter\w*|dakgoot\w*|dakgoten|schoorsteen\w*|chimney\w*)\b/],
+  ["installations", /\b(installati\w*|heating|verwarm\w*|ventilat\w*|boiler\w*|ketel\w*|warmtepomp\w*|heat pump\w*|elektr\w*|electric\w*|lift\w*|elevator\w*|plumbing|riol\w*|drain\w*|verlichting|lighting|solar\w*|zonnepane\w*|pv)\b/],
+  ["structure", /\b(foundati\w*|funder\w*|structural frame\w*|draagconstruct\w*|column\w*|kolom\w*|balken|beams|tragwerk\w*)\b/],
+  ["grounds", /\b(grounds|garden\w*|tuin\w*|terrein\w*|paving|bestrating|fence\w*|hek\w*|parking|parkeer\w*|courtyard|binnenplaats)\b/],
+  ["interior", /\b(interior|internal|inside|indoor|binnen\w*|innen\w*|stair\w*|trap\w*|trappen\w*|ceiling\w*|plafond\w*|hallway\w*|corridor\w*|gang|entreehal)\b/],
+  ["exterior", /\b(exterior|external|outside|outdoor|buiten\w*|aussen\w*|facade\w*|gevel\w*|balcon\w*|balkon\w*|external walls)\b/],
+];
+function fromText(value: string): BuildingGroup | undefined {
+  const text = normalize(value);
+  return patterns.find(([, pattern]) => pattern.test(text))?.[0];
+}
+
+export function componentGroup(component: Component): BuildingGroup {
+  if (component.kind === "Roof") return "roof";
+  if (component.kind === "Heating" || component.kind === "Ventilation") return "installations";
+  // An explicit location distinguishes e.g. interior from exterior painting.
+  const identified = fromText(component.location) ?? fromText(component.name);
+  if (identified) return identified;
+  if (component.kind === "Glazing") return "exterior";
+  if (component.kind === "Floor") return "interior";
+  return "other";
+}
+
+export function maintenanceGroup(item: Maintenance, components: Component[]): BuildingGroup {
+  const component = components.find(row => row.id === item.componentId);
+  // The actual component link takes precedence over words in the work description.
+  return component ? componentGroup(component) : fromText(item.action) ?? "other";
+}
+
+export function filterByGroup<T>(rows: T[], selected: GroupFilter, group: (row: T) => BuildingGroup): T[] {
+  return selected === "all" ? rows : rows.filter(row => group(row) === selected);
+}
+
+export function groupCounts<T>(rows: T[], group: (row: T) => BuildingGroup) {
+  const counts = Object.fromEntries(buildingGroups.map(({ id }) => [id, 0])) as Record<BuildingGroup, number>;
+  for (const row of rows) counts[group(row)]++;
+  return counts;
+}

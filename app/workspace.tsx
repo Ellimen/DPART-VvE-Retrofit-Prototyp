@@ -203,7 +203,8 @@ function WorkspaceContent() {
   const navigationView = view === "dashboard" || view === "chat" ? view : "workflow";
   const hasTaskAssistant = view === "assessment" || feasibilitySteps.some(step => step.view === view);
   function openChat() { setChatOpen(true); requestAnimationFrame(() => document.getElementById("chat-input")?.focus()); }
-  const assistant = hasTaskAssistant ? <TaskAssistant key={view} view={view} state={state} paused={chatBusy} onTodo={setCurrentTodo} onOpen={openChat} onAsk={text => { setStepQuestion({ id: crypto.randomUUID(), text }); openChat(); }} /> : undefined;
+  function askQuestion(text: string) { setStepQuestion({ id: crypto.randomUUID(), text }); openChat(); }
+  const assistant = hasTaskAssistant ? <TaskAssistant key={view} view={view} state={state} paused={chatBusy} onTodo={setCurrentTodo} onOpen={openChat} onAsk={askQuestion} /> : undefined;
 
   return (
     <>
@@ -237,7 +238,7 @@ function WorkspaceContent() {
       }}>
         {view === "dashboard" && <Dashboard state={state} />}
         {view === "workflow" && <Workflow completed={state.completed} />}
-        {view === "assessment" && <BuildingAssessment detail={state.detail} assistant={assistant} />}
+        {view === "assessment" && <BuildingAssessment detail={state.detail} assistant={assistant} onAskField={text => { setChatFocus("Step 1.3 field help"); askQuestion(text); }} />}
         {view !== "dashboard" && view !== "workflow" && view !== "chat" && view !== "assessment" && (
           <Feasibility key={view} view={view} state={state}
             assistant={assistant}
