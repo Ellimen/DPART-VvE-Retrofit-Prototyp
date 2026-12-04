@@ -31,11 +31,11 @@ test("search and pagination preserve every record and clamp pages after filterin
   assert.deepEqual(rows, original);
 });
 
-test("quick PDF review bounds the list, folds sources and keeps the total selected count visible", () => {
+test("PDF review shows every proposal, keeps quick mode concise and retains the selected count", () => {
   const data = preview(), quick = renderPreview(data), detailed = renderPreview(data, "detailed");
-  assert.equal((quick.match(/class="import-candidate/g) ?? []).length, 8);
-  assert.equal((detailed.match(/class="import-candidate/g) ?? []).length, 10);
-  assert.match(quick, /25 of 25 selected/); assert.match(quick, /Page 1 of 4/);
+  assert.equal((quick.match(/class="import-candidate/g) ?? []).length, 25);
+  assert.equal((detailed.match(/class="import-candidate/g) ?? []).length, 25);
+  assert.match(quick, /25 of 25 selected/); assert.doesNotMatch(quick, /list-pager|Page \d+ of/);
   assert.ok(!quick.includes('class="proposal-evidence" open'));
   assert.doesNotMatch(detailed, /class="proposal-evidence" open/);
   assert.match(quick, /1 document check/); assert.ok(!quick.includes('class="review-notice" open'));
@@ -60,15 +60,15 @@ test("quick review keeps conflict and skipped counts prominent, with no alternat
   data.review = { skippedEntryCount: 12, skippedEntries: Array.from({ length: 12 }, () => ({ section: 1, pages: [1,2], path: "facts[2]", field: "summary", stage: "schema", issues: [{ path: "facts[2].quote", code: "too_big", message: "The source quote exceeds 240 characters." }] })) };
   const html = renderPreview(data);
   assert.match(html, /12 skipped proposals/); assert.match(html, /1 building field has/); assert.match(html, /Review alternatives/); assert.match(html, /0 of 2 selected/);
-  assert.equal((html.match(/source quote exceeds/g) ?? []).length, 5, "skipped details are paginated as well");
+  assert.equal((html.match(/source quote exceeds/g) ?? []).length, 12, "skipped details remain in one continuous list");
   assert.ok(!html.includes('type="checkbox" checked'));
 });
 
-test("large saved-record lists render bounded pages and keep detailed forms optional", () => {
+test("large saved-record lists show every record in either detail setting", () => {
   const rows = Array.from({ length: 100 }, (_, i) => ({ id: String(i), name: "Roof " + i }));
-  for (const [detailed, count] of [[false, 10], [true, 5]]) {
+  for (const [detailed, count] of [[false, 100], [true, 100]]) {
     const html = renderToStaticMarkup(h(RecordList, { rows, detailed, label: "Components", describe: r => r.name, children: r => h("article", { key: r.id }, r.name) }));
-    assert.equal((html.match(/<article>/g) ?? []).length, count); assert.match(html, /of 100/); assert.match(html, /Search Components/);
+    assert.equal((html.match(/<article>/g) ?? []).length, count); assert.doesNotMatch(html, /list-pager|Page \d+ of/); assert.match(html, /Search Components/);
   }
 });
 

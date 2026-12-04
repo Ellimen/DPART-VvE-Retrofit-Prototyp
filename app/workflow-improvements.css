@@ -1,0 +1,30 @@
+/* One place for current-step guidance, open checks and the actual chat composer. */
+.step-chat-slot { min-width:0; }
+.task-assistant .vivi-inline { display:block; width:100%; min-height:0; margin:0; padding:0; flex:none; }
+.task-assistant .vivi-inline .chat-layout { display:block; min-height:0; }
+.task-assistant .vivi-inline .chat-history { display:none; }
+.task-assistant .vivi-inline .chat-conversation { display:block; height:auto; min-height:0; padding:0; border:0; background:transparent; box-shadow:none; }
+.task-assistant .vivi-inline #chat-log { min-height:120px; max-height:min(420px,45dvh); overflow:auto; padding:10px 0; margin:0; }
+.task-assistant .vivi-inline #chat-log[hidden] { display:none; }
+.task-assistant .vivi-inline .chat-composer { padding-top:0; }
+.task-assistant .vivi-inline .chat-empty { padding:12px 0; }
+.inline-chat-toolbar { display:flex; justify-content:space-between; gap:12px; margin:5px 0 8px; font-size:12px; }
+.inline-chat-toolbar button { font-size:12px; }
+.task-assistant .completion-actions { margin:8px 0; }
+.task-assistant .assessment-completion { margin:8px 0 12px; }
+.task-assistant .completion-actions li { padding:10px 12px; }
+.task-assistant .vivi-inline #chat-form > label { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0); }
+.task-assistant .vivi-inline .chat-status:empty { display:none; }
+.field-hint { font-size:.8125rem; line-height:1.45; margin:5px 0 0; }
+.step-navigation { display:flex; justify-content:space-between; align-items:center; gap:16px; margin:28px 0 8px; padding-top:18px; border-top:1px solid var(--line); }
+.assessment-toolbar { position:static; }
+.proposal-alternatives { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); gap:12px; padding:12px; background:var(--phase-soft,#edf4fa); border-radius:10px; margin:10px 0; }
+.proposal-alternatives > .import-candidate { min-width:0; border:1px solid var(--line); border-radius:8px; background:white; padding:14px; }
+.proposal-alternatives .import-choice { flex-wrap:wrap; }
+.proposal-compact .proposal-value { display:block; overflow:visible; max-height:none; -webkit-line-clamp:unset; white-space:normal; }
+@media(max-width:600px) {
+  .step-navigation { flex-wrap:wrap; }
+  .step-navigation > * { flex:1; text-align:center; }
+  .proposal-alternatives { grid-template-columns:minmax(0,1fr); padding:8px; }
+  .task-assistant .vivi-inline #chat-log { max-height:50dvh; }
+}

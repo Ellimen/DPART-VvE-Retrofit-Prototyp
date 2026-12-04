@@ -76,11 +76,11 @@ test("energy comparisons preserve already imported records and clearly label new
   candidate = importCandidates(result, preview)[0]; assert.equal(field(candidate, "Consumption").current, "42"); assert.equal(field(candidate, "Consumption").effect, "Keep current"); assert.equal(candidate.selected, false);
 });
 
-test("Quick view shows existing component and maintenance values before opening their field comparisons", () => {
+test("Quick view shows current and proposed values while field comparisons stay in Detailed view", () => {
   const a = newAssessment(); a.components.push(savedComponent());
   const e = empty(); e.components = [component()];
-  let html = render(p(e), a); assert.match(html, /Current: Garage roof/); assert.match(html, /99 m²/); assert.match(html, /If selected:/); assert.match(html, /Fills empty fields only/); assert.ok(!html.includes('class="proposal-comparison" open'));
+  let html = render(p(e), a); assert.match(html, /Current: Garage roof/); assert.match(html, /99 m²/); assert.doesNotMatch(html, /If selected:|Compare fields|Value and sources|Show full value and sources/); assert.ok(!html.includes('class="proposal-comparison" open'));
   html = render(p(e), a, "detailed"); assert.doesNotMatch(html, /class="proposal-comparison" open/); assert.match(html, /<th scope="col">Current/); assert.match(html, /<th scope="col">From PDF/);
   e.components = []; e.maintenance = [work(null)]; a.maintenance = [{ id: "current", componentId: "", action: "Replace roof", year: 2030, cost: 12345, cycleYears: 10, source: "Current quotation" }];
-  html = render(p(e), a); assert.match(html, /Current: Replace roof/); assert.match(html, /12345/); assert.match(html, /does not replace it/);
+  html = render(p(e), a); assert.match(html, /Current: Replace roof/); assert.match(html, /12345/); assert.doesNotMatch(html, /If selected:|Compare fields/);
 });

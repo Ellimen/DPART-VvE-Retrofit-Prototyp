@@ -55,11 +55,11 @@ test("unavailable, incomplete and remote guidance produces an error instead of a
   assert.equal((await post(new Request("http://localhost/api/guidance", { method: "POST", headers: { "sec-fetch-site": "cross-site" }, body: "{}" }))).status, 403);
 });
 
-test("the step helper renders the current to-do and a direct contextual question field", async () => {
+test("step guidance supplies one shared slot for the actual chat", async () => {
   const { TaskAssistantCard } = await modules.load("app/task-assistant.tsx");
   const html = renderToStaticMarkup(h(TaskAssistantCard, { todo: "Check and save the roof insulation entry.", busy: false, error: "", manual: false, disabled: false, question: "Why is this needed?", onQuestion() {}, onSubmit() {}, onRefresh() {}, onOpen() {} }));
   assert.match(html, /Check and save the roof insulation entry/);
-  assert.match(html, /Ask Mr VvE about this step/);
-  assert.match(html, /Open chat/); assert.doesNotMatch(html, /Simulated AI/);
+  assert.match(html, /class="step-chat-slot"/);
+  assert.doesNotMatch(html, /step-question|task-assistant-question/); assert.doesNotMatch(html, /Simulated AI/);
   const db = openAssessmentDatabase(); try { assert.ok(draftTaskSummary(db.read()).length < 12001); } finally { db.close(); }
 });

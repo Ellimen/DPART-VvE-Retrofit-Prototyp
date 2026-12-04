@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import type { BuildingChangeReview } from "../lib/chat-changes-model";
 import { useAssessment } from "./assessment-state";
 
-export function ChatChanges({ id, busy }: { id: string; busy: boolean }) {
+export function ChatChanges({ id, busy, detail = "compact" }: { id: string; busy: boolean; detail?: "compact" | "detailed" }) {
   const { record, dirty, loading, saving, saveChatChanges } = useAssessment();
   const [preview, setPreview] = useState<BuildingChangeReview | null>(null);
   const [checked, setChecked] = useState<number[]>([]);
@@ -40,7 +40,7 @@ export function ChatChanges({ id, busy }: { id: string; busy: boolean }) {
         {preview.changes.map((change, i) => <article className="chat-change" key={i}>
           <label><input type="checkbox" checked={checked.includes(i)} onChange={event => setChecked(current => event.target.checked ? [...current, i] : current.filter(value => value !== i))} /><strong>{change.label}</strong></label>
           <div className="chat-change-values"><span><small>Current</small>{change.before}</span><span><small>Proposed</small>{change.after}</span></div>
-          <details><summary>Source: {change.source}</summary><blockquote>{change.quote}</blockquote></details>
+          {detail === "detailed" && <details><summary>Source: {change.source}</summary><blockquote>{change.quote}</blockquote></details>}
         </article>)}
       </fieldset>
       {dirty && <p role="status">Save or discard your edits in <a href="#assessment">1.3</a> before applying these changes.</p>}

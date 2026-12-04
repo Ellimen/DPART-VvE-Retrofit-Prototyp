@@ -28,6 +28,7 @@ function fromText(value: string): BuildingGroup | undefined {
 }
 
 export function componentGroup(component: Component): BuildingGroup {
+  if (component.group) return component.group;
   if (component.kind === "Roof") return "roof";
   if (component.kind === "Heating" || component.kind === "Ventilation") return "installations";
   // An explicit location distinguishes e.g. interior from exterior painting.
@@ -41,7 +42,25 @@ export function componentGroup(component: Component): BuildingGroup {
 export function maintenanceGroup(item: Maintenance, components: Component[]): BuildingGroup {
   const component = components.find(row => row.id === item.componentId);
   // The actual component link takes precedence over words in the work description.
-  return component ? componentGroup(component) : fromText(item.action) ?? "other";
+  return component ? componentGroup(component) : item.group ?? fromText(item.action) ?? "other";
+}
+
+export const groupExamples: Record<BuildingGroup, string> = {
+  roof: "Roof coverings, gutters and chimneys",
+  exterior: "Facades, exterior painting, windows and balconies",
+  interior: "Internal walls, shared halls, stairs and floor finishes",
+  installations: "Heating, ventilation, lifts and electrical systems",
+  structure: "Foundations, structural frames, beams and columns",
+  grounds: "Gardens, paving, fences, courtyards and outdoor areas",
+  other: "General work or parts that do not fit another category",
+};
+
+/** New records inherit the open filter; their technical type remains separate. */
+export function newComponentInGroup(group: GroupFilter, id: string): Component {
+  return { id, name: "", kind: group === "roof" ? "Roof" : "Other", ...(group === "all" ? {} : { group }), location: "", areaM2: null, condition: null, insulation: "", source: "", status: "To check", notes: "" };
+}
+export function newMaintenanceInGroup(group: GroupFilter, id: string): Maintenance {
+  return { id, ...(group === "all" ? {} : { group }), componentId: "", action: "", year: null, cost: null, cycleYears: null, source: "" };
 }
 
 export function filterByGroup<T>(rows: T[], selected: GroupFilter, group: (row: T) => BuildingGroup): T[] {

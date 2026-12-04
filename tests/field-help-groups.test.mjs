@@ -75,14 +75,15 @@ test("sidebar group controls expose totals and send selections without submittin
   }
 });
 
-test("switching from a group to All can show a newly added entry beyond the first page", () => {
+test("continuous lists keep the first and newest entries visible without paging", () => {
   const rows = Array.from({ length: 24 }, (_, i) => component("roof-" + i, "Roof " + i, "Roof"));
   rows.push(component("new-entry", "New component"));
   const all = filterByGroup(rows, "all", componentGroup);
   for (const detailed of [false, true]) {
     const html = renderToStaticMarkup(h(RecordList, { rows: all, detailed, label: "Components", initialRowId: "new-entry", describe: row => row.name, children: row => h("p", { key: row.id }, row.name) }));
     assert.match(html, /New component/);
-    assert.doesNotMatch(html, />Roof 0</);
+    assert.match(html, />Roof 0</);
+    assert.doesNotMatch(html, /list-pager/);
   }
 });
 

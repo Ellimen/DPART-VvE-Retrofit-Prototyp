@@ -1,5 +1,6 @@
 "use client";
 
+import { createPortal } from "react-dom";
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import {
   chatContext, chatFileExtensions, chatStorageKey, emptyChat, isChatAttachment, jsonLines,
@@ -16,7 +17,8 @@ import { focusAfterRender } from "./project-ui";
 type Configuration = { configured: boolean; model: string; message?: string; webConfigured?: boolean };
 const prompts = ["What do you know about our building?", "Explain my current step.", "Which information is still missing?"];
 
-export function VveChat({ hidden, view = "chat", detail = "compact", floating = false, focus = "", unsaved = false, onClose, questionRequest, currentTodo = "", draftSummary = "", onBusyChange }: {
+export function VveChat({ hidden, view = "chat", detail = "compact", floating = false, focus = "", unsaved = false, onClose, questionRequest, currentTodo = "", draftSummary = "", onBusyChange, inline = false, inlineTarget, expanded = true, onExpand }: {
+    inline?: boolean; inlineTarget?: HTMLElement | null; expanded?: boolean; onExpand?: () => void;
     hidden: boolean; view?: string; detail?: "compact" | "detailed"; floating?: boolean;
     focus?: string; unsaved?: boolean; onClose?: () => void;
     questionRequest?: StepQuestion | null; currentTodo?: string; draftSummary?: string; onBusyChange?: (busy: boolean) => void;
@@ -134,6 +136,7 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
   }
 
   async function sendQuestion(text: string, retry = false) {
+    onExpand?.();
     const question = text.trim();
     if ((!question && !attachments.length && !retry) || pending.current || fileRead.current || !loaded || !configuration?.configured) return;
     if (question.length > maxChatUserChars) {
@@ -195,10 +198,11 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
   }
 
 
-  return <section id="chat" className={"view vivi-chat" + (floating ? " vivi-floating" : "")} aria-labelledby="chat-title" hidden={hidden}
+  const content = <section id="chat" translate="no" className={"view vivi-chat" + (floating ? " vivi-floating" : "") + (inline ? " vivi-inline" : "")} aria-labelledby="chat-title" hidden={hidden}
     onDragOver={event => { if (event.dataTransfer.types.includes("Files")) event.preventDefault(); }}
     onDrop={event => { if (event.dataTransfer.files.length) { event.preventDefault(); void uploadFiles(Array.from(event.dataTransfer.files)); } }}
     onKeyDown={event => { if (floating && event.key === "Escape") { onClose?.(); event.stopPropagation(); } }}>
+    {inline && <div className="inline-chat-toolbar"><button type="button" className="quiet" onClick={() => expanded ? onClose?.() : onExpand?.()} aria-expanded={expanded} aria-controls="chat-log">{expanded ? "Hide conversation" : "Show conversation"}</button><a className="quiet" href="#chat">Open full chat</a></div>}
     {floating && <div className="vivi-panel-toolbar"><a href="#chat">Open full chat</a><button type="button" className="quiet" onClick={onClose}>Close Mr VvE</button></div>}
     <h1 id="chat-title" className={floating ? "floating-chat-title" : "sr-only"} tabIndex={-1}>Mr VvE</h1>
     <div className="chat-layout">
@@ -211,7 +215,7 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
       <section className="card chat-conversation" aria-labelledby="thread-title">
         {!configuration?.configured && <div className="chat-connection"><span role="status">{checking ? "Connecting…" : configuration?.message || "Connecting…"}</span><button type="button" className="quiet" disabled={checking || busy} onClick={() => void checkConfiguration()}>Try again</button></div>}
         <h2 id="thread-title" className="sr-only" tabIndex={-1}>{currentThread.title}</h2>
-        <div id="chat-log" ref={logRef} role="log" aria-label="Conversation" aria-live="off" onScroll={() => { const log = logRef.current; if (log) followLatest.current = log.scrollHeight - log.clientHeight - log.scrollTop < 60; }}>
+        <div id="chat-log" hidden={inline && !expanded && !busy} ref={logRef} role="log" aria-label="Conversation" aria-live="off" onScroll={() => { const log = logRef.current; if (log) followLatest.current = log.scrollHeight - log.clientHeight - log.scrollTop < 60; }}>
           {currentThread.messages.length ? currentThread.messages.map(message => (
             <div key={message.id} className={"message " + (message.role === "user" ? "question" : "answer")}>
               <span className="message-author">{message.role === "user" ? "You" : "Mr VvE"}</span>
@@ -223,16 +227,16 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
                   {source.url && /^https?:\/\//i.test(source.url) ? <a href={source.url} target="_blank" rel="noopener noreferrer">{source.title}</a> : source.title}
                 </li>)}</ul>
               </details> : null}
-              {message.role === "assistant" && message.changeId && <ChatChanges id={message.changeId} busy={busy || reading} />}
+              {message.role === "assistant" && message.changeId && <ChatChanges id={message.changeId} busy={busy || reading} detail={detail} />}
               {message.status === "stopped" && <small>Response stopped</small>}
               {message.status === "error" && <small>Response incomplete</small>}
             </div>
           )) : <div className="chat-empty"><h3>How can I help with your VvE?</h3><p className="muted">Ask about this screen or your building.</p></div>}
         </div>
         <div className="chat-composer">
-          {!currentThread.messages.length && !attachments.length && <div className="suggestions" aria-label="Example questions">{prompts.map(prompt => <button key={prompt} className="secondary" type="button" disabled={busy || reading || !configuration?.configured || !loaded} onClick={() => void sendQuestion(prompt)}>{prompt}</button>)}</div>}
+          {!inline && !currentThread.messages.length && !attachments.length && <div className="suggestions" aria-label="Example questions">{prompts.map(prompt => <button key={prompt} className="secondary" type="button" disabled={busy || reading || !configuration?.configured || !loaded} onClick={() => void sendQuestion(prompt)}>{prompt}</button>)}</div>}
           {error && <p className="form-error chat-error" role="alert">{error}</p>}
-          <p className="muted chat-status" role="status" aria-live="polite">{reading ? "Reading attachment…" : busy ? "Preparing response…" : notice}</p>
+          <p className="muted chat-status" role="status" aria-live="polite"><span>{reading ? "Reading attachment…" : busy ? "Preparing response…" : notice}</span></p>
           {!busy && !reading && canRetry && <button className="quiet" type="button" disabled={!configuration?.configured} onClick={() => void sendQuestion("", true)}>Retry answer</button>}
 
           <form id="chat-form" onSubmit={submitQuestion}>
@@ -273,4 +277,5 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
       </section>
     </div>
   </section>;
+  return inline && inlineTarget ? createPortal(content, inlineTarget) : content;
 }

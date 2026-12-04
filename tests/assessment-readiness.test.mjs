@@ -71,16 +71,16 @@ test("the checklist explains remaining fields and exposes section actions withou
   assert.doesNotMatch(html, /Checks reflect your current entries/);
   record.energy[0].periodEnd = "2025-12-31";
   const ready = renderToStaticMarkup(h(AssessmentCompletion, { checks: assessmentReadiness(record), complete: false, dirty: false, saving: false, onOpen() {} }));
-  assert.match(ready, /Ready to complete 1.3/);
+  assert.equal(ready, "", "completed checks do not repeat the guidance status");
   assert.doesNotMatch(ready, /Still needed:|Open Energy/);
 });
 
-test("opening a check can reveal a later page while keeping pagination bounded", async () => {
+test("opening a check can reach any entry in a continuous list", async () => {
   const { RecordList } = await modules.load("app/record-list.tsx");
   const rows = Array.from({ length: 25 }, (_, i) => ({ id: "reading-" + i }));
   const html = renderToStaticMarkup(h(RecordList, { rows, detailed: false, initialRowId: "reading-22", label: "Energy", describe: row => row.id, children: row => h("article", { key: row.id }, row.id) }));
-  assert.match(html, /Page 3 of 3/);
+  assert.doesNotMatch(html, /Page \d+ of|list-pager/);
   assert.match(html, /reading-22/);
-  assert.doesNotMatch(html, />reading-0</);
-  assert.equal((html.match(/<article>/g) ?? []).length, 5);
+  assert.match(html, />reading-0</);
+  assert.equal((html.match(/<article>/g) ?? []).length, 25);
 });

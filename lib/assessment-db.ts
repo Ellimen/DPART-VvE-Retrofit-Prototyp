@@ -49,6 +49,16 @@ export function openAssessmentDatabase(path = process.env.VVE_DATABASE_PATH ?? j
       FOREIGN KEY(building_id, component_id) REFERENCES components(building_id, id)
     ) STRICT;`);
 
+  // Preserve existing records while adding optional, explicit navigation categories.
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    for (const table of ["components", "maintenance"]) {
+      const columns = db.prepare(`PRAGMA table_info(${table})`).all();
+      if (!columns.some(column => column.name === "category")) db.exec(`ALTER TABLE ${table} ADD COLUMN category TEXT NOT NULL DEFAULT ''`);
+    }
+    db.exec("COMMIT");
+  } catch (error) { db.exec("ROLLBACK"); db.close(); throw error; }
+
   function writeRows(a: Assessment) {
     const b = a.building;
     db.prepare(`INSERT INTO buildings VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -62,10 +72,10 @@ export function openAssessmentDatabase(path = process.env.VVE_DATABASE_PATH ?? j
       b.assessmentSource, b.maintenancePlan, b.maintenanceSource, b.energyAdvice, b.energyAdviceSource, b.revision, Number(b.isExample), b.updatedAt,
     );
     for (const table of ["maintenance", "energy_records", "building_notes", "building_properties", "components"]) db.prepare(`DELETE FROM ${table} WHERE building_id = ?`).run(b.id);
-    const component = db.prepare("INSERT INTO components VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
-    for (const r of a.components) component.run(r.id, b.id, r.name, r.kind, r.location, r.areaM2, r.condition, r.insulation, r.source, r.status, r.notes);
-    const maintenance = db.prepare("INSERT INTO maintenance VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
-    for (const r of a.maintenance) maintenance.run(r.id, b.id, r.componentId || null, r.action, r.year, r.cost, r.cycleYears, r.source);
+    const component = db.prepare("INSERT INTO components (id,building_id,name,kind,location,area_m2,condition,insulation,source,status,notes,category) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    for (const r of a.components) component.run(r.id, b.id, r.name, r.kind, r.location, r.areaM2, r.condition, r.insulation, r.source, r.status, r.notes, r.group ?? "");
+    const maintenance = db.prepare("INSERT INTO maintenance (id,building_id,component_id,action,year,cost,cycle_years,source,category) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
+    for (const r of a.maintenance) maintenance.run(r.id, b.id, r.componentId || null, r.action, r.year, r.cost, r.cycleYears, r.source, r.group ?? "");
     const energy = db.prepare("INSERT INTO energy_records VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
     for (const r of a.energy) energy.run(r.id, b.id, r.carrier, r.amount, r.unit, r.periodStart, r.periodEnd, r.scope, r.source, r.status);
     const note = db.prepare("INSERT INTO building_notes VALUES (?, ?, ?, ?, ?)");
@@ -93,14 +103,14 @@ export function openAssessmentDatabase(path = process.env.VVE_DATABASE_PATH ?? j
       maintenance_plan AS maintenancePlan, maintenance_source AS maintenanceSource, energy_advice AS energyAdvice,
       energy_advice_source AS energyAdviceSource, revision, is_example AS isExample, updated_at AS updatedAt
       FROM buildings WHERE id = ?`).get(buildingId)!;
-    const components = db.prepare("SELECT id, name, kind, location, area_m2 AS areaM2, condition, insulation, source, status, notes FROM components WHERE building_id = ? ORDER BY rowid").all(buildingId);
-    const maintenance = db.prepare("SELECT id, COALESCE(component_id, '') AS componentId, action, year, cost, cycle_years AS cycleYears, source FROM maintenance WHERE building_id = ? ORDER BY rowid").all(buildingId);
+    const components = db.prepare("SELECT id, name, kind, location, area_m2 AS areaM2, condition, insulation, source, status, notes, category FROM components WHERE building_id = ? ORDER BY rowid").all(buildingId);
+    const maintenance = db.prepare("SELECT id, COALESCE(component_id, '') AS componentId, action, year, cost, cycle_years AS cycleYears, source, category FROM maintenance WHERE building_id = ? ORDER BY rowid").all(buildingId);
     const energy = db.prepare("SELECT id, carrier, amount, unit, period_start AS periodStart, period_end AS periodEnd, scope, source, status FROM energy_records WHERE building_id = ? ORDER BY rowid").all(buildingId);
     const notes = db.prepare("SELECT id, COALESCE(component_id, '') AS componentId, text, source FROM building_notes WHERE building_id = ? ORDER BY rowid").all(buildingId);
     const properties = db.prepare("SELECT id, COALESCE(component_id, '') AS componentId, name, value_text AS valueText, value_number AS valueNumber, unit, source FROM building_properties WHERE building_id = ? ORDER BY rowid").all(buildingId);
     return {
       building: { ...b, isExample: Boolean(b.isExample) },
-      components: components.map((r) => ({ ...r })), maintenance: maintenance.map((r) => ({ ...r })),
+      components: components.map(({ category, ...r }) => ({ ...r, ...(category ? { group: category } : {}) })), maintenance: maintenance.map(({ category, ...r }) => ({ ...r, ...(category ? { group: category } : {}) })),
       energy: energy.map((r) => ({ ...r })), notes: notes.map((r) => ({ ...r })), properties: properties.map((r) => ({ ...r })),
     } as unknown as Assessment;
   }

@@ -4,10 +4,12 @@ export const fieldHelpGuides = [
   { id: "help-energy-unit", title: "Energy consumption and units: meaning and where to find them", text: "kWh means kilowatt-hour, an amount of energy: a 1 kW appliance running for 1 hour uses 1 kWh. kW is power, not consumption. 1 MWh = 1000 kWh. Gas may be recorded in cubic metres (m³); do not change a unit without converting the amount and do not assume a fixed gas conversion. Find consumption on the supplier's annual bill (jaarafrekening), meter portal or dated meter readings; the VvE manager can provide communal bills. Use the actual consumption, not the monthly payment in euros. Copy the unit, start and end dates and identify whether the record covers communal installations, apartments or the whole building. For matching meter readings, end minus start gives use, subject to meter changes and separate import/export registers. If unsure, leave the value unknown and check the bill. Reference: https://consument.acm.nl/elektriciteit-en-gas/wat-betaal-ik-voor-mijn-energie/de-energierekening" },
 ] as const;
 
-export type FieldHelpTopic = "energy-label" | "condition" | "energy-unit";
+export type FieldHelpTopic = "energy-label" | "condition" | "energy-unit" | "component-link" | "category";
 export type AskFieldHelp = (question: string) => void;
 
 const questions: Record<FieldHelpTopic, string> = {
+  "component-link": "What does Applies to which component mean, and where does this list come from? Explain how linking maintenance to a component determines its category, and when to choose Whole building.",
+  category: "What do the building categories mean, especially Grounds, and how do I assign a component or maintenance item to the right category? Explain how Category differs from Component type.",
   "energy-label": "What does the Dutch energy label mean, and how can I find the right label for this building or its apartments? Explain what to enter if no label is available.",
   condition: "What does the NEN 2767 condition score (1-6) mean, and where can I find a reliable score for this component? Explain what to enter if no inspection score is available.",
   "energy-unit": "What does this energy unit mean, especially kWh, and where can I find the correct consumption value? Explain which value, unit, period and scope to copy from my bill.",

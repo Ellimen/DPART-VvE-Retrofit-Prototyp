@@ -4,7 +4,7 @@ import { openAssessmentDatabase } from "./assessment-db.ts";
 import { ChatBodyLimitError, readChatBody } from "./chat-body.ts";
 import { checkLocalModel, defaultLocalModel, type LocalImportOptions } from "./mjop-local.ts";
 import { phases, feasibilitySteps } from "../app/prototype.ts";
-import { taskSnapshot, noOpenTasks } from "./task-context.ts";
+import { taskSnapshot, noOpenTasks, assessmentTaskStatus, draftCompletionChecks } from "./task-context.ts";
 
 const views = ["assessment", "feasibility-1", "feasibility-2", "feasibility-3", "feasibility-4", "feasibility-5"] as const;
 const input = z.strictObject({ view: z.enum(views), detail: z.enum(["compact", "detailed"]), completed: z.array(z.enum(["2.1.1", "2.1.2", "2.1.3", "2.1.4", "2.1.5"])).max(5), dirty: z.boolean(), draftSummary: z.string().max(12000).optional() });
@@ -26,6 +26,9 @@ export function createTaskGuidance(options: LocalImportOptions = {}) {
       const complete = data.view === "assessment" ? assessmentComplete && !data.dirty : data.completed.includes(step.id as typeof data.completed[number]);
       if (complete) return Response.json({ todo: noOpenTasks, key: "complete:" + data.view + ":" + record.building.revision }, { headers });
       const snapshot = taskSnapshot(record);
+      const currentChecks = data.dirty ? draftCompletionChecks(data.draftSummary) : snapshot.completionChecks;
+      const fixedTodo = data.view === "assessment" && currentChecks ? assessmentTaskStatus(currentChecks, data.dirty, assessmentComplete) : null;
+      if (fixedTodo !== null) return Response.json({ todo: fixedTodo, key: "status:" + data.view + ":" + record.building.revision + ":" + data.dirty }, { headers });
       const scope = {
         assessment: "Only enter and check building details in 1.3. Use its completionChecks. An MJOP and all source fields are optional.",
         "feasibility-1": "Only review the recorded building condition, energy information and open technical checks. Do not assign tasks from defining or comparing scenarios.",
@@ -34,7 +37,7 @@ export function createTaskGuidance(options: LocalImportOptions = {}) {
         "feasibility-4": "Only compare indicative scenario costs and energy benefits, including assumptions and uncertainty. Do not assign building-data entry, technical checks, finance applications or decision-brief tasks.",
         "feasibility-5": "Only prepare this scenario decision brief and its open questions. Do not assign building-data entry or work from other steps, and do not claim a vote has occurred.",
       }[data.view];
-      const saved = data.view === "assessment" ? snapshot : { ...snapshot, completionChecks: [], gaps: data.view === "feasibility-1" ? snapshot.gaps : [], gapCount: data.view === "feasibility-1" ? snapshot.gapCount : 0 };
+      const saved = data.view === "assessment" ? { ...snapshot, gaps: [], gapCount: 0, completionChecks: currentChecks ?? snapshot.completionChecks } : { ...snapshot, completionChecks: [], gaps: data.view === "feasibility-1" ? snapshot.gaps : [], gapCount: data.view === "feasibility-1" ? snapshot.gapCount : 0 };
       const context = {
         step, detail: data.detail, completed: [...new Set(data.completed)].sort(),
         currentStepMarkedComplete: data.view === "assessment" ? assessmentComplete : data.completed.includes(step.id as typeof data.completed[number]),

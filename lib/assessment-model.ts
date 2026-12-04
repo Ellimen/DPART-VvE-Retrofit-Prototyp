@@ -1,3 +1,5 @@
+import { buildingGroups, type BuildingGroup } from "./assessment-groups.ts";
+
 export const maintenancePlanLabel = "Multi-year maintenance plan (MJOP)";
 export type MjopAvailability = "yes" | "no" | "later";
 
@@ -9,11 +11,13 @@ export const energyScopes = ["Whole building", "Communal installations", "Apartm
 export const evidenceStatuses = ["Documented", "Estimated", "To check"] as const;
 
 export type Component = {
+  group?: BuildingGroup;
   id: string; name: string; kind: typeof componentKinds[number]; location: string;
   areaM2: number | null; condition: number | null; insulation: string;
   source: string; status: typeof evidenceStatuses[number]; notes: string;
 };
 export type Maintenance = {
+  group?: BuildingGroup;
   id: string; componentId: string; action: string; year: number | null;
   cost: number | null; cycleYears: number | null; source: string;
 };
@@ -119,6 +123,7 @@ export function parseAssessment(input: unknown): Assessment {
   const revision = number(b.revision, "revision", 0, Number.MAX_SAFE_INTEGER, true);
   if (revision === null) throw new ValidationError("A revision is required.");
   const components = rows(root.components, (r): Component => ({
+    ...(r.group === undefined || r.group === "" ? {} : { group: choice(r.group, buildingGroups.map(group => group.id), "component category") }),
     id: r.id as string, name: text(r.name, "component name", true, 200), kind: choice(r.kind, componentKinds, "component type"),
     location: text(r.location, "component location", false, 300), areaM2: number(r.areaM2, "component area"), condition: number(r.condition, "condition score (1–6)", 1, 6, true),
     insulation: text(r.insulation, "insulation"), source: text(r.source, "component source"), status: choice(r.status, evidenceStatuses, "evidence status"), notes: text(r.notes, "component notes"),
@@ -139,7 +144,7 @@ export function parseAssessment(input: unknown): Assessment {
       revision, isExample: false, updatedAt: "",
     },
     components,
-    maintenance: rows(root.maintenance, (r): Maintenance => ({ id: r.id as string, componentId: componentId(r.componentId), action: text(r.action, "maintenance action", true, 300), year: number(r.year, "maintenance year", 1900, 2300, true), cost: number(r.cost, "maintenance cost"), cycleYears: number(r.cycleYears, "maintenance cycle", 1, 200, true), source: text(r.source, "maintenance source") })),
+    maintenance: rows(root.maintenance, (r): Maintenance => ({ ...(r.group === undefined || r.group === "" ? {} : { group: choice(r.group, buildingGroups.map(group => group.id), "maintenance category") }), id: r.id as string, componentId: componentId(r.componentId), action: text(r.action, "maintenance action", true, 300), year: number(r.year, "maintenance year", 1900, 2300, true), cost: number(r.cost, "maintenance cost"), cycleYears: number(r.cycleYears, "maintenance cycle", 1, 200, true), source: text(r.source, "maintenance source") })),
     energy: rows(root.energy, (r): EnergyRecord => {
       const periodStart = date(r.periodStart, "energy period start"), periodEnd = date(r.periodEnd, "energy period end");
       if (periodStart && periodEnd && periodEnd < periodStart) throw new ValidationError("Energy period end must follow its start.");

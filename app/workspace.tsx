@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { VveChat } from "./chat";
 import { TaskAssistant, type StepQuestion } from "./task-assistant";
 import { draftTaskSummary } from "../lib/task-context";
@@ -156,6 +156,7 @@ function WorkspaceContent() {
   const [state, setState] = useState(initialProject);
   const [loaded, setLoaded] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
+  const [assistantTarget, setAssistantTarget] = useState<HTMLDivElement | null>(null);
   const [chatFocus, setChatFocus] = useState("");
   const [chatBusy, setChatBusy] = useState(false);
   const [stepQuestion, setStepQuestion] = useState<StepQuestion | null>(null);
@@ -204,7 +205,8 @@ function WorkspaceContent() {
   const hasTaskAssistant = view === "assessment" || feasibilitySteps.some(step => step.view === view);
   function openChat() { setChatOpen(true); requestAnimationFrame(() => document.getElementById("chat-input")?.focus()); }
   function askQuestion(text: string) { setStepQuestion({ id: crypto.randomUUID(), text }); openChat(); }
-  const assistant = hasTaskAssistant ? <TaskAssistant key={view} view={view} state={state} paused={chatBusy} onTodo={setCurrentTodo} onOpen={openChat} onAsk={askQuestion} /> : undefined;
+  const renderAssistant = (children?: ReactNode) => <TaskAssistant key={view} view={view} state={state} paused={chatBusy} onTodo={setCurrentTodo} chatSlot={setAssistantTarget}>{children}</TaskAssistant>;
+  const assistant = hasTaskAssistant ? renderAssistant() : undefined;
 
   return (
     <>
@@ -238,7 +240,7 @@ function WorkspaceContent() {
       }}>
         {view === "dashboard" && <Dashboard state={state} />}
         {view === "workflow" && <Workflow completed={state.completed} />}
-        {view === "assessment" && <BuildingAssessment detail={state.detail} assistant={assistant} onAskField={text => { setChatFocus("Step 1.3 field help"); askQuestion(text); }} />}
+        {view === "assessment" && <BuildingAssessment detail={state.detail} assistant={renderAssistant} onAskField={text => { setChatFocus("Step 1.3 field help"); askQuestion(text); }} />}
         {view !== "dashboard" && view !== "workflow" && view !== "chat" && view !== "assessment" && (
           <Feasibility key={view} view={view} state={state}
             assistant={assistant}
@@ -246,7 +248,7 @@ function WorkspaceContent() {
             onReset={() => setState((current) => ({ ...current, completed: [] }))}
           />
         )}
-        <VveChat hidden={view !== "chat" && !chatOpen} view={view === "chat" ? lastTask : view} detail={state.detail} floating={view !== "chat"} focus={chatFocus} unsaved={dirty} onClose={() => setChatOpen(false)} questionRequest={stepQuestion} currentTodo={currentTodo} draftSummary={dirty ? draftTaskSummary(draft) : ""} onBusyChange={setChatBusy} />
+        <VveChat inline={hasTaskAssistant} inlineTarget={hasTaskAssistant ? assistantTarget : null} expanded={chatOpen} onExpand={openChat} hidden={view !== "chat" && !hasTaskAssistant && !chatOpen} view={view === "chat" ? lastTask : view} detail={state.detail} floating={view !== "chat" && !hasTaskAssistant} focus={chatFocus} unsaved={dirty} onClose={() => setChatOpen(false)} questionRequest={stepQuestion} currentTodo={currentTodo} draftSummary={dirty ? draftTaskSummary(draft) : ""} onBusyChange={setChatBusy} />
       </main>
       <Dialog id="preferences" title="Settings" dialogRef={settingsDialog}>
         <fieldset>
