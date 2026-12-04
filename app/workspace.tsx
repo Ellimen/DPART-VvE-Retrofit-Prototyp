@@ -8,10 +8,11 @@ import { Feasibility } from "./feasibility";
 import { BuildingAssessment } from "./assessment";
 import { AssessmentProvider, useAssessment } from "./assessment-state";
 import {
-  feasibilitySteps, initialProject, nextStep, phases, resolveView, workflowNotes,
+  feasibilitySteps, initialProject, nextStep, nextWorkspaceStep, phases, resolveView, workflowNotes,
   type ProjectState, type StepId, type View,
 } from "./prototype";
 import { Icon, phaseIcons } from "./icons";
+import { energyLabelState } from "../lib/energy-label";
 import { Dialog } from "./project-ui";
 import { guidance, project } from "./story";
 
@@ -37,46 +38,42 @@ function readProject(): ProjectState {
   }
 }
 
-function Dashboard({ state }: { state: ProjectState }) {
-  const next = nextStep(state.completed);
-  const { record } = useAssessment();
+export function Dashboard({ state }: { state: ProjectState }) {
+  const { record, loading, assessmentComplete } = useAssessment();
+  const next = nextWorkspaceStep(assessmentComplete, state.completed);
   const building = record?.building;
 
   return (
     <section id="dashboard" className="view" aria-labelledby="dashboard-title">
-      <p className="eyebrow">{building?.name ?? project.name} · {building?.city ?? project.city}</p>
+      <p className="eyebrow">{[building?.name, building?.city].filter(Boolean).join(" · ") || "Your building"}</p>
       <h1 id="dashboard-title" tabIndex={-1}>Dashboard</h1>
       <div className="dashboard-project">
         <article className="project-hero">
           <div className="project-intro">
             <span className="status demo">{building?.isExample === false ? "Building record" : "Fictional example"}</span>
-            <h2>Prepare your building renovation</h2>
-            <p>Record the building’s condition in 1.3, then use the saved information to start the feasibility study in 2.1.</p>
-            <a className="secondary" href="#assessment">Open 1.3 Assess the building</a>{" "}
+            <h2>Your building overview</h2>
+            <p>Building information and renovation progress in one place.</p>
             <a className="primary" href="#workflow">Open project workflow</a>
           </div>
           <dl className="project-facts">
             <div><dt>Homes</dt><dd>{building ? building.homes ?? "Unknown" : "Loading…"}</dd></div>
             <div><dt>Building record</dt><dd>{record ? record.components.length + " components" : "Loading…"}</dd></div>
-            <div><dt>Current step</dt><dd>2.1 Study feasibility</dd></div>
+            <div><dt>Recorded energy label</dt><dd>{record ? energyLabelState(record).display || "Unknown" : "Loading…"}</dd></div>
           </dl>
         </article>
         <section className="card dashboard-next" aria-labelledby="dashboard-next-title">
           <div className="row">
-            <h2 id="dashboard-next-title">Your next to-do</h2>
-            <span className="status">{state.completed.length} / {feasibilitySteps.length} done</span>
+            <h2 id="dashboard-next-title">Next open step</h2>
           </div>
-          {next ? (
+          {loading || !record ? <p role="status">Loading your next step…</p> : next ? (
             <>
               <h3>{next.id} · {next.title}</h3>
-              <p>{state.delivery === "auto" && state.detail === "detailed" ? guidance[next.id] : next.description}</p>
-              <a className="quiet" href={"#" + next.view}>Open {next.id}</a>
+              <p>{next.description}</p>
+              <a className="quiet" href={"#" + next.view}>Open step</a>
             </>
           ) : (
             <>
-              <h3>Review the D2 decision brief</h3>
-              <p>All five feasibility substeps are marked complete. Review the proposal and open checks before the owners’ meeting.</p>
-              <a className="quiet" href="#feasibility-5">Open the decision brief</a>
+              <p>No open steps in the current workspace.</p>
             </>
           )}
         </section>
@@ -149,7 +146,6 @@ export function Workflow({ completed }: { completed: StepId[] }) {
         {workflowNotes.map((note) => (
           <div key={note.title}><h2>{note.title}</h2><p>{note.text}</p></div>
         ))}
-        <p className="muted">Process source · The VvE renovation process (T3), pp. 1–3.</p>
       </aside>
     </section>
   );

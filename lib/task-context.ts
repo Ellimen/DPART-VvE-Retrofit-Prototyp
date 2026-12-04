@@ -1,5 +1,6 @@
 import { missingAssessmentInfo, type Assessment } from "./assessment-model.ts";
 import { splitAssessmentNotes } from "./assessment-notes.ts";
+import { energyLabelState } from "./energy-label.ts";
 import { assessmentReadiness } from "./assessment-readiness.ts";
 
 export const noOpenTasks = "No to-dos open for this step.";
@@ -13,7 +14,7 @@ export function taskSnapshot(record: Assessment) {
   if (record.building.homes === null) gaps.unshift("Number of homes is unknown.");
   if (record.building.floorAreaM2 === null) gaps.push("Usable floor area is unknown.");
   return {
-    building, gaps: gaps.slice(0, 20), gapCount: gaps.length, completionChecks: assessmentReadiness(record),
+    building: { ...building, recordedEnergyLabel: energyLabelState(record).display || null }, gaps: gaps.slice(0, 20), gapCount: gaps.length, completionChecks: assessmentReadiness(record),
     counts: { components: record.components.length, maintenance: record.maintenance.length, energy: record.energy.length, notes: splitAssessmentNotes(record).notes.length, properties: record.properties.length },
     components: record.components.slice(0, 12).map(row => ({ name: row.name, kind: row.kind, condition: row.condition, insulation: row.insulation.slice(0, 300), status: row.status, source: row.source.slice(0, 200) })),
     energy: record.energy.slice(0, 6),

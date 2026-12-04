@@ -7,6 +7,7 @@ import {
 } from "../lib/assessment-model";
 import { assessmentReadiness, type AssessmentCheck, type AssessmentTarget } from "../lib/assessment-readiness";
 import { useAssessment } from "./assessment-state";
+import { energyLabels, energyLabelState, isEnergyLabelProperty, withEnergyLabel } from "../lib/energy-label";
 import { splitAssessmentNotes } from "../lib/assessment-notes";
 import { MjopIntake } from "./mjop-intake";
 import { MjopImport } from "./mjop-import";
@@ -50,11 +51,9 @@ export function AssessmentCompletion({ checks, complete, dirty, saving, onOpen }
   return <details className="assessment-completion" open={remaining.length > 0}>
     <summary>{complete ? "1.3 completed" : remaining.length ? `Before completing 1.3 · ${remaining.length} ${remaining.length === 1 ? "check" : "checks"} remaining` : dirty ? "All required details entered · save your changes" : "Ready to complete 1.3"}</summary>
     {remaining.length > 0 && <ul className="completion-actions">{remaining.map(check => <li key={check.id}>
-      <div><strong>{check.label}</strong><p>{check.help}</p><p className="completion-missing">Still needed: {check.missing.join(", ")}.</p></div>
+      <div><strong>Add {check.missing.map(field => field[0].toLowerCase() + field.slice(1)).join(", ")}</strong></div>
       <button type="button" className="secondary" disabled={saving} onClick={() => onOpen(check.target)}>Open {check.target.section}</button>
     </li>)}</ul>}
-    {checks.some(check => check.done) && <p className="muted completion-done">✓ {checks.filter(check => check.done).map(check => check.label).join(" · ")}</p>}
-    {dirty && <p role="status">Checks reflect your current entries. Save building data before completing 1.3.</p>}
   </details>;
 }
 
@@ -103,6 +102,9 @@ export function BuildingAssessment({ detail = "compact", assistant }: { detail?:
   }
 
   const visibleNotes = draft ? splitAssessmentNotes(draft) : { notes: [], buildingEvidence: [] };
+  const label = draft ? energyLabelState(draft) : null;
+  const buildingEvidence = [...visibleNotes.buildingEvidence, ...(label?.rows ?? []).filter(row => row.source.trim()).map(row => ({ id: "label-source-" + row.id, text: "Energy label: " + row.valueText, source: row.source }))];
+  const extraProperties = draft?.properties.filter(row => label?.multiple || !isEnergyLabelProperty(row)) ?? [];
   const b = draft?.building;
   const checks = draft ? assessmentReadiness(draft) : [];
   const ready = checks.length > 0 && checks.every(check => check.done);
@@ -122,7 +124,7 @@ export function BuildingAssessment({ detail = "compact", assistant }: { detail?:
         <fieldset className="assessment-editable" disabled={saving}><legend className="sr-only">Building assessment</legend>
         <div className="assessment-layout">
           <nav className="assessment-tabs" aria-label="Building assessment sections">{tabs.map((name) => {
-            const count = name === "Building" ? undefined : name === "Notes" ? visibleNotes.notes.length : draft[name === "Components" ? "components" : name === "Maintenance" ? "maintenance" : name === "Energy" ? "energy" : "properties"].length;
+            const count = name === "Building" ? undefined : name === "Notes" ? visibleNotes.notes.length : name === "Extra properties" ? extraProperties.length : draft[name === "Components" ? "components" : name === "Maintenance" ? "maintenance" : "energy"].length;
             return <button key={name} type="button" className={tab === name ? "secondary selected" : "secondary"} aria-current={tab === name ? "true" : undefined} onClick={() => setTab(name)}><Icon name={sectionIcons[name]} /><span>{name}</span>{count !== undefined && <span className="count-badge">{count}</span>}</button>;
           })}<p className="muted assessment-nav-hint">{detailed ? "Detailed view · open an entry to edit" : "Quick view · open an entry to edit"}</p></nav>
           <section className="card assessment-panel" aria-labelledby="assessment-panel-title">
@@ -136,14 +138,20 @@ export function BuildingAssessment({ detail = "compact", assistant }: { detail?:
                 <NumberField label="Construction year" min={1000} max={2200} integer value={b.constructionYear} onChange={(constructionYear) => updateBuilding({ constructionYear })} />
                 <NumberField label="Number of homes" min={1} max={100000} integer value={b.homes} onChange={(homes) => updateBuilding({ homes })} />
                 <NumberField label="Usable floor area (m²)" value={b.floorAreaM2} onChange={(floorAreaM2) => updateBuilding({ floorAreaM2 })} />
+                <div><Field label="Energy label (optional)"><select value={label?.multiple ? "multiple" : label?.value ?? ""} disabled={label?.multiple} onChange={event => setDraft(current => current && withEnergyLabel(current, event.target.value, crypto.randomUUID()))}>
+                  <option value="">Unknown</option>
+                  {label?.multiple && <option value="multiple">Multiple labels recorded</option>}
+                  {!label?.multiple && label?.value && !energyLabels.some(value => value === label.value) && <option value={label.value} disabled>Recorded: {label.value}</option>}
+                  {energyLabels.map(value => <option key={value} value={value}>{value}</option>)}
+                </select></Field>{label?.multiple && <button className="quiet" type="button" onClick={() => setTab("Extra properties")}>Review individual labels</button>}</div>
               </div>
               <details id="assessment-condition" key={detail + "assessment"} className="building-group"><summary><Icon name="note" /><span>Assessment and sources</span><span className="muted">{b.assessmentDate || "Date not recorded"}</span><Icon name="chevron" /></summary><div className="assessment-fields">
                 <DateField label="Assessment date" value={b.assessmentDate} onChange={(assessmentDate) => updateBuilding({ assessmentDate })} />
                 <Text label="Assessment source" value={b.assessmentSource} onChange={(assessmentSource) => updateBuilding({ assessmentSource })} />
                 <div className="field-wide"><Text label="Assessment summary" multiline value={b.summary} onChange={(summary) => updateBuilding({ summary })} /></div>
               </div></details>
-              {!!visibleNotes.buildingEvidence.length && <details className="building-group building-evidence"><summary><Icon name="note" /><span>Building sources (optional)</span><Icon name="chevron" /></summary>
-                <div className="reading-body"><RecordList rows={visibleNotes.buildingEvidence} detailed={detailed} label="Building sources" describe={r => r.text}>{r => <p key={r.id}><strong>{r.text}</strong><br />{r.source}</p>}</RecordList></div>
+              {!!buildingEvidence.length && <details className="building-group building-evidence"><summary><Icon name="note" /><span>Building sources (optional)</span><Icon name="chevron" /></summary>
+                <div className="reading-body"><RecordList rows={buildingEvidence} detailed={detailed} label="Building sources" describe={r => r.text}>{r => <p key={r.id}><strong>{r.text}</strong><br />{r.source}</p>}</RecordList></div>
               </details>}
             </>}
             {tab === "Components" && <>
@@ -205,7 +213,7 @@ export function BuildingAssessment({ detail = "compact", assistant }: { detail?:
             </>}
             {tab === "Extra properties" && <>
               <p>Add a building-specific fact, such as a courtyard width or a special roof access arrangement.</p>
-              <RecordList key={"properties-" + detail} rows={draft.properties} detailed={detailed} label="Extra properties" describe={(r) => [r.name,r.valueText,r.valueNumber,r.unit].join(" ")}>{(r) => <Entry key={r.id + detail} title={r.name || "New extra property"} summary={String(r.valueNumber ?? r.valueText ?? "Value unknown") + (r.unit ? " " + r.unit : "")} icon={sectionIcons["Extra properties"]} detailed={detailed} isNew={r.id === newEntryId} onRemove={() => remove("properties", r.id)}>
+              <RecordList key={"properties-" + detail} rows={extraProperties} detailed={detailed} label="Extra properties" describe={(r) => [r.name,r.valueText,r.valueNumber,r.unit].join(" ")}>{(r) => <Entry key={r.id + detail} title={r.name || "New extra property"} summary={String(r.valueNumber ?? r.valueText ?? "Value unknown") + (r.unit ? " " + r.unit : "")} icon={sectionIcons["Extra properties"]} detailed={detailed} isNew={r.id === newEntryId} onRemove={() => remove("properties", r.id)}>
                 <Text label="Property name" value={r.name} required onChange={(name) => updateRow("properties", r.id, { name })} />
                 <ComponentSelect value={r.componentId} components={draft.components} onChange={(componentId) => updateRow("properties", r.id, { componentId })} />
                 <Select label="Value type" value={r.valueText === null ? "Number" : "Text"} options={["Text", "Number"] as const} onChange={(type) => updateRow("properties", r.id, type === "Text" ? { valueText: "", valueNumber: null, unit: "" } : { valueText: null, valueNumber: null })} />
@@ -213,7 +221,7 @@ export function BuildingAssessment({ detail = "compact", assistant }: { detail?:
                 <Text label="Unit (if applicable)" value={r.unit} onChange={(unit) => updateRow("properties", r.id, { unit })} />
                 <Text label="Source reference" value={r.source} onChange={(source) => updateRow("properties", r.id, { source })} />
               </Entry>}</RecordList>
-              {!draft.properties.length && <p>No extra properties yet.</p>}
+              {!extraProperties.length && <p>No extra properties yet.</p>}
               <button type="button" className="secondary" disabled={draft.properties.length >= 100} onClick={() => add("properties", { id: crypto.randomUUID(), componentId: "", name: "", valueText: "", valueNumber: null, unit: "", source: "" } satisfies ExtraProperty)}>Add extra property</button>
             </>}
           </section>
@@ -237,11 +245,11 @@ export function BuildingReview({ detail = "compact" }: { detail?: "compact" | "d
   const detailed = detail === "detailed";
   const gaps = missingAssessmentInfo(record);
   const componentName = (id: string) => record.components.find((c) => c.id === id)?.name ?? "Whole building";
-  const extra = [...splitAssessmentNotes(record).notes.map(r => ({ id: "note-" + r.id, title: componentName(r.componentId), text: r.text, source: r.source })), ...record.properties.map(r => ({ id: "property-" + r.id, title: r.name + " · " + componentName(r.componentId), text: String(r.valueNumber ?? r.valueText ?? "Unknown") + (r.unit ? " " + r.unit : ""), source: r.source }))];
+  const extra = [...splitAssessmentNotes(record).notes.map(r => ({ id: "note-" + r.id, title: componentName(r.componentId), text: r.text, source: r.source })), ...record.properties.filter(r => energyLabelState(record).multiple || !isEnergyLabelProperty(r)).map(r => ({ id: "property-" + r.id, title: r.name + " · " + componentName(r.componentId), text: String(r.valueNumber ?? r.valueText ?? "Unknown") + (r.unit ? " " + r.unit : ""), source: r.source }))];
   return <>
     <div className="record-summary-heading"><p>Review the saved record from <a href="#assessment">1.3 Assess the building</a>, any available multi-year maintenance plan (MJOP) or sustainable version (DMJOP) and any available energy advice.</p><a className="secondary" href="#assessment">Edit building data</a></div>
     {dirty && <p className="example-output">There are unsaved changes in 1.3. This review shows the last saved record.</p>}
-    <dl className="building-facts"><div><dt>Building</dt><dd>{b.name}</dd></div><div><dt>Location</dt><dd>{[b.address, b.city].filter(Boolean).join(", ") || "Unknown"}</dd></div><div><dt>Built</dt><dd>{b.constructionYear ?? "Unknown"}</dd></div><div><dt>Homes</dt><dd>{b.homes ?? "Unknown"}</dd></div><div><dt>Usable floor area</dt><dd>{b.floorAreaM2 === null ? "Unknown" : b.floorAreaM2 + " m²"}</dd></div><div><dt>Assessment date</dt><dd>{b.assessmentDate || "Unknown"}</dd></div></dl>
+    <dl className="building-facts"><div><dt>Building</dt><dd>{b.name}</dd></div><div><dt>Location</dt><dd>{[b.address, b.city].filter(Boolean).join(", ") || "Unknown"}</dd></div><div><dt>Built</dt><dd>{b.constructionYear ?? "Unknown"}</dd></div><div><dt>Homes</dt><dd>{b.homes ?? "Unknown"}</dd></div><div><dt>Recorded energy label</dt><dd>{energyLabelState(record).display || "Unknown"}</dd></div><div><dt>Usable floor area</dt><dd>{b.floorAreaM2 === null ? "Unknown" : b.floorAreaM2 + " m²"}</dd></div><div><dt>Assessment date</dt><dd>{b.assessmentDate || "Unknown"}</dd></div></dl>
     <aside className="example-output"><h3>Missing information and open checks</h3>{gaps.length ? <ul>{gaps.map((gap) => <li key={gap}>{gap}</li>)}</ul> : <p>No gaps detected in the basic checklist. Review the technical content with your advisor.</p>}</aside>
     <ReviewGroup key={detail + "advice"} title="Assessment and energy advice" icon="note" detailed={detailed}>
       <dl className="evidence-list"><div><dt>Building assessment</dt><dd>{b.summary || "Not yet recorded"}</dd><dd className="muted">Source · {b.assessmentSource || "Not supplied"}</dd></div><div><dt>{maintenancePlanLabel}</dt><dd>{b.maintenancePlan === "Unknown" ? "Not recorded (optional)" : b.maintenancePlan}</dd>{b.maintenanceSource && <dd className="muted">{b.maintenanceSource}</dd>}</div><div><dt>Energy advice</dt><dd>{b.energyAdvice || "Not yet available"}</dd><dd className="muted">Source · {b.energyAdviceSource || "Not supplied"}</dd></div></dl>

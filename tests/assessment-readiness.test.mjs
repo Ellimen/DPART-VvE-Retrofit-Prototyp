@@ -65,10 +65,10 @@ test("the checklist explains remaining fields and exposes section actions withou
   record.energy[0].source = ""; record.energy[0].periodEnd = "";
   const html = renderToStaticMarkup(h(AssessmentCompletion, { checks: assessmentReadiness(record), complete: false, dirty: true, saving: false, onOpen() {} }));
   assert.match(html, /1 check remaining/);
-  assert.match(html, /Still needed: Period end/);
-  assert.match(html, /consumption is entered/);
+  assert.match(html, /Add period end/);
+  assert.doesNotMatch(html, /Still needed:|consumption is entered/);
   assert.match(html, /Open Energy/);
-  assert.match(html, /Checks reflect your current entries/);
+  assert.doesNotMatch(html, /Checks reflect your current entries/);
   record.energy[0].periodEnd = "2025-12-31";
   const ready = renderToStaticMarkup(h(AssessmentCompletion, { checks: assessmentReadiness(record), complete: false, dirty: false, saving: false, onOpen() {} }));
   assert.match(ready, /Ready to complete 1.3/);

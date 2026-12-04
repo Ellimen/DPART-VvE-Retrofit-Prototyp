@@ -185,11 +185,13 @@ test("default English, clear Quick view and exact upload workflow are supplied o
     assert.match(prompt.messages[0].content, /implementation details out of ordinary answers/);
     assert.match(prompt.messages[0].content, /4.3 Use and evaluate/);
   }
-  assert.match(prompts[0].messages[0].content, /Clarity and a complete answer take priority over brevity/);
-  assert.match(prompts[0].messages[0].content, /briefly define unfamiliar terms/);
-  assert.match(prompts[0].messages[0].content, /include all necessary steps in order/);
-  assert.ok(prompts[0].options.num_predict >= 1024, "Quick view has room to finish an explanation");
+  assert.match(prompts[0].messages[0].content, /Use clear, complete sentences/);
+  assert.match(prompts[0].messages[0].content, /familiar words/);
+  assert.match(prompts[0].messages[0].content, /Keep necessary qualifications and steps/);
+  assert.ok(prompts[0].options.num_predict < 1024, "Quick view cannot fall back to the previous long-answer budget");
   assert.ok(prompts[0].options.num_predict < prompts[1].options.num_predict);
+  assert.match(prompts[0].messages[0].content, /maximum of 110 words/);
+  assert.match(prompts[0].messages[0].content, /overriding the verbosity of earlier assistant messages/);
 });
 
 test("enabling web search automatically plans and executes the public query", async () => {

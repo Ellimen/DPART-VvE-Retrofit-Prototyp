@@ -54,6 +54,16 @@ export function resolveView(hash: string): View {
   return feasibilitySteps.find((step) => step.view === view)?.view ?? "dashboard";
 }
 
+
+/** The dashboard follows the saved completion state, never skips onboarding. */
+export function nextWorkspaceStep(assessmentComplete: boolean, completed: StepId[]) {
+  if (!assessmentComplete) return {
+    id: "1.3", view: "assessment", title: "Assess the building",
+    description: "Finish and save the building details, then complete 1.3.",
+  } as const;
+  return nextStep(completed);
+}
+
 type WorkflowStep = {
   id: string;
   title: string;
