@@ -160,13 +160,12 @@ function WorkspaceContent() {
   const [loaded, setLoaded] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [stepChatOpen, setStepChatOpen] = useState(false);
-  const [assistantTarget, setAssistantTarget] = useState<HTMLDivElement | null>(null);
   const [chatFocus, setChatFocus] = useState("");
   const [chatBusy, setChatBusy] = useState(false);
   const [stepQuestion, setStepQuestion] = useState<StepQuestion | null>(null);
   const [taskMessage, setTaskMessage] = useState({ view: "", text: "" });
   const currentTodo = taskMessage.view === view ? taskMessage.text : "";
-  const updateTodo = useCallback((text: string) => setTaskMessage({ view, text }), [view]);
+  const updateTodo = useCallback((text: string) => setTaskMessage(current => current.view === view && current.text === text ? current : { view, text }), [view]);
   const [lastTask, setLastTask] = useState<View>("dashboard");
   const { dirty, draft } = useAssessment();
   const settingsDialog = useRef<HTMLDialogElement>(null);
@@ -206,7 +205,8 @@ function WorkspaceContent() {
   function openChat() { setChatOpen(true); revealChat(); }
   function openStepChat() { setStepChatOpen(true); revealChat("step-chat"); }
   function askQuestion(text: string) { setStepQuestion({ id: crypto.randomUUID(), text }); openStepChat(); }
-  const renderAssistant = (children?: ReactNode) => <TaskAssistant key={view} view={view} state={state} paused={chatBusy} onTodo={updateTodo} chatSlot={setAssistantTarget} expanded={stepChatOpen} onToggleConversation={() => setStepChatOpen(current => !current)}>{children}</TaskAssistant>;
+  const stepChat = <VveChat key={"step-chat-" + view} mode="step" inline expanded={stepChatOpen} onExpand={openStepChat} hidden={false} view={view} detail={state.detail} focus={chatFocus} unsaved={dirty || Boolean(feasibility?.dirty)} questionRequest={stepQuestion} currentTodo={currentTodo} draftSummary={dirty ? draftTaskSummary(draft) : feasibility?.dirty && feasibility.draft ? JSON.stringify({ feasibility: feasibilityContext(feasibility.draft), unsaved: true }) : ""} onBusyChange={setChatBusy} />;
+  const renderAssistant = (children?: ReactNode) => <TaskAssistant key={"guidance-" + view} view={view} state={state} paused={chatBusy} onTodo={updateTodo} conversation={stepChat} expanded={stepChatOpen} onToggleConversation={() => setStepChatOpen(current => !current)}>{children}</TaskAssistant>;
   const assistant = hasTaskAssistant ? renderAssistant() : undefined;
 
   return (
@@ -243,10 +243,9 @@ function WorkspaceContent() {
         {view === "workflow" && <Workflow completed={state.completed} />}
         {view === "assessment" && <BuildingAssessment detail={state.detail} assistant={renderAssistant} onAskField={text => { setChatFocus("Step 1.3 field help"); askQuestion(text); }} />}
         {view !== "dashboard" && view !== "workflow" && view !== "chat" && view !== "assessment" && (
-          <Feasibility key={view} view={view} state={state} assistant={assistant} />
+          <Feasibility key={"page-" + view} view={view} state={state} assistant={assistant} />
         )}
-        {hasTaskAssistant && <VveChat key={view} mode="step" inline inlineTarget={assistantTarget} expanded={stepChatOpen} onExpand={openStepChat} hidden={false} view={view} detail={state.detail} focus={chatFocus} unsaved={dirty || Boolean(feasibility?.dirty)} questionRequest={stepQuestion} currentTodo={currentTodo} draftSummary={dirty ? draftTaskSummary(draft) : feasibility?.dirty && feasibility.draft ? JSON.stringify({ feasibility: feasibilityContext(feasibility.draft), unsaved: true }) : ""} onBusyChange={setChatBusy} />}
-        <VveChat hidden={hasTaskAssistant || view !== "chat" && !chatOpen} view={view === "chat" ? lastTask : view} detail={state.detail} floating={view !== "chat"} focus={chatFocus} unsaved={dirty || Boolean(feasibility?.dirty)} onClose={() => setChatOpen(false)} draftSummary={dirty ? draftTaskSummary(draft) : ""} />
+        <VveChat key="workspace-chat" hidden={hasTaskAssistant || view !== "chat" && !chatOpen} view={view === "chat" ? lastTask : view} detail={state.detail} floating={view !== "chat"} focus={chatFocus} unsaved={dirty || Boolean(feasibility?.dirty)} onClose={() => setChatOpen(false)} draftSummary={dirty ? draftTaskSummary(draft) : ""} />
       </main>
       <Dialog id="preferences" title="Settings" dialogRef={settingsDialog}>
         <fieldset>

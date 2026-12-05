@@ -23,7 +23,9 @@ const attachment = z.strictObject({
   characters: z.number().int().min(0).max(maxChatAttachmentTextChars).optional(),
   assetId: z.string().regex(/^image-[a-f0-9]{64}$/).optional(),
   mimeType: z.enum(["image/png", "image/jpeg", "image/webp"]).optional(),
-  bytes: z.number().int().min(1).max(25 * 1024 * 1024).optional(),
+  // Older PDF readers returned 0 after a worker detached the input buffer.
+  // This is unknown display metadata, not an empty uploaded file.
+  bytes: z.number().int().min(0).max(25 * 1024 * 1024).transform(value => value || undefined).optional(),
 });
 const message = z.discriminatedUnion("role", [
   z.strictObject({
@@ -66,6 +68,16 @@ const system = [
   "Usable floor area and Energy label are editable through the same reviewed chat-change flow. Never invent different access rights for these fields, claim you lack a connection to this workspace, or call a saved change merely chat text. An unknown energy label means not recorded here; it does not prove that no official label exists. A statement such as I have A+ in a label conversation can supply a value for review. If no review was prepared, explain the actual missing or ambiguous value in one question rather than denying this capability. Save selected changes belongs to a chat review card; manual edits in 1.3 use Save building data.",
 ].join(" ");
 
+function invalidChatMessage(error: unknown) {
+  if (!(error instanceof z.ZodError)) return "The chat request could not be read. Reload the page and try again.";
+  const issues = error.issues;
+  if (issues.some(issue => issue.path.includes("content") && issue.code === "too_big")) return "A message exceeds its text limit. Your message can contain up to 100,000 characters.";
+  if (issues.some(issue => issue.message === "Conversation too long." || issue.path.length === 1 && issue.path[0] === "messages" && issue.code === "too_big")) return "The selected conversation is too long for one answer. Send only the recent messages; your saved history can stay intact.";
+  if (issues.some(issue => issue.path.includes("attachments"))) return "An attachment has invalid file details. Attach it again and retry; your conversation has been kept.";
+  if (issues.some(issue => issue.path[0] === "context")) return "The current step information could not be read. Reload the page and retry.";
+  return "Send a user message with text or a supported attachment.";
+}
+
 type ChatOptions = LocalImportOptions & { retrieve?: typeof workspaceKnowledge; remember?: typeof rememberUserDetails };
 export function createChatHandlers(options: ChatOptions = {}) {
   let active = false;
@@ -95,7 +107,7 @@ export function createChatHandlers(options: ChatOptions = {}) {
         active = false;
         abortUpstream();
         if (error instanceof ChatBodyLimitError) return Response.json({ error: "The conversation is too large. Try a shorter message or fewer attachments." }, { status: 413, headers });
-        return Response.json({ error: "Use a message of at most " + maxChatUserChars.toLocaleString("en-US") + " characters, up to three valid attachments and a shorter conversation." }, { status: 400, headers });
+        return Response.json({ error: invalidChatMessage(error) }, { status: 400, headers });
       }
       signal.throwIfAborted();
       const model = await checkLocalModel(signal, settings());

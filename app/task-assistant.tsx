@@ -11,9 +11,9 @@ import { feasibilityTaskStatus } from "../lib/feasibility-model";
 import { feasibilitySteps } from "./prototype";
 
 export type StepQuestion = { id: string; text: string };
-export function TaskAssistantCard({ todo, busy, error, complete = false, disabled, onRefresh, children, chatSlot, settled = false, expanded = false, onToggleConversation }: {
+export function TaskAssistantCard({ todo, busy, error, complete = false, disabled, onRefresh, children, conversation, settled = false, expanded = false, onToggleConversation }: {
   todo: string; busy: boolean; error: string; complete?: boolean; disabled: boolean; settled?: boolean;
-  onRefresh: () => void; children?: ReactNode; chatSlot?: (node: HTMLDivElement | null) => void;
+  onRefresh: () => void; children?: ReactNode; conversation?: ReactNode;
   expanded?: boolean; onToggleConversation?: () => void;
 }) {
   return <section className="task-assistant" aria-label="Mr VvE step assistant" translate="no">
@@ -25,11 +25,11 @@ export function TaskAssistantCard({ todo, busy, error, complete = false, disable
         {complete ? <span>{noOpenTasks}</span> : busy ? <span className="muted">Checking this step.</span> : error ? <div><span>{error}</span> <button className="quiet" type="button" disabled={disabled} onClick={onRefresh}>Try again</button></div> : <span>{todo || "Loading your current step."}</span>}
       </div>
       {children}
-      <div className="step-chat-slot" ref={chatSlot} />
+      <div className="step-chat-slot">{conversation}</div>
     </div>
   </section>;
 }
-export function TaskAssistant({ view, state, paused, onTodo, children, chatSlot, expanded, onToggleConversation }: { view: string; state: ProjectState; paused: boolean; onTodo: (todo: string) => void; children?: ReactNode; chatSlot?: (node: HTMLDivElement | null) => void; expanded?: boolean; onToggleConversation?: () => void }) {
+export function TaskAssistant({ view, state, paused, onTodo, children, conversation, expanded, onToggleConversation }: { view: string; state: ProjectState; paused: boolean; onTodo: (todo: string) => void; children?: ReactNode; conversation?: ReactNode; expanded?: boolean; onToggleConversation?: () => void }) {
   const { record, draft, dirty, loading, assessmentComplete, mjopAvailability, mjopLoading } = useAssessment();
   const feasibility = useFeasibility();
   const feasibilityStep = feasibilitySteps.find(step => step.view === view);
@@ -64,5 +64,5 @@ export function TaskAssistant({ view, state, paused, onTodo, children, chatSlot,
     }, dirty ? 1400 : 300);
     return () => { clearTimeout(timer); controller.abort(); };
   }, [key, payload, loading, mjopLoading, paused, complete, fixedTodo, refresh]);
-  return <TaskAssistantCard todo={todo} busy={fixedTodo === null && busy} error={fixedTodo === null ? error : ""} complete={complete} settled={fixedTodo !== null} disabled={paused || loading} onRefresh={() => setRefresh(value => value + 1)} chatSlot={chatSlot} expanded={expanded} onToggleConversation={onToggleConversation}>{children}</TaskAssistantCard>;
+  return <TaskAssistantCard todo={todo} busy={fixedTodo === null && busy} error={fixedTodo === null ? error : ""} complete={complete} settled={fixedTodo !== null} disabled={paused || loading} onRefresh={() => setRefresh(value => value + 1)} conversation={conversation} expanded={expanded} onToggleConversation={onToggleConversation}>{children}</TaskAssistantCard>;
 }

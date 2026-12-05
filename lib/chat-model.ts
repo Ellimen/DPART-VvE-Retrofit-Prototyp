@@ -44,6 +44,21 @@ export function attachmentImageUrl(file: ChatAttachment) {
   return typeof file.assetId === "string" && /^image-[a-f0-9]{64}$/.test(file.assetId) ? "/api/chat/attachments/" + file.assetId : undefined;
 }
 
+/** Keep display/history intact while repairing legacy metadata for a request. */
+export function attachmentForRequest(file: ChatAttachment): ChatAttachment {
+  const documentId = /^doc-[a-f0-9]{64}$/.test(file.documentId ?? "") ? file.documentId : undefined;
+  const limit = documentId ? 2000 : 12000;
+  return {
+    name: file.name.trim().slice(0, maxChatAttachmentNameChars),
+    text: file.text.slice(0, limit), truncated: file.truncated || file.text.length > limit,
+    ...(documentId ? { documentId } : {}),
+    ...(Number.isInteger(file.characters) && file.characters! >= 0 && file.characters! <= maxChatAttachmentTextChars ? { characters: file.characters } : {}),
+    ...(Number.isInteger(file.bytes) && file.bytes! > 0 && file.bytes! <= maxChatFileBytes ? { bytes: file.bytes } : {}),
+    ...(attachmentImageUrl(file) ? { assetId: file.assetId } : {}),
+    ...(["image/png", "image/jpeg", "image/webp"].includes(file.mimeType ?? "") ? { mimeType: file.mimeType } : {}),
+  };
+}
+
 export type ChatSource = { title: string; url?: string; kind: string };
 export type ChatMessage = { id: string; role: "user" | "assistant"; content: string; status?: "complete" | "generating" | "stopped" | "error"; attachments?: ChatAttachment[]; sources?: ChatSource[]; changeId?: string };
 export type ChatThread = { id: string; title: string; messages: ChatMessage[] };
@@ -101,16 +116,18 @@ export function chatContext(history: ChatMessage[]) {
     ? m.content.trim() || m.attachments?.length
     : m.content.trim() && (!m.status || m.status === "complete"));
   const messages: ChatInput[] = [];
-  let length = 0;
+  let length = 0, shortened = false;
   for (let i = complete.length - 1; i >= 0; i--) {
     const { role, content, attachments } = complete[i];
-    const message = { role, content, ...(role === "user" && attachments?.length ? { attachments } : {}) };
+    const text = role === "assistant" ? content.slice(-maxChatAnswerChars) : content.length > maxChatUserChars ? userTextForModel(content) : content;
+    shortened ||= text !== content;
+    const message = { role, content: text, ...(role === "user" && attachments?.length ? { attachments: attachments.map(attachmentForRequest) } : {}) };
     const size = messageForModel(message).content.length;
     if (messages.length >= maxChatMessages || length + size > maxChatContextChars) break;
     messages.unshift(message);
     length += size;
   }
-  return { messages, shortened: messages.length < complete.length };
+  return { messages, shortened: shortened || messages.length < complete.length };
 }
 
 // Shared by the browser and server, including split UTF-8/JSON chunks and a

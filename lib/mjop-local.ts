@@ -52,7 +52,9 @@ export async function checkLocalModel(signal: AbortSignal, options: LocalImportO
 
 // No OCR or image upload: preserve physical page numbers, including blank pages.
 export async function readLocalPdfText(bytes: Uint8Array, pageCount: number, signal: AbortSignal, limits = { page: 60000, total: 500000 }): Promise<PageText[]> {
-  const pdf = await getDocumentProxy(bytes.slice(), {
+  // Buffer.slice() shares memory; PDF workers may transfer and detach that buffer.
+  // A real Uint8Array copy preserves the caller's PDF bytes and size metadata.
+  const pdf = await getDocumentProxy(new Uint8Array(bytes), {
     useWorkerFetch: false, useSystemFonts: false,
     disableFontFace: true, maxImageSize: 16_777_216, verbosity: 0,
   });

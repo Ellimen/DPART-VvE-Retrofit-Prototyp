@@ -1,6 +1,5 @@
 "use client";
 
-import { createPortal } from "react-dom";
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import {
   chatContext, chatFileExtensions, chatStorageKey, stepChatStorageKey, emptyChat, isChatAttachment, jsonLines,
@@ -17,9 +16,9 @@ import { focusAfterRender } from "./project-ui";
 type Configuration = { configured: boolean; model: string; message?: string; webConfigured?: boolean };
 const prompts = ["What do you know about our building?", "Explain my current step.", "Which information is still missing?"];
 
-export function VveChat({ hidden, view = "chat", detail = "compact", floating = false, focus = "", unsaved = false, onClose, questionRequest, currentTodo = "", draftSummary = "", onBusyChange, inline = false, inlineTarget, expanded = true, onExpand, mode = "workspace" }: {
+export function VveChat({ hidden, view = "chat", detail = "compact", floating = false, focus = "", unsaved = false, onClose, questionRequest, currentTodo = "", draftSummary = "", onBusyChange, inline = false, expanded = true, onExpand, mode = "workspace" }: {
     mode?: "workspace" | "step";
-    inline?: boolean; inlineTarget?: HTMLElement | null; expanded?: boolean; onExpand?: () => void;
+    inline?: boolean; expanded?: boolean; onExpand?: () => void;
     hidden: boolean; view?: string; detail?: "compact" | "detailed"; floating?: boolean;
     focus?: string; unsaved?: boolean; onClose?: () => void;
     questionRequest?: StepQuestion | null; currentTodo?: string; draftSummary?: string; onBusyChange?: (busy: boolean) => void;
@@ -281,5 +280,5 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
       </section>
     </div>
   </section>;
-  return inline && inlineTarget ? createPortal(content, inlineTarget) : content;
+  return content;
 }
