@@ -94,6 +94,11 @@ export function workspaceKnowledge(query: string, detail: "compact" | "detailed"
       ...(["components", "maintenance", "energy", "notes", "properties"] as const).flatMap(section =>
         record[section].map(row => ({ id: section + "-" + row.id, title: section + " · " + ("name" in row ? row.name : row.id), text: JSON.stringify(row), kind: "building" }))),
     ];
+    // Include the actual selectable components even for short follow-ups that
+    // share no search terms with their names. Never infer absence from ranking.
+    const inventory = { total: record.components.length, complete: true, components: record.components.map(row => ({ id: row.id, name: row.name, location: row.location, kind: row.kind, group: row.group })) };
+    while (JSON.stringify(inventory).length > 9000 && inventory.components.length) { inventory.components.pop(); inventory.complete = false; }
+    const inventorySource = { id: "component-inventory", title: "Available building components", kind: "building", text: JSON.stringify(inventory) };
     const temporary = new DatabaseSync(":memory:");
     try {
       temporary.exec("CREATE VIRTUAL TABLE live USING fts5(id UNINDEXED,title,text,kind UNINDEXED)");
@@ -113,12 +118,12 @@ export function workspaceKnowledge(query: string, detail: "compact" | "detailed"
       }
       const attached = retrieved.filter(item => documentIds.includes(item.id));
       const other = retrieved.filter(item => !documentIds.includes(item.id));
-      const sources = [selected[0], ...attached, ...selected.slice(1), ...other];
-      const budget = detail === "detailed" ? 11000 : 8000;
+      const sources = [selected[0], inventorySource, selected[1], ...attached, ...selected.slice(2), ...other];
+      const budget = (detail === "detailed" ? 11000 : 8000) + inventorySource.text.length;
       let used = 0;
       const bounded: KnowledgeSource[] = [];
       for (const source of sources) {
-        const text = source.text.slice(0, Math.min(3500, budget - used));
+        const text = source.text.slice(0, Math.min(source.id === "component-inventory" ? 9000 : 3500, budget - used));
         if (!text) break;
         bounded.push({ ...source, text }); used += text.length;
       }

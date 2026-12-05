@@ -1,5 +1,7 @@
 import { openAssessmentDatabase, RevisionConflict } from "../../../lib/assessment-db.ts";
 import { parseAssessment, ValidationError } from "../../../lib/assessment-model.ts";
+import { ChatBodyLimitError, readChatBody } from "../../../lib/chat-body.ts";
+import { maxAssessmentRequestBytes } from "../../../lib/record-limits.ts";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -19,10 +21,12 @@ export async function PUT(request: Request) {
   if (request.headers.get("sec-fetch-site") === "cross-site") return Response.json({ error: "Save from the prototype itself." }, { status: 403 });
   let input: unknown;
   try {
-    const body = await request.text();
-    if (body.length > 1_000_000) return Response.json({ error: "The building record is too large." }, { status: 413 });
-    input = JSON.parse(body);
-  } catch { return Response.json({ error: "Invalid request body." }, { status: 400 }); }
+    const body = await readChatBody(request, maxAssessmentRequestBytes);
+    input = JSON.parse(body.toString("utf8"));
+  } catch (error) {
+    if (error instanceof ChatBodyLimitError) return Response.json({ error: "The building record is too large (maximum 8 MB)." }, { status: 413 });
+    return Response.json({ error: "Invalid request body." }, { status: 400 });
+  }
   try {
     const assessment = parseAssessment(input);
     const db = openAssessmentDatabase();

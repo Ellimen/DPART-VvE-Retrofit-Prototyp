@@ -1,4 +1,5 @@
 import { buildingGroups, type BuildingGroup } from "./assessment-groups.ts";
+import { assessmentRecordLimits } from "./record-limits.ts";
 
 export const maintenancePlanLabel = "Multi-year maintenance plan (MJOP)";
 export type MjopAvailability = "yes" | "no" | "later";
@@ -106,8 +107,9 @@ export function parseAssessment(input: unknown): Assessment {
     if (result && (!/^\d{4}-\d{2}-\d{2}$/.test(result) || !Number.isFinite(Date.parse(result)) || new Date(result).toISOString().slice(0, 10) !== result)) throw new ValidationError("Check " + label + ".");
     return result;
   }
-  function rows<T>(value: unknown, mapper: (r: Record<string, unknown>) => T): T[] {
-    if (!Array.isArray(value) || value.length > 100) throw new ValidationError("Use no more than 100 entries per section.");
+  function rows<T>(section: keyof typeof assessmentRecordLimits, value: unknown, mapper: (r: Record<string, unknown>) => T): T[] {
+    const limit = assessmentRecordLimits[section];
+    if (!Array.isArray(value) || value.length > limit) throw new ValidationError(`Use no more than ${limit} entries in ${section}.`);
     const ids = new Set<string>();
     return value.map((item) => {
       const row = object(item);
@@ -122,7 +124,7 @@ export function parseAssessment(input: unknown): Assessment {
   if (b.id !== buildingId) throw new ValidationError("Unknown building.");
   const revision = number(b.revision, "revision", 0, Number.MAX_SAFE_INTEGER, true);
   if (revision === null) throw new ValidationError("A revision is required.");
-  const components = rows(root.components, (r): Component => ({
+  const components = rows("components", root.components, (r): Component => ({
     ...(r.group === undefined || r.group === "" ? {} : { group: choice(r.group, buildingGroups.map(group => group.id), "component category") }),
     id: r.id as string, name: text(r.name, "component name", true, 200), kind: choice(r.kind, componentKinds, "component type"),
     location: text(r.location, "component location", false, 300), areaM2: number(r.areaM2, "component area"), condition: number(r.condition, "condition score (1–6)", 1, 6, true),
@@ -144,16 +146,16 @@ export function parseAssessment(input: unknown): Assessment {
       revision, isExample: false, updatedAt: "",
     },
     components,
-    maintenance: rows(root.maintenance, (r): Maintenance => ({ ...(r.group === undefined || r.group === "" ? {} : { group: choice(r.group, buildingGroups.map(group => group.id), "maintenance category") }), id: r.id as string, componentId: componentId(r.componentId), action: text(r.action, "maintenance action", true, 300), year: number(r.year, "maintenance year", 1900, 2300, true), cost: number(r.cost, "maintenance cost"), cycleYears: number(r.cycleYears, "maintenance cycle", 1, 200, true), source: text(r.source, "maintenance source") })),
-    energy: rows(root.energy, (r): EnergyRecord => {
+    maintenance: rows("maintenance", root.maintenance, (r): Maintenance => ({ ...(r.group === undefined || r.group === "" ? {} : { group: choice(r.group, buildingGroups.map(group => group.id), "maintenance category") }), id: r.id as string, componentId: componentId(r.componentId), action: text(r.action, "maintenance action", true, 300), year: number(r.year, "maintenance year", 1900, 2300, true), cost: number(r.cost, "maintenance cost"), cycleYears: number(r.cycleYears, "maintenance cycle", 1, 200, true), source: text(r.source, "maintenance source") })),
+    energy: rows("energy", root.energy, (r): EnergyRecord => {
       const periodStart = date(r.periodStart, "energy period start"), periodEnd = date(r.periodEnd, "energy period end");
       if (periodStart && periodEnd && periodEnd < periodStart) throw new ValidationError("Energy period end must follow its start.");
       const carrier = choice(r.carrier, energyCarriers, "energy carrier"), unit = choice(r.unit, ["kWh", "MWh", "m³"], "energy unit");
       if (unit === "m³" && carrier !== "Gas") throw new ValidationError("Use kWh or MWh for electricity and heat.");
       return { id: r.id as string, carrier, amount: number(r.amount, "energy consumption"), unit, periodStart, periodEnd, scope: choice(r.scope, energyScopes, "consumption scope"), source: text(r.source, "energy source"), status: choice(r.status, evidenceStatuses, "energy evidence status") };
     }),
-    notes: rows(root.notes, (r): BuildingNote => ({ id: r.id as string, componentId: componentId(r.componentId), text: text(r.text, "note", true), source: text(r.source, "note source") })),
-    properties: rows(root.properties, (r): ExtraProperty => {
+    notes: rows("notes", root.notes, (r): BuildingNote => ({ id: r.id as string, componentId: componentId(r.componentId), text: text(r.text, "note", true), source: text(r.source, "note source") })),
+    properties: rows("properties", root.properties, (r): ExtraProperty => {
       const valueNumber = number(r.valueNumber, "property number", -1e12);
       const valueText = r.valueText === null ? null : text(r.valueText, "property value", true);
       if ((valueNumber === null) === (valueText === null)) throw new ValidationError("Enter either a text value or a number for each extra property.");

@@ -1,3 +1,4 @@
+import { importRecordLimits } from "./record-limits.ts";
 import { reviewExtractionRows } from "./pdf-row-review.ts";
 import { extractionInstructions, extractionIssues, ImportError } from "./mjop-common.ts";
 import { checkLocalModel, extractWithOllama, defaultLocalModel, type LocalImportOptions } from "./mjop-local.ts";
@@ -119,9 +120,9 @@ export function createMjopImportHandlers(options: ServiceOptions = {}) {
         const warning = `Conflicting ${conflict.field} (${conflict.label}) values on PDF pages ${conflict.pages.join(", ")}. No alternative is preselected; review all values and sources.`;
         if (extraction.warnings.length < 30 && !extraction.warnings.includes(warning)) extraction.warnings.push(warning);
       }
-      if ([extraction.components, extraction.maintenance, extraction.energy, extraction.notes, extraction.properties].some((rows) => rows.length === 100)) {
-        if (extraction.warnings.length < 30) extraction.warnings.push("A section reached the 100-entry limit. Check whether the PDF contains additional records.");
-        else extraction.warnings[29] = "A section reached the 100-entry limit. Additional warnings may be omitted; split the report to review all records and warnings.";
+      if ((Object.keys(importRecordLimits) as (keyof typeof importRecordLimits)[]).some(field => extraction[field].length === importRecordLimits[field])) {
+        if (extraction.warnings.length < 30) extraction.warnings.push("A section reached its record limit. Check whether the PDF contains additional records.");
+        else extraction.warnings[29] = "A section reached its record limit. Additional warnings may be omitted; split the report to review all records and warnings.";
       }
       const preview: ImportPreview = { document: { filename, sha256: createHash("sha256").update(bytes).digest("hex"), pageCount }, extraction, ...(review?.skippedEntryCount ? { review } : {}), model: result.model, provider: provider === "ollama" ? "Ollama" : "OpenAI", createdAt: new Date().toISOString() };
       return Response.json(preview, { headers });

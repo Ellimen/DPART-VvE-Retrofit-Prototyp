@@ -1,3 +1,4 @@
+import { maxAssessmentRequestBytes } from "../lib/record-limits.ts";
 import { newAssessment } from "../lib/assessment-model.ts";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -25,7 +26,7 @@ test("assessment API persists saves and rejects invalid, cross-site and stale re
     assert.equal((await PUT(request("not JSON"))).status, 400);
     assert.equal((await PUT(request({}))).status, 400);
     assert.equal((await PUT(request(data, { "sec-fetch-site": "cross-site" }))).status, 403);
-    assert.equal((await PUT(request("x".repeat(1_000_001)))).status, 413);
+    assert.equal((await PUT(request("x".repeat(maxAssessmentRequestBytes + 1)))).status, 413);
     const invalid = structuredClone(data);
     invalid.notes[0].componentId = "missing-component";
     assert.equal((await PUT(request(invalid))).status, 400);

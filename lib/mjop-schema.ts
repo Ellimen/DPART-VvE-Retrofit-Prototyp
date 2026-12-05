@@ -1,3 +1,4 @@
+import { importRecordLimits } from "./record-limits.ts";
 import * as z from "zod";
 import { componentKinds, energyCarriers, energyScopes, type Assessment } from "./assessment-model.ts";
 import { parseDocumentDate } from "./document-dates.ts";
@@ -24,21 +25,21 @@ const propertySchema = z.strictObject({ componentKey: componentKey.nullable(), n
 
 // Shared definitions keep provider output and runtime validation in agreement.
 export const mjopExtractionSchema = z.strictObject({
-  facts: z.array(factWithSourcesSchema).max(30),
+  facts: z.array(factWithSourcesSchema).max(importRecordLimits.facts),
   components: z.array(z.strictObject({
     key: componentKey, name: requiredText(200), kind: z.enum(componentKinds), location: shortText,
     areaM2: nullableNumber, condition: z.number().int().min(1).max(6).nullable(), insulation: text, notes: text, ...evidence,
-  })).max(100),
+  })).max(importRecordLimits.components),
   maintenance: z.array(z.strictObject({
     componentKey: componentKey.nullable(), action: requiredText(300), year: z.number().int().min(1900).max(2300).nullable(),
     cost: nullableNumber, costBasis: z.enum(["Including VAT", "Excluding VAT", "Unspecified"]), cycleYears: z.number().int().min(1).max(200).nullable(), ...evidence,
-  })).max(100),
+  })).max(importRecordLimits.maintenance),
   energy: z.array(z.strictObject({
     carrier: z.enum(energyCarriers), amount: nullableNumber, unit: z.enum(["kWh", "MWh", "m³"]),
     periodStart: z.string().max(100), periodEnd: z.string().max(100), scope: z.enum(energyScopes), ...evidence,
-  })).max(100),
-  notes: z.array(z.strictObject({ componentKey: componentKey.nullable(), text: requiredText(4000), ...evidence })).max(100),
-  properties: z.array(propertySchema).max(100),
+  })).max(importRecordLimits.energy),
+  notes: z.array(z.strictObject({ componentKey: componentKey.nullable(), text: requiredText(4000), ...evidence })).max(importRecordLimits.notes),
+  properties: z.array(propertySchema).max(importRecordLimits.properties),
   warnings: z.array(z.string().min(1).max(500)).max(30),
 });
 

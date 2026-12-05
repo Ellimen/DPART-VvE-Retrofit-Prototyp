@@ -106,7 +106,7 @@ export function Workflow({ completed }: { completed: StepId[] }) {
                 <li key={step.id} className={step.id === "2.1" || step.id === "1.3" ? "workflow-available" : "workflow-row"}>
                   {step.id === "2.1" ? (
                     <>
-                      <a className="workflow-task-link" href="#feasibility"><span className="step-id">{step.id}</span><span>{step.title}</span></a>
+                      <a className="workflow-task-link" href="#feasibility"><span className="step-id">{step.id}</span><span>{step.title}</span>{assessmentComplete && feasibilitySteps.every(item => completed.includes(item.id)) && <span className="completion-tick" aria-label="Completed">✓</span>}</a>
                       <p className="workflow-description">{step.description}</p>
                       <ol className="workflow-substeps" aria-label="Study feasibility substeps">
                         {feasibilitySteps.map((substep) => (

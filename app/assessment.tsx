@@ -18,6 +18,7 @@ import { Field } from "./assessment-field";
 import { OptionalFields } from "./optional-fields";
 import { GroupNavigation } from "./assessment-groups";
 import { buildingGroups, componentGroup, maintenanceGroup, filterByGroup, groupCounts, groupExamples, withComponentCategory, newComponentInGroup, newMaintenanceInGroup, type BuildingGroup, type GroupFilter } from "../lib/assessment-groups";
+import { assessmentRecordLimits } from "../lib/record-limits";
 import { fieldHelpQuestion, type AskFieldHelp } from "../lib/field-help";
 
 function Text({ label, value, onChange, required = false, multiline = false }: { label: string; value: string; onChange: (value: string) => void; required?: boolean; multiline?: boolean }) {
@@ -217,7 +218,7 @@ export function BuildingAssessment({ detail = "compact", assistant, onAskField }
                 </OptionalFields>
               </Entry>}</RecordList>
               {!components.length && <p>{componentFilter === "all" ? "No components recorded yet." : "No components in this group. Choose All to see every component."}</p>}
-              <button id="assessment-component-add" type="button" className="secondary" disabled={draft.components.length >= 100} onClick={() => add("components", newComponentInGroup(componentFilter, crypto.randomUUID()))}>Add component</button>
+              <button id="assessment-component-add" type="button" className="secondary" disabled={draft.components.length >= assessmentRecordLimits.components} onClick={() => add("components", newComponentInGroup(componentFilter, crypto.randomUUID()))}>Add component</button>
               {detailed && <p className="muted section-help">Add a separate entry for each roof, façade section or installation. Removing a component keeps its related notes and maintenance under the whole building.</p>}
             </>}
             {tab === "Maintenance" && <>
@@ -233,7 +234,7 @@ export function BuildingAssessment({ detail = "compact", assistant, onAskField }
                 </OptionalFields>
               </Entry>}</RecordList>
               {!maintenance.length && <p>{maintenanceFilter === "all" ? "No maintenance items recorded yet." : "No maintenance items in this group. Choose All to see every item."}</p>}
-              <button type="button" className="secondary" disabled={draft.maintenance.length >= 100} onClick={() => add("maintenance", newMaintenanceInGroup(maintenanceFilter, crypto.randomUUID()))}>Add maintenance item</button>
+              <button type="button" className="secondary" disabled={draft.maintenance.length >= assessmentRecordLimits.maintenance} onClick={() => add("maintenance", newMaintenanceInGroup(maintenanceFilter, crypto.randomUUID()))}>Add maintenance item</button>
             </>}
             {tab === "Energy" && <>
               <div className="assessment-fields"><EnergyLabelField assessment={draft} onChange={updateEnergyLabel} onReviewIndividual={() => setTab("Extra properties")} onAsk={onAskField} /></div>
@@ -251,7 +252,7 @@ export function BuildingAssessment({ detail = "compact", assistant, onAskField }
                 </OptionalFields>
               </Entry>}</RecordList>
               {!draft.energy.length && <p>No energy records available.</p>}
-              <button id="assessment-energy-add" type="button" className="secondary" disabled={draft.energy.length >= 100} onClick={() => add("energy", { id: crypto.randomUUID(), carrier: "Electricity", amount: null, unit: "kWh", periodStart: "", periodEnd: "", scope: "Communal installations", source: "", status: "To check" } satisfies EnergyRecord)}>Add energy record</button>
+              <button id="assessment-energy-add" type="button" className="secondary" disabled={draft.energy.length >= assessmentRecordLimits.energy} onClick={() => add("energy", { id: crypto.randomUUID(), carrier: "Electricity", amount: null, unit: "kWh", periodStart: "", periodEnd: "", scope: "Communal installations", source: "", status: "To check" } satisfies EnergyRecord)}>Add energy record</button>
               <details key={detail + "advice"} className={detailed ? "building-group" : "optional-fields"}><summary><Icon name="energy" /><span>{detailed ? "Energy advice (optional)" : "More energy details"}</span><Icon name="chevron" /></summary><div className="assessment-fields">
                 <div className="field-wide"><Text label="Available energy advice" multiline value={b.energyAdvice} onChange={(energyAdvice) => updateBuilding({ energyAdvice })} /></div>
                 <Text label="Energy advice source" value={b.energyAdviceSource} onChange={(energyAdviceSource) => updateBuilding({ energyAdviceSource })} />
@@ -267,7 +268,7 @@ export function BuildingAssessment({ detail = "compact", assistant, onAskField }
                 </OptionalFields>
               </Entry>}</RecordList>
               {!visibleNotes.notes.length && <p>No building-specific notes yet.</p>}
-              <button type="button" className="secondary" disabled={draft.notes.length >= 100} onClick={() => add("notes", { id: crypto.randomUUID(), componentId: "", text: "", source: "" } satisfies BuildingNote)}>Add note</button>
+              <button type="button" className="secondary" disabled={draft.notes.length >= assessmentRecordLimits.notes} onClick={() => add("notes", { id: crypto.randomUUID(), componentId: "", text: "", source: "" } satisfies BuildingNote)}>Add note</button>
             </>}
             {tab === "Extra properties" && <>
               {detailed && <p>Add a building-specific fact, such as a courtyard width or a special roof access arrangement.</p>}
@@ -282,7 +283,7 @@ export function BuildingAssessment({ detail = "compact", assistant, onAskField }
                 </OptionalFields>
               </Entry>}</RecordList>
               {!extraProperties.length && <p>No extra properties yet.</p>}
-              <button type="button" className="secondary" disabled={draft.properties.length >= 100} onClick={() => add("properties", { id: crypto.randomUUID(), componentId: "", name: "", valueText: "", valueNumber: null, unit: "", source: "" } satisfies ExtraProperty)}>Add extra property</button>
+              <button type="button" className="secondary" disabled={draft.properties.length >= assessmentRecordLimits.properties} onClick={() => add("properties", { id: crypto.randomUUID(), componentId: "", name: "", valueText: "", valueNumber: null, unit: "", source: "" } satisfies ExtraProperty)}>Add extra property</button>
             </>}
           </section>
         </div></fieldset>
