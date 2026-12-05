@@ -1,0 +1,34 @@
+import type { StepId } from "../app/prototype.ts";
+
+export const feasibilityGuide: Record<StepId, { purpose: string; goal: string; needs: string; finish: string }> = {
+  "2.1.1": {
+    purpose: "Start from what is already known about the building, rather than collecting the same information again.",
+    goal: "A shared understanding of the building condition, energy use, maintenance and information that still needs checking.",
+    needs: "The saved building record from 1.3, including the components and their maintenance. Use existing energy advice and maintenance documents if available; missing optional information can remain unknown.",
+    finish: "Read the summary, edit 1.3 if needed, or confirm the review below. Save feasibility data, then choose Complete 2.1.1.",
+  },
+  "2.1.2": {
+    purpose: "Create alternatives so the board can compare different ways to renovate the building.",
+    goal: "At least two clearly named scenarios, each describing the measures and scope. A maintenance-only option can provide a useful baseline.",
+    needs: "The building summary, the owners' aims and possible measures. Link the affected building components if useful. Costs and technical findings are entered in later steps.",
+    finish: "Give at least two scenarios a name and scope. Save feasibility data, then choose Complete 2.1.2. Complete 2.1.1 first.",
+  },
+  "2.1.3": {
+    purpose: "Identify whether the proposed measures fit the building and where specialist advice is needed before developing them further.",
+    goal: "A technical status and finding for each scenario, with a specific question for any required specialist check.",
+    needs: "The scenario scopes and recorded building condition. Use existing technical information or an advisor's initial assessment. Record uncertainty instead of assuming a measure is feasible.",
+    finish: "Record each scenario's status and finding. For Needs specialist, describe the check. Save the findings, then complete 2.1.3 after the earlier steps.",
+  },
+  "2.1.4": {
+    purpose: "Compare the likely investment and energy benefit on the same basis before choosing an option for further study.",
+    goal: "An indicative comparison showing ranges, assumptions and unresolved estimates. Generation and savings remain distinct.",
+    needs: "The technically screened scenarios, indicative prices or advice, and a stated energy scope. A known annual kWh baseline allows savings percentages; unknown figures may stay empty with an explanation.",
+    finish: "State the energy scope and add ranges or explain missing estimates for each remaining option. Save the comparison, then complete 2.1.4 after the earlier steps.",
+  },
+  "2.1.5": {
+    purpose: "Turn the comparison into a clear proposal that the owners can discuss at D2.",
+    goal: "A preferred scenario, a reason for the choice and a decision brief with the remaining questions. This is a proposal for further study, not approval to start work.",
+    needs: "The reviewed scenarios, their technical findings, estimates and uncertainties. A technically rejected scenario cannot be the preferred option.",
+    finish: "Select an option, explain the proposed choice and save. Download the brief if needed, then complete 2.1.5 after the earlier steps.",
+  },
+};

@@ -7,7 +7,7 @@ import { useAssessment } from "./assessment-state";
 import type { ProjectState } from "./prototype";
 import { Icon } from "./icons";
 import { useFeasibility } from "./feasibility-state";
-import { feasibilityMissing } from "../lib/feasibility-model";
+import { feasibilityTaskStatus } from "../lib/feasibility-model";
 import { feasibilitySteps } from "./prototype";
 
 export type StepQuestion = { id: string; text: string };
@@ -17,7 +17,7 @@ export function TaskAssistantCard({ todo, busy, error, complete = false, disable
   expanded?: boolean; onToggleConversation?: () => void;
 }) {
   return <section className="task-assistant" aria-label="Mr VvE step assistant" translate="no">
-    {onToggleConversation && <button className="assistant-disclosure" type="button" onClick={onToggleConversation} aria-expanded={expanded} aria-controls="chat-log" aria-label={expanded ? "Collapse Mr VvE conversation" : "Expand Mr VvE conversation"}><Icon name="chevron" /></button>}
+    {onToggleConversation && <button className="assistant-disclosure" type="button" onClick={onToggleConversation} aria-expanded={expanded} aria-controls="step-chat-log" aria-label={expanded ? "Collapse Mr VvE conversation" : "Expand Mr VvE conversation"}><Icon name="chevron" /></button>}
     <div className="task-assistant-avatar" aria-hidden="true">M<span>VvE</span></div>
     <div className="task-assistant-body">
       <div className="task-assistant-heading"><h2>Mr VvE <span>Step guidance</span></h2>{!complete && !settled && <button className="quiet" type="button" disabled={busy || disabled} onClick={onRefresh} aria-label="Refresh next to-do">↻</button>}</div>
@@ -38,11 +38,11 @@ export function TaskAssistant({ view, state, paused, onTodo, children, chatSlot,
   const [error, setError] = useState("");
   const [refresh, setRefresh] = useState(0);
   const generated = useRef(0);
-  const complete = view === "assessment" ? assessmentComplete && !dirty : !feasibility?.dirty && state.completed.includes(("2.1." + view.split("-")[1]) as typeof state.completed[number]);
+  const complete = view === "assessment" ? assessmentComplete && !dirty : !dirty && !feasibility?.dirty && state.completed.includes(("2.1." + view.split("-")[1]) as typeof state.completed[number]);
   const current = draft ?? record;
-  const feasibilityChecks = feasibility?.draft && feasibilityStep ? feasibilityMissing(feasibility.draft, feasibilityStep.id, record ?? undefined) : null;
+  const feasibilityTodo = feasibility?.draft && feasibilityStep ? feasibilityTaskStatus(feasibility.draft, feasibilityStep.id, record ?? undefined, { completed: feasibility.completed, dirty: feasibility.dirty, buildingDirty: dirty, assessmentComplete }) : null;
   const fixedTodo = view === "assessment" && current ? assessmentTaskStatus(assessmentReadiness(current), dirty, assessmentComplete)
-    : feasibilityChecks ? feasibilityChecks[0] ?? (feasibility?.dirty ? "Save feasibility data to keep your changes." : noOpenTasks) : null;
+    : feasibilityTodo;
   const payload = JSON.stringify({ view, detail: state.detail, completed: [...state.completed].sort(), dirty, ...(dirty ? { draftSummary: draftTaskSummary(draft) } : {}) });
   const key = payload + ":" + record?.building.revision + ":" + Boolean(assessmentComplete) + ":" + mjopAvailability;
   const todo = complete ? noOpenTasks : fixedTodo ?? (result?.key === key ? result.todo : "");

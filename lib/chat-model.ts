@@ -1,4 +1,5 @@
 export const chatStorageKey = "vve-local-chat-v1";
+export const stepChatStorageKey = (view: string) => chatStorageKey + "-step-" + view;
 export const maxChatUserChars = 100000;
 export const maxChatAnswerChars = 32000;
 export const maxChatContextChars = 50000;

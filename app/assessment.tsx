@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
-  componentKinds, energyCarriers, energyScopes, evidenceStatuses, assessmentGaps, maintenancePlanLabel,
+  componentKinds, energyCarriers, energyScopes, evidenceStatuses,
   type Assessment, type Component, type Maintenance, type EnergyRecord, type BuildingNote, type ExtraProperty,
 } from "../lib/assessment-model";
 import { assessmentReadiness, type AssessmentCheck, type AssessmentTarget } from "../lib/assessment-readiness";
@@ -293,38 +293,4 @@ export function BuildingAssessment({ detail = "compact", assistant, onAskField }
 
 const euros = new Intl.NumberFormat("en-IE", { style: "currency", currency: "EUR", maximumFractionDigits: 0 });
 
-function ReviewGroup({ title, icon, count, detailed, children }: { title: string; icon: IconName; count?: number; detailed: boolean; children: ReactNode }) {
-  return <details className="reading-group"><summary><Icon name={icon} />{title}{count !== undefined && <span>{count} records</span>}<Icon name="chevron" /></summary><div className="reading-body">{children}</div></details>;
-}
-
-export function BuildingReview({ detail = "compact" }: { detail?: "compact" | "detailed" } = {}) {
-  const { record, loading, error, dirty, reload } = useAssessment();
-  if (loading) return <p role="status">Loading the saved 1.3 building record…</p>;
-  if (!record) return <div role="alert"><p>{error || "No building record available."}</p><button type="button" className="secondary" onClick={() => void reload()}>Try again</button></div>;
-  const b = record.building;
-  const detailed = detail === "detailed";
-  const gaps = assessmentGaps(record);
-  const componentName = (id: string) => record.components.find((c) => c.id === id)?.name ?? "Whole building";
-  const extra = [...splitAssessmentNotes(record).notes.map(r => ({ id: "note-" + r.id, title: componentName(r.componentId), text: r.text, source: r.source })), ...record.properties.filter(r => energyLabelState(record).multiple || !isEnergyLabelProperty(r)).map(r => ({ id: "property-" + r.id, title: r.name + " · " + componentName(r.componentId), text: String(r.valueNumber ?? r.valueText ?? "Unknown") + (r.unit ? " " + r.unit : ""), source: r.source }))];
-  return <>
-    <div className="record-summary-heading"><p>Review the saved record from <a href="#assessment">1.3 Assess the building</a>, any available multi-year maintenance plan (MJOP) or sustainable version (DMJOP) and any available energy advice.</p><a className="secondary" href="#assessment">Edit building data</a></div>
-    {dirty && <p className="example-output">There are unsaved changes in 1.3. This review shows the last saved record.</p>}
-    <dl className="building-facts"><div><dt>Building</dt><dd>{b.name}</dd></div><div><dt>Location</dt><dd>{[b.address, b.city].filter(Boolean).join(", ") || "Unknown"}</dd></div><div><dt>Built</dt><dd>{b.constructionYear ?? "Unknown"}</dd></div><div><dt>Homes</dt><dd>{b.homes ?? "Unknown"}</dd></div><div><dt>Recorded energy label</dt><dd>{energyLabelState(record).display || "Unknown"}</dd></div><div><dt>Usable floor area</dt><dd>{b.floorAreaM2 === null ? "Unknown" : b.floorAreaM2 + " m²"}</dd></div><div><dt>Assessment date</dt><dd>{b.assessmentDate || "Unknown"}</dd></div></dl>
-    <aside className="example-output"><h3>Missing information and open checks</h3>{gaps.length ? <ul>{gaps.map((gap) => <li key={gap.id}>{gap.text}</li>)}</ul> : <p>No gaps detected in the basic checklist. Review the technical content with your advisor.</p>}</aside>
-    <ReviewGroup key={detail + "advice"} title="Assessment and energy advice" icon="note" detailed={detailed}>
-      <dl className="evidence-list"><div><dt>Building assessment</dt><dd>{b.summary || "Not yet recorded"}</dd><dd className="muted">Source · {b.assessmentSource || "Not supplied"}</dd></div><div><dt>{maintenancePlanLabel}</dt><dd>{b.maintenancePlan === "Unknown" ? "Not recorded (optional)" : b.maintenancePlan}</dd>{b.maintenanceSource && <dd className="muted">{b.maintenanceSource}</dd>}</div><div><dt>Energy advice</dt><dd>{b.energyAdvice || "Not yet available"}</dd><dd className="muted">Source · {b.energyAdviceSource || "Not supplied"}</dd></div></dl>
-    </ReviewGroup>
-    <ReviewGroup key={detail + "components"} title="Components and installations" icon="layers" count={record.components.length} detailed={detailed}>
-      {!record.components.length ? <p className="muted">None recorded.</p> : <RecordList rows={record.components} detailed={detailed} label="Components" describe={r => [r.name,r.kind,r.location].join(" ")}>{r => <dl className="evidence-list" key={r.id}><div><dt>{r.name} <span className="status">{r.status}</span></dt><dd>{buildingGroups.find(group => group.id === componentGroup(r))!.label}{r.location && " · " + r.location} · Area: {r.areaM2 === null ? "unknown" : r.areaM2 + " m²"} · Condition: {conditionDescription(r.condition)}</dd>{r.insulation && <dd>{r.insulation}</dd>}{r.notes && <dd><strong>Open checks.</strong> {r.notes}</dd>}<dd className="muted">Source · {r.source || "Not supplied"}</dd></div></dl>}</RecordList>}
-    </ReviewGroup>
-    <ReviewGroup key={detail + "maintenance"} title="Planned maintenance" icon="tool" count={record.maintenance.length} detailed={detailed}>
-      {!record.maintenance.length ? <p className="muted">None recorded.</p> : <RecordList rows={record.maintenance} detailed={detailed} label="Maintenance" describe={r => [r.action,r.year,r.cost].join(" ")}>{r => <dl className="evidence-list" key={r.id}><div><dt>{r.action}</dt><dd>{componentName(r.componentId)} · {r.year ?? "Year unknown"} · {r.cost === null ? "Cost unknown" : euros.format(r.cost)}{r.cycleYears !== null && " · Repeats every " + r.cycleYears + " years"}</dd><dd className="muted">Source · {r.source || "Not supplied"}</dd></div></dl>}</RecordList>}
-    </ReviewGroup>
-    <ReviewGroup key={detail + "energy"} title="Energy records" icon="energy" count={record.energy.length} detailed={detailed}>
-      {!record.energy.length ? <p className="muted">None recorded.</p> : <RecordList rows={record.energy} detailed={detailed} label="Energy" describe={r => [r.carrier,r.scope,r.periodStart].join(" ")}>{r => <dl className="evidence-list" key={r.id}><div><dt>{r.carrier} · {r.scope}</dt><dd>{r.amount === null ? "Consumption unknown" : r.amount + " " + r.unit} · {r.periodStart || "Start unknown"} to {r.periodEnd || "End unknown"} · {r.status}</dd><dd className="muted">Source · {r.source || "Not supplied"}</dd></div></dl>}</RecordList>}
-    </ReviewGroup>
-    <ReviewGroup key={detail + "extra"} title="Notes and extra properties" icon="sliders" count={extra.length} detailed={detailed}>
-      {!extra.length ? <p className="muted">No notes or extra properties recorded.</p> : <RecordList rows={extra} detailed={detailed} label="Notes and extra properties" describe={r => r.title + " " + r.text}>{r => <dl className="evidence-list" key={r.id}><div><dt>{r.title}</dt><dd>{r.text}</dd><dd className="muted">Source · {r.source || "Not supplied"}</dd></div></dl>}</RecordList>}
-    </ReviewGroup>
-  </>;
-}
+export { BuildingSummary as BuildingReview } from "./building-summary";

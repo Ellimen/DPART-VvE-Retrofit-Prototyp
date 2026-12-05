@@ -89,7 +89,7 @@ test("guidance is scoped to the current step and knows the remembered MJOP answe
   assert.ok(contexts.every(item => item.mjopAvailability === "no"));
   assert.equal(contexts.length, 1, "feasibility guidance uses its actual saved fields instead of fictional model tasks");
   assert.match(todos[1], /Review the saved building information/);
-  assert.equal(todos[2], "No to-dos open for this step.");
+  assert.match(todos[2], /Save and complete 1.3/);
   assert.match(todos[3], /technical status and finding/);
   assert.match(todos[4], /energy use/);
   assert.match(todos[5], /Choose a scenario/);

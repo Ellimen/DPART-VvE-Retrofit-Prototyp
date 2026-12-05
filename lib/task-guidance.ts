@@ -6,7 +6,7 @@ import { checkLocalModel, defaultLocalModel, type LocalImportOptions } from "./m
 import { phases, feasibilitySteps } from "../app/prototype.ts";
 import { taskSnapshot, noOpenTasks, assessmentTaskStatus, draftCompletionChecks } from "./task-context.ts";
 import { openFeasibilityDatabase } from "./feasibility-db.ts";
-import { feasibilityDataSchema, feasibilityMissing } from "./feasibility-model.ts";
+import { feasibilityDataSchema, feasibilityTaskStatus } from "./feasibility-model.ts";
 
 const views = ["assessment", "feasibility-1", "feasibility-2", "feasibility-3", "feasibility-4", "feasibility-5"] as const;
 const input = z.strictObject({ view: z.enum(views), detail: z.enum(["compact", "detailed"]), completed: z.array(z.enum(["2.1.1", "2.1.2", "2.1.3", "2.1.4", "2.1.5"])).max(5), dirty: z.boolean(), draftSummary: z.string().max(12000).optional() });
@@ -33,8 +33,7 @@ export function createTaskGuidance(options: LocalImportOptions = {}) {
           if (data.dirty && data.draftSummary) {
             try { const parsed = feasibilityDataSchema.safeParse(JSON.parse(data.draftSummary).feasibilityData); if (parsed.success) current = parsed.data; } catch { /* Saved fields remain authoritative. */ }
           }
-          const done = feasibility.completed.includes(step.id as typeof feasibility.completed[number]) && !data.dirty;
-          const todo = done ? noOpenTasks : feasibilityMissing(current, step.id as typeof feasibility.completed[number], record)[0] ?? (data.dirty ? "Save feasibility data to keep your changes." : noOpenTasks);
+          const todo = feasibilityTaskStatus(current, step.id as typeof feasibility.completed[number], record, { completed: feasibility.completed, dirty: data.dirty, assessmentComplete });
           return Response.json({ todo, key: "feasibility:" + step.id + ":" + feasibility.revision }, { headers });
         } finally { feasibilityDb.close(); }
       }

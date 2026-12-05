@@ -77,17 +77,15 @@ test("BuildingReview gives repeated-name checks unique React keys in both detail
     const { BuildingReview } = await modules.load("app/assessment.tsx");
     for (const detail of ["compact", "detailed"]) {
       const tree = BuildingReview({ detail });
-      const [aside] = findElements(tree, "aside");
-      assert.ok(aside);
-      const items = findElements(aside, "li");
-      assert.equal(items.length, record.components.length);
-      assert.equal(new Set(items.map(item => item.key)).size, items.length);
-      assert.deepEqual(items.map(item => item.key), assessmentGaps(record).map(gap => gap.id));
+      const articles = findElements(tree, "article").filter(item => item.props.className === "summary-component" && item.key !== null);
+      assert.equal(articles.length, record.components.length);
+      assert.equal(new Set(articles.map(item => item.key)).size, articles.length);
+      assert.deepEqual(articles.map(item => item.key), record.components.map(row => row.id));
+      assert.equal(findElements(tree, "aside").length, 0, "checks stay with their component, without a duplicate global list");
       const html = renderToStaticMarkup(tree);
       assert.match(html, /North facade/);
       assert.match(html, /South facade/);
-      assert.match(html, /entry 1 of 2/);
-      assert.match(html, /entry 2 of 2/);
+      assert.match(html, /Information to check/);
     }
   } finally { modules.close(); }
 });

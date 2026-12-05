@@ -115,7 +115,7 @@ test("API saves, completion and live chat retrieval share the same study", async
   const source = workspaceKnowledge("preferred scenario", "compact").find(row => row.id === "feasibility");
   assert.ok(source); const context = JSON.parse(source.text); assert.equal(context.scenarioCount, 2); assert.equal(context.selectedScenarioId, "option-1");
   const guidance = createTaskGuidance({ fetcher: async () => { throw Error("No invented model task for recorded feasibility state"); } });
-  for (const [view, expected] of [["feasibility-1", "No to-dos open"], ["feasibility-2", "No to-dos open"]]) {
+  for (const [view, expected] of [["feasibility-1", "No to-dos open"], ["feasibility-2", "Complete 2.1.2"]]) {
     const result = await guidance(new Request("http://localhost/api/guidance", { method: "POST", body: JSON.stringify({ view, detail: "compact", completed: [], dirty: false }) }));
     assert.match((await result.json()).todo, new RegExp(expected));
   }

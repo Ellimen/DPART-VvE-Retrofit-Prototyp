@@ -61,7 +61,7 @@ test("step guidance supplies one shared slot for the actual chat", async () => {
   const html = renderToStaticMarkup(h(TaskAssistantCard, { todo: "Check and save the roof insulation entry.", busy: false, error: "", disabled: false, onRefresh() {}, expanded: false, onToggleConversation() {} }));
   assert.match(html, /Check and save the roof insulation entry/);
   assert.match(html, /class="step-chat-slot"/);
-  assert.match(html, /class="assistant-disclosure"[^>]*aria-expanded="false"[^>]*aria-controls="chat-log"/);
+  assert.match(html, /class="assistant-disclosure"[^>]*aria-expanded="false"[^>]*aria-controls="step-chat-log"/);
   assert.doesNotMatch(html, /step-question|task-assistant-question/); assert.doesNotMatch(html, /Simulated AI/);
   const db = openAssessmentDatabase(); try { assert.ok(draftTaskSummary(db.read()).length < 12001); } finally { db.close(); }
 });

@@ -7,6 +7,8 @@ import { planWebQuery, rememberUserDetails } from "./chat-agent.ts";
 import { searchWeb } from "./chat-web.ts";
 import { proposeBuildingChanges } from "./chat-changes.ts";
 import { responseInstruction } from "./chat-answer.ts";
+import { feasibilitySteps } from "../app/prototype.ts";
+import { feasibilityGuide } from "./feasibility-guide.ts";
 import {
   jsonLines, maxChatUserChars, maxChatAnswerChars, maxChatContextChars, maxChatMessages,
   maxChatRequestBytes, maxChatAttachments, maxChatAttachmentNameChars, maxChatAttachmentTextChars,
@@ -35,6 +37,7 @@ const input = z.strictObject({
   messages: z.array(message).min(1).max(maxChatMessages),
   context: z.strictObject({
     view: z.string().max(80), detail: z.enum(["compact", "detailed"]),
+    mode: z.enum(["workspace", "step"]).optional(),
     focus: z.string().max(500).optional(), unsaved: z.boolean().optional(),
     currentTodo: z.string().max(700).optional(), draftSummary: z.string().max(12000).optional(),
   }).optional(),
@@ -98,12 +101,15 @@ export function createChatHandlers(options: ChatOptions = {}) {
       const model = await checkLocalModel(signal, settings());
       const lastQuestion = data.messages.at(-1)!.content;
       const detail = data.context?.detail ?? "compact";
+      const stepMode = data.context?.mode === "step";
+      const step = feasibilitySteps.find(item => item.view === data.context?.view);
+      const stepTask = stepMode ? { step: step ? step.id + " " + step.title : "1.3 Assess the building", task: data.context?.currentTodo || "Explain the current step.", ...(step ? { requirements: feasibilityGuide[step.id] } : {}) } : null;
       const documentIds = data.messages.flatMap(m => m.role === "user" ? m.attachments?.flatMap(a => a.documentId ? [a.documentId] : []) ?? [] : []);
-      const retrieved = (options.retrieve ?? workspaceKnowledge)(lastQuestion.slice(-5000) + " " + (data.context?.focus ?? ""), detail, documentIds);
+      const retrieved = (options.retrieve ?? workspaceKnowledge)(lastQuestion.slice(-5000) + " " + (data.context?.focus ?? "") + (stepTask ? " " + stepTask.step + " " + stepTask.task : ""), detail, documentIds).filter(item => !stepMode || item.kind !== "memory");
       let web: Awaited<ReturnType<typeof searchWeb>> = [];
       if (data.webSearch || data.webQuery) {
         try {
-          const history = data.messages.slice(-5, -1).map(m => m.role + ": " + m.content.slice(-600)).join("\n");
+          const history = (stepTask ? "Current step and task: " + JSON.stringify(stepTask) + "\n" : "") + data.messages.slice(-5, -1).map(m => m.role + ": " + m.content.slice(-600)).join("\n");
           const query = data.webQuery || await planWebQuery(model, lastQuestion, history, signal, options);
           web = await searchWeb(query, signal, options.fetcher);
         }
@@ -129,6 +135,7 @@ export function createChatHandlers(options: ChatOptions = {}) {
         ? { ...item, content: (item.content.trim() || "Summarize the attached documents and answer using their contents.") + "\n\n" + responseStyle }
         : item));
       const prompt = system        + "\nComplete application guide and workflow: " + JSON.stringify(appGuide)
+        + (stepTask ? "\nThis is the separate step-guidance conversation. Its history belongs only to this step, not the general VvE chat. Interpret short follow-ups such as 'how?', 'what does that mean?' or 'what do I need?' in relation to the CURRENT STEP TASK below. The current task takes precedence over older tasks discussed in this conversation. Explain the immediate next action using the relevant saved or explicitly unsaved data. Do not divert to an old chat topic or assign work from later stages.\nCURRENT STEP TASK: " + JSON.stringify(stepTask) : "")
         + "\nCurrent screen (user interface context): " + JSON.stringify(data.context ?? { view: "chat" })
         + "\nRetrieved evidence (JSON source data): " + JSON.stringify([...retrieved, ...web])
         + "\nBuilding change preview for this response: " + (changeReview ? JSON.stringify({ status: "Pending user review, NOT saved. The review card is displayed with this answer. Briefly explain what needs checking; do not repeat every field or ask for another chat confirmation.", count: changeReview.changes.length, fields: changeReview.changes.map(c => c.label) }) : "No new change preview was prepared for this response. No values were saved by this response. Previously saved values in the current record remain authoritative. Do not claim a new review card exists. If requested values already match the saved record, say they are already recorded. For an edit with unclear values or targets, ask a concise clarification.")
@@ -167,7 +174,7 @@ export function createChatHandlers(options: ChatOptions = {}) {
               if (chunk.done === true) {
                 if (!chars || chunk.done_reason && !["stop", "length"].includes(chunk.done_reason)) throw new Error("Empty or incomplete response");
                 if (chunk.done_reason !== "length") {
-                  try { await (options.remember ?? rememberUserDetails)(model, lastQuestion, signal, options); }
+                  try { if (!stepMode) await (options.remember ?? rememberUserDetails)(model, lastQuestion, signal, options); }
                   catch { /* An optional memory must never prevent an answer from completing. */ }
                 }
                 emit({ type: "done", model: model.model, truncated: chunk.done_reason === "length", sources: changeReview ? [] : sources, notice: notices.join(" "), ...(changeReview ? { changeId: changeReview.id } : {}) }); finished = true; break;

@@ -4,8 +4,8 @@
 .task-assistant .vivi-inline .chat-layout { display:block; min-height:0; }
 .task-assistant .vivi-inline .chat-history { display:none; }
 .task-assistant .vivi-inline .chat-conversation { display:block; height:auto; min-height:0; padding:0; border:0; background:transparent; box-shadow:none; }
-.task-assistant .vivi-inline #chat-log { min-height:120px; max-height:min(420px,45dvh); overflow:auto; padding:10px 0; margin:0; }
-.task-assistant .vivi-inline #chat-log[hidden] { display:none; }
+.task-assistant .vivi-inline .chat-log { min-height:120px; max-height:min(420px,45dvh); overflow:auto; padding:10px 0; margin:0; }
+.task-assistant .vivi-inline .chat-log[hidden] { display:none; }
 .task-assistant .vivi-inline .chat-composer { padding-top:0; }
 .task-assistant .vivi-inline .chat-empty { padding:12px 0; }
 .inline-chat-toolbar { display:flex; justify-content:flex-end; gap:12px; margin:5px 0 8px; font-size:12px; }
@@ -16,7 +16,7 @@
 .task-assistant .completion-actions { margin:8px 0; }
 .task-assistant .assessment-completion { margin:8px 0 12px; }
 .task-assistant .completion-actions li { padding:10px 12px; }
-.task-assistant .vivi-inline #chat-form > label { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0); }
+.task-assistant .vivi-inline .chat-form > label { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0); }
 .task-assistant .vivi-inline .chat-status:empty { display:none; }
 .chat-action-buttons { display:flex; justify-content:flex-end; align-items:stretch; gap:8px; flex-wrap:wrap; }
 .chat-action-buttons > button { margin:0; }
@@ -63,5 +63,49 @@
   .step-navigation { flex-wrap:wrap; }
   .step-navigation > * { flex:1; text-align:center; }
   .proposal-alternatives { grid-template-columns:minmax(0,1fr); padding:8px; }
-  .task-assistant .vivi-inline #chat-log { max-height:50dvh; }
+  .task-assistant .vivi-inline .chat-log { max-height:50dvh; }
 }
+
+/* Keep step guidance compact; its conversation is separate from the main chat. */
+.task-assistant { padding:12px 14px; gap:10px; margin-bottom:18px; }
+.task-assistant-avatar { width:32px; height:37px; border-radius:9px; font-size:16px; }
+.task-assistant-avatar span { font-size:8px; }
+.task-assistant h2 { font-size:14px; }
+.task-assistant-todo { font-size:14px; line-height:1.45; margin:3px 0 8px; }
+.task-assistant .vivi-inline .chat-input { display:grid; grid-template-columns:minmax(0,1fr) 112px; align-items:start; gap:8px; }
+.task-assistant .vivi-inline .chat-input textarea { box-sizing:border-box; width:100%; min-width:0; height:74px; min-height:74px; padding:9px 11px; font-size:14px; resize:vertical; border:1px solid var(--line); border-radius:9px; background:var(--paper); }
+.task-assistant .vivi-inline .chat-send-controls { display:grid; grid-template-rows:74px auto; width:112px; gap:4px; }
+.task-assistant .vivi-inline .chat-action-buttons { display:grid; grid-template-rows:repeat(2,minmax(0,1fr)); gap:4px; }
+.task-assistant .vivi-inline .chat-action-buttons > button { padding:4px 8px; min-height:0; line-height:1.15; font-size:12px; }
+.task-assistant .vivi-inline .chat-web-toggle { font-size:10px; font-weight:400; margin:0; justify-self:end; }
+.task-assistant .vivi-inline .message { font-size:14px; line-height:1.5; }
+.feasibility-grid.feasibility-single { display:block; }
+.step-about { margin:0 0 14px; font-size:.875rem; }
+.step-about > summary { cursor:pointer; color:var(--accent); }
+.step-explanation { display:grid; gap:10px; margin:14px 0 6px; font-size:.875rem; }
+.step-explanation dt { font-weight:700; }
+.step-explanation dd { margin:2px 0 0; color:var(--muted); line-height:1.5; max-width:95ch; }
+.building-summary .summary-section { border-top:1px solid var(--line); margin-top:20px; padding-top:16px; }
+.building-summary h3 { font-size:1.05rem; margin-bottom:8px; }
+.building-summary h3 small { font-size:.85rem; font-weight:400; }
+.summary-component { border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin:12px 0; }
+.summary-component-heading { display:flex; gap:10px; align-items:flex-start; }
+.summary-component-heading .icon { flex:none; margin-top:3px; color:var(--accent); }
+.summary-component h4,.summary-component-heading p { margin:0 0 5px; }
+.summary-component h4 { font-size:.95rem; }
+.summary-maintenance { margin-top:10px; }
+.summary-maintenance h4 { font-size:.875rem; }
+.summary-maintenance > details,.summary-extra { margin:10px 0 0; font-size:.875rem; }
+.summary-maintenance summary,.summary-extra summary,.summary-source summary { cursor:pointer; }
+.summary-work { list-style:none; padding:0; margin:6px 0 12px; }
+.summary-work > li { display:grid; gap:3px; padding:7px 0; border-top:1px solid var(--line); font-size:.875rem; }
+.summary-work small,.summary-extra small { display:block; color:var(--muted); }
+.summary-checks { font-size:.875rem; margin:8px 0; padding:8px 10px; background:var(--phase-soft,#edf4fa); border-radius:7px; }
+.summary-checks ul { padding-left:18px; margin:3px 0 0; }
+.summary-energy { padding-left:18px; font-size:.875rem; }
+.summary-energy li { margin:8px 0; }
+.summary-energy span { display:block; }
+.summary-source { font-size:.8125rem; color:var(--muted); margin:7px 0; }
+.review-confirmation { margin-top:22px; border-top:1px solid var(--line); padding-top:18px; }
+.review-confirmation h3 { font-size:1rem; }
+@media(max-width:600px) { .task-assistant .vivi-inline .chat-input { grid-template-columns:minmax(0,1fr) 88px; } .task-assistant .vivi-inline .chat-send-controls { width:88px; } .task-assistant .vivi-inline .chat-web-toggle { font-size:9px; } }

@@ -59,6 +59,20 @@ export function feasibilityMissing(data: FeasibilityData, step: StepId, assessme
 export function feasibleCompleted(record: FeasibilityRecord | null, buildingRevision: number | undefined, assessmentComplete: boolean): StepId[] {
   return record && assessmentComplete && record.reviewedRevision === buildingRevision ? record.completed : [];
 }
+
+/** One actionable next task, including the save and explicit completion actions. */
+export function feasibilityTaskStatus(data: FeasibilityData, step: StepId, assessment: Assessment | undefined, state: { completed: StepId[]; dirty: boolean; buildingDirty?: boolean; assessmentComplete: boolean }) {
+  if (state.completed.includes(step) && !state.dirty && !state.buildingDirty) return "No to-dos open for this step.";
+  if (state.buildingDirty) return "Save or discard the changes in 1.3 before finishing this step.";
+  const missing = feasibilityMissing(data, step, assessment);
+  if (missing.length) return missing[0];
+  if (state.dirty) return `Save feasibility data above, then choose Complete ${step}.`;
+  if (!state.assessmentComplete) return `Save and complete 1.3 before completing ${step}.`;
+  const index = feasibilitySteps.findIndex(item => item.id === step);
+  const previous = feasibilitySteps.slice(0, index).find(item => !state.completed.includes(item.id));
+  if (previous) return `Complete ${previous.id} first, then choose Complete ${step} above.`;
+  return `Everything needed is saved. Choose Complete ${step} above to finish this step.`;
+}
 /** Editing an earlier input reopens dependent later steps, preserving their data. */
 export function firstChangedStep(before: FeasibilityData, after: FeasibilityData): number {
   const segments = (data: FeasibilityData) => [

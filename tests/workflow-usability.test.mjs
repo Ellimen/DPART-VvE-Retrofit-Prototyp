@@ -146,7 +146,7 @@ test("conflicting property values stay adjacent and exclusive; Quick view omits 
 test("the dynamic chat and root layout opt out of DOM-changing page translation", async () => {
   const { VveChat } = await modules.load("app/chat.tsx");
   const chat = renderToStaticMarkup(h(VveChat, { inline: true, hidden: false, expanded: false }));
-  assert.match(chat, /id="chat" translate="no"/); assert.match(chat, /id="chat-log" hidden=""/);
+  assert.match(chat, /id="chat" translate="no"/); assert.match(chat, /id="chat-log"[^>]*hidden=""/);
   const layoutPath = resolve("app/layout.tsx"), code = readFileSync(layoutPath, "utf8").replace(/^import ".+\.css";\r?\n/gm, "");
   const isolated = uiModules({ [layoutPath]: code });
   try {
