@@ -59,12 +59,16 @@ test("maintenance headlines distinguish upcoming work, past planned years and un
 test("the review keeps one coloured condition unit and future work visible in its summary and expanded body", async () => {
   const record = fixture();
   record.maintenance[0].action = "FUTURE ROOF REPAIR";
+  record.maintenance.push({ ...record.maintenance[0], id: "second-future", year: 2032, action: "FUTURE GUTTER INSPECTION" });
   record.components[0].notes = "CHECK ROOF MOISTURE";
   const modules = uiModules({ [resolve("app/assessment-state.tsx")]: `export const useAssessment=()=>({record:${JSON.stringify(record)},loading:false,dirty:false,reload(){}});` });
   try {
     const { BuildingSummary } = await modules.load("app/building-summary.tsx");
     const html = renderToStaticMarkup(h(BuildingSummary, { initialSection: "components", initialGroup: "all", initialSort: "date-desc", year: 2026 }));
     assert.match(html, /Sort components/); assert.match(html, /value="date-desc" selected=""/);
+    const toolbar = html.match(/<div class="summary-component-header">([\s\S]*?)<\/select>/)[1];
+    assert.match(toolbar, /Components and their maintenance/);
+    assert.match(toolbar, /class="sr-only">Sort components/);
     const cards = html.split('<details class="summary-component">').slice(1);
     assert.equal(cards.length, 5);
     assert.match(cards[0], /<strong>Beta<\/strong>/);
@@ -72,8 +76,16 @@ test("the review keeps one coloured condition unit and future work visible in it
     const header = roof.slice(0, roof.indexOf("</summary>"));
     assert.match(header, /rating-tone-amber/); assert.match(header, /Condition 4 \(Moderate\)/);
     assert.doesNotMatch(header, /Condition 4 · Moderate/);
-    assert.match(header, /Next planned work: 2030/);
-    assert.ok(roof.indexOf("FUTURE ROOF REPAIR") < roof.indexOf("CHECK ROOF MOISTURE"));
+    assert.match(header, /rating-inline/);
+    const meta = header.slice(header.indexOf('class="muted summary-component-meta"'), header.indexOf("<small>"));
+    assert.match(meta, /Roof/); assert.match(meta, /Apartment building/); assert.match(meta, /Condition 4 \(Moderate\)/);
+    assert.doesNotMatch(header, /summary-component-ratings/);
+    assert.match(header, /Upcoming:/);
+    assert.match(header, /2030<\/span><span>FUTURE ROOF REPAIR/);
+    assert.match(header, /2032<\/span><span>FUTURE GUTTER INSPECTION/);
+    assert.doesNotMatch(header, /Replace roof covering/);
+    const body = roof.slice(roof.indexOf('class="summary-component-body"'));
+    assert.ok(body.indexOf("FUTURE ROOF REPAIR") < body.indexOf("CHECK ROOF MOISTURE"));
     assert.doesNotMatch(html, /<details[^>]*\sopen(?:[=>\s])/);
   } finally { modules.close(); }
 });

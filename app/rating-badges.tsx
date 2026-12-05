@@ -1,7 +1,7 @@
 import { conditionDescription, conditionTone, conditionValue, energyTone, type RatingComparison } from "../lib/ratings";
 
-export function ConditionBadge({ value }: { value: unknown }) {
-  return <span className={"rating-badge rating-tone-" + conditionTone(value)} data-rating="condition"><span className="rating-dot" aria-hidden="true" />Condition {conditionDescription(value)}</span>;
+export function ConditionBadge({ value, inline = false }: { value: unknown; inline?: boolean }) {
+  return <span className={"rating-badge rating-tone-" + conditionTone(value) + (inline ? " rating-inline" : "")} data-rating="condition"><span className="rating-dot" aria-hidden="true" />Condition {conditionDescription(value)}</span>;
 }
 export function EnergyLabelBadge({ value }: { value: unknown }) {
   const label = value === null || value === undefined || String(value).trim() === "" ? "Unknown" : String(value).trim();
