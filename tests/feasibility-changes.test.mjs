@@ -1,0 +1,155 @@
+import assert from "node:assert/strict";
+import { after, beforeEach, test } from "node:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { openAssessmentDatabase } from "../lib/assessment-db.ts";
+import { newAssessment } from "../lib/assessment-model.ts";
+import { openFeasibilityDatabase } from "../lib/feasibility-db.ts";
+import { newScenario } from "../lib/feasibility-model.ts";
+import { proposeFeasibilityChanges, useFeasibilityPlanner } from "../lib/feasibility-changes.ts";
+import { GET, POST, proposeBuildingChanges } from "../lib/chat-changes.ts";
+import { createChatHandlers } from "../lib/chat-service.ts";
+import { jsonLines, readChatState } from "../lib/chat-model.ts";
+import { statedComponentCondition } from "../lib/chat-component-condition.ts";
+
+const directory = mkdtempSync(join(tmpdir(), "vve-study-changes-")); let index = 0;
+beforeEach(() => {
+  process.env.VVE_DATABASE_PATH = join(directory, ++index + ".sqlite");
+  const db = openAssessmentDatabase();
+  try { const data = newAssessment(); data.building.address = "Teststraat 1"; data.components[0].name = "Clay roof tiles"; const saved = db.save(data); db.setCompletion(saved.building.revision, true); }
+  finally { db.close(); }
+});
+after(() => rmSync(directory, { recursive: true, force: true }));
+const model = { model: "qwen3:14b", baseUrl: "http://127.0.0.1:11434", thinking: false };
+const user = content => [{ role: "user", content }];
+const signal = () => new AbortController().signal;
+function study() { const db = openFeasibilityDatabase(); try { return db.read(); } finally { db.close(); } }
+function seed() { const db = openFeasibilityDatabase(); try { const current = db.read(); const data = current.data; data.reviewed = true; data.scenarios = ["Roof insulation", "Maintenance only"].map((title, i) => ({ ...newScenario("option-" + i), title, measures: "Work on the recorded main roof.", componentIds: ["roof"] })); data.selectedScenarioId = "option-0"; return db.save(current.revision, current.buildingRevision, data); } finally { db.close(); } }
+const reply = changes => Response.json({ done: true, done_reason: "stop", message: { content: JSON.stringify({ requested: true, changes }) } });
+const options = changes => ({ fetcher: async () => reply(changes) });
+const add = title => ({ action: "addScenario", title, measures: "Assess roof insulation alongside the planned roof maintenance; verify the roof build-up first.", componentIds: ["roof"] });
+const save = (id, selected, headers) => POST(new Request("http://localhost/api/chat/changes", { method: "POST", headers, body: JSON.stringify({ id, selected }) }));
+
+test("scenarios use the actual 1.3 inventory, remain previews and save only selected alternatives", async () => {
+  const before = study(); let context;
+  const preview = await proposeFeasibilityChanges(model, user("Kannst du selbst Szenarios aus 1.3 erstellen?"), "feasibility-2", signal(), { fetcher: async (_, init) => { context = JSON.parse(JSON.parse(init.body).messages[1].content); return reply([add("Roof insulation"), add("Maintenance baseline")]); } });
+  assert.equal(context.components.rows[0].name, "Clay roof tiles");
+  assert.equal(context.maintenance.rows[0].year, 2028);
+  assert.equal(preview.scope, "feasibility");
+  assert.deepEqual(study(), before);
+  const loaded = await GET(new Request("http://localhost/api/chat/changes?id=" + preview.id));
+  assert.equal((await loaded.json()).changes.length, 2);
+  assert.equal((await save(preview.id, [0], { "sec-fetch-site": "cross-site" })).status, 403);
+  assert.equal((await save(preview.id, [99])).status, 400);
+  const response = await save(preview.id, [1]); assert.equal(response.status, 200);
+  const saved = await response.json(); assert.equal(saved.data.scenarios.length, 1);
+  assert.equal(saved.data.scenarios[0].title, "Maintenance baseline");
+  assert.deepEqual(saved.data.scenarios[0].componentIds, ["roof"]);
+  assert.equal(saved.data.scenarios[0].costLow, null);
+  assert.equal(saved.data.scenarios[0].technicalStatus, "Not checked");
+  assert.match(saved.data.scenarios[0].source, /AI draft/);
+  assert.deepEqual(study(), saved); assert.deepEqual(saved.completed, []);
+  assert.equal((await save(preview.id, [0])).status, 409);
+});
+
+test("technical findings and the decision reason populate their saved fields without completing steps", async () => {
+  const before = seed();
+  const checks = [
+    { action: "setScenario", id: "option-0", field: "technicalStatus", value: "Needs specialist" },
+    { action: "setScenario", id: "option-0", field: "technicalFinding", value: "Roof maintenance is recorded; load capacity and moisture have not been verified." },
+    { action: "setScenario", id: "option-0", field: "specialistCheck", value: "Inspect the roof build-up, moisture and capacity before design." },
+  ];
+  const technical = await proposeFeasibilityChanges(model, user("Draft the technical checks for roof insulation."), "feasibility-3", signal(), options(checks));
+  assert.equal((await save(technical.id, [0, 1, 2])).status, 200);
+  const reason = "Combines the planned roof work with insulation, subject to technical checks and estimates.";
+  const proposal = await proposeFeasibilityChanges(model, user("Write a reason for my preferred scenario and put it in the field."), "feasibility-5", signal(), options([{ action: "setStudy", field: "decisionReason", value: reason }]));
+  assert.equal(proposal.changes[0].before, "Not recorded");
+  assert.equal(study().data.decisionReason, "");
+  const response = await save(proposal.id, [0]); assert.equal(response.status, 200);
+  const after = study(); assert.equal(after.data.decisionReason, reason);
+  assert.equal(after.data.selectedScenarioId, before.data.selectedScenarioId);
+  assert.equal(after.data.scenarios[1].technicalFinding, ""); assert.deepEqual(after.completed, []);
+});
+
+test("earlier chat edits reopen dependent completions while retaining later data", async () => {
+  const db = openFeasibilityDatabase();
+  try { seed(); let s = db.read(); s = db.complete(s.revision, "2.1.1", true); db.complete(s.revision, "2.1.2", true); } finally { db.close(); }
+  const proposal = await proposeFeasibilityChanges(model, user("Rename the first scenario."), "feasibility-2", signal(), options([{ action: "setScenario", id: "option-0", field: "title", value: "Roof insulation with moisture check" }]));
+  assert.equal((await save(proposal.id, [0])).status, 200);
+  assert.deepEqual(study().completed, ["2.1.1"]);
+  assert.equal(study().data.selectedScenarioId, "option-0");
+});
+
+test("stale building and study snapshots cannot overwrite newer records", async () => {
+  seed();
+  const proposal = await proposeFeasibilityChanges(model, user("Write the reason."), "feasibility-5", signal(), options([{ action: "setStudy", field: "decisionReason", value: "Draft reason." }]));
+  const db = openFeasibilityDatabase(); try { const state = db.read(); db.save(state.revision, state.buildingRevision, { ...state.data, decisionQuestions: "Keep this newer question." }); } finally { db.close(); }
+  assert.equal((await save(proposal.id, [0])).status, 409);
+  const next = await proposeFeasibilityChanges(model, user("Write the reason."), "feasibility-5", signal(), options([{ action: "setStudy", field: "decisionReason", value: "Draft reason." }]));
+  const building = openAssessmentDatabase(); try { const a = building.read(); a.building.homes = 30; building.save(a); } finally { building.close(); }
+  assert.equal((await save(next.id, [0])).status, 409);
+  assert.equal(study().data.decisionReason, ""); assert.equal(study().data.decisionQuestions, "Keep this newer question.");
+});
+
+test("invented links, expert certification, arbitrary fields and unsupported costs are rejected", async () => {
+  seed(); const before = study();
+  for (const changes of [
+    [{ ...add("Heat pump"), componentIds: ["invented-hvac"] }],
+    [{ action: "setScenario", id: "option-0", field: "technicalStatus", value: "Feasible" }],
+    [{ action: "setScenario", id: "option-0", field: "id", value: "changed-id" }],
+    [{ action: "setStudy", field: "reviewed", value: true }],
+    [{ action: "setStudy", field: "selectedScenarioId", value: "nonexistent" }],
+    [{ action: "setScenario", id: "option-0", field: "costLow", value: 12345 }],
+  ]) await assert.rejects(() => proposeFeasibilityChanges(model, user("Draft the technical check based on 1.3."), "feasibility-3", signal(), options(changes)));
+  assert.deepEqual(study(), before);
+});
+
+test("the actual chat returns a persistent feasibility card and routes building scores correctly", async () => {
+  let context;
+  const handlers = createChatHandlers({ retrieve: () => [], fetcher: async (url, init) => {
+    if (url.endsWith("/api/show")) return Response.json({ details: { format: "gguf" }, capabilities: ["completion"], model_info: { "qwen.context_length": 40960 } });
+    const body = JSON.parse(init.body); assert.equal(body.stream, false);
+    context = JSON.parse(body.messages[1].content); return reply([add("Roof insulation")]);
+  } });
+  const response = await handlers.POST(new Request("http://localhost/api/chat", { method: "POST", body: JSON.stringify({ messages: user("Kannst du Szenarios erstellen?"), context: { mode: "step", view: "feasibility-2", detail: "compact" }, prepareChanges: true }) }));
+  assert.equal(response.status, 200); const events = [];
+  for await (const event of jsonLines(response.body)) events.push(event);
+  const done = events.find(e => e.type === "done"); assert.match(done.changeId, /^study-change-/);
+  assert.match(events.find(e => e.type === "delta").text, /Save selected changes/);
+  assert.equal(context.view, "feasibility-2"); assert.equal(study().data.scenarios.length, 0);
+  const state = readChatState(JSON.stringify({ active: "step", threads: [{ id: "step", title: "Scenarios", messages: [{ id: "a", role: "assistant", content: "Review", changeId: done.changeId }] }] }));
+  assert.equal(state.threads[0].messages[0].changeId, done.changeId);
+  assert.equal(useFeasibilityPlanner(user("Give Clay roof tiles a score of 1."), "feasibility-3"), false);
+});
+
+test("an explicit technical conclusion and supplied estimates remain editable through the same review flow", async () => {
+  seed();
+  const proposal = await proposeFeasibilityChanges(model, user("Set Roof insulation technical status to Feasible, as confirmed by our adviser. Record its additional investment as EUR 12,000 to EUR 15,000."), "feasibility-3", signal(), options([
+    { action: "setScenario", id: "option-0", field: "technicalStatus", value: "Feasible" },
+    { action: "setScenario", id: "option-0", field: "costLow", value: 12000 },
+    { action: "setScenario", id: "option-0", field: "costHigh", value: 15000 },
+  ]));
+  assert.equal((await save(proposal.id, [0, 1, 2])).status, 200);
+  assert.equal(study().data.scenarios[0].technicalStatus, "Feasible");
+  assert.equal(study().data.scenarios[0].costLow, 12000);
+  assert.equal(study().data.scenarios[0].costHigh, 15000);
+});
+
+test("an explicit named component score works just like an energy-label edit and asks for repeated-name targets", async () => {
+  const text = 'Also kannst du dem Component "Clay roof tiles" einen core von 1 geben?';
+  const preview = await proposeBuildingChanges(model, user(text), [], signal(), { fetcher: async () => { throw Error("No model needed for this explicit value."); } });
+  assert.equal(preview.changes[0].after, "1");
+  assert.equal((await save(preview.id, [0])).status, 200);
+  const db = openAssessmentDatabase();
+  try {
+    const a = db.read(); assert.equal(a.components[0].condition, 1);
+    a.components.push({ ...a.components[0], id: "second-roof", location: "Garage" }); db.save(a);
+    assert.equal(statedComponentCondition(user(text), a).ambiguous, true);
+    const located = statedComponentCondition(user('Give "Clay roof tiles" at Garage a score of 2.'), a);
+    assert.equal(located.component.id, "second-roof"); assert.equal(located.value, 2);
+    assert.equal(statedComponentCondition(user('What score should Clay roof tiles have?'), a), null);
+    assert.equal(statedComponentCondition(user('Do not give Clay roof tiles a score of 1.'), a), null);
+    assert.equal(statedComponentCondition(user('How can I give Clay roof tiles a score of 1?'), a), null);
+  } finally { db.close(); }
+});

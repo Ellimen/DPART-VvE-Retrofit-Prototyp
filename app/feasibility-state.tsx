@@ -53,12 +53,22 @@ function useFeasibilityRecord() {
     if (!record || !draft || saving) return;
     await mutate("PUT", { revision: record.revision, buildingRevision: record.buildingRevision, data: draft });
   }
+  async function saveChatChanges(id: string, selected: number[]) {
+    if (dirty || saving || loading || assessment.dirty || assessment.saving) throw new Error("Save or discard your unsaved building and feasibility edits before applying chat changes.");
+    setSaving(true); setError("");
+    try {
+      const response = await fetch("/api/chat/changes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, selected }) });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error ?? "Could not save feasibility changes.");
+      setRecord(result); setDraft(result.data); setMessage("Feasibility changes from chat saved. Review the draft before completing the step.");
+    } finally { setSaving(false); }
+  }
   async function complete(step: StepId, done: boolean) {
     if (!record || saving || dirty || assessment.dirty) return;
     await mutate("POST", { revision: record.revision, step, complete: done });
   }
   function discard() { setDraft(record?.data ?? null); setError(""); setMessage(""); }
-  return { record, draft, setDraft, loading, saving, error, message, dirty, completed, reload, save, complete, discard };
+  return { record, draft, setDraft, loading, saving, error, message, dirty, completed, reload, save, saveChatChanges, complete, discard };
 }
 const FeasibilityContext = createContext<ReturnType<typeof useFeasibilityRecord> | null>(null);
 export function FeasibilityProvider({ children }: { children: ReactNode }) {

@@ -109,3 +109,65 @@
 .review-confirmation { margin-top:22px; border-top:1px solid var(--line); padding-top:18px; }
 .review-confirmation h3 { font-size:1rem; }
 @media(max-width:600px) { .task-assistant .vivi-inline .chat-input { grid-template-columns:minmax(0,1fr) 88px; } .task-assistant .vivi-inline .chat-send-controls { width:88px; } .task-assistant .vivi-inline .chat-web-toggle { font-size:9px; } }
+
+/* A compact study overview with saved outputs and a clear next action. */
+.feasibility-dashboard { display:grid; gap:18px; }
+.feasibility-progress-heading { display:flex; align-items:center; justify-content:space-between; gap:20px; }
+.feasibility-progress-heading h2 { margin:5px 0; font-size:clamp(1.2rem,2vw,1.6rem); }
+.feasibility-progress-heading p { margin:5px 0; }
+.feasibility-progress-heading .primary { flex:none; }
+.feasibility-progress-count { display:flex; justify-content:space-between; gap:16px; font-size:.875rem; margin:20px 0 8px; }
+.feasibility-progress progress { display:block; width:100%; height:9px; accent-color:var(--accent); border:0; border-radius:8px; overflow:hidden; background:var(--line); }
+.feasibility-progress progress::-webkit-progress-bar { background:var(--line); }
+.feasibility-progress progress::-webkit-progress-value { background:var(--accent); border-radius:8px; }
+.feasibility-stage-cards { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; padding:0; margin:0; list-style:none; }
+.feasibility-stage-card { margin:0; padding:20px; min-width:0; }
+.feasibility-stage-card:last-child { grid-column:1/-1; }
+.feasibility-stage-card.is-complete { border-top:3px solid var(--accent); padding-top:18px; }
+.feasibility-stage-status { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:12px; }
+.feasibility-stage-id { color:var(--accent); font-weight:750; font-size:.875rem; }
+.feasibility-stage-status .status { display:inline-flex; align-items:center; gap:5px; font-size:.75rem; background:var(--green); color:var(--accent); padding:4px 8px; border-radius:20px; }
+.feasibility-stage-status .icon { width:14px; height:14px; }
+.feasibility-stage-link { display:flex; align-items:flex-start; gap:10px; text-decoration:none; }
+.feasibility-stage-link h3 { font-size:1.05rem; line-height:1.45; margin:0; }
+.feasibility-stage-link > .icon { flex:none; color:var(--accent); margin-top:3px; }
+.feasibility-stage-link > span { margin-left:auto; }
+.feasibility-stage-output { font-size:.875rem; margin:12px 0 0; }
+.feasibility-stage-next { font-size:.8125rem; line-height:1.5; margin:8px 0 0; }
+.feasibility-stage-card .step-about { margin-bottom:0; font-size:.8125rem; }
+
+/* The review uses the same category vocabulary as the 1.3 editor. */
+.building-review-layout { display:grid; grid-template-columns:210px minmax(0,1fr); align-items:start; gap:24px; margin-top:20px; }
+.summary-navigation { top:105px; }
+.summary-navigation > div > button { width:100%; }
+.summary-navigation .count-badge { margin-left:auto; }
+.summary-navigation .assessment-subgroups { margin-block:8px; }
+.summary-panel { min-width:0; }
+.summary-panel > .building-facts { margin-top:0; }
+.summary-panel > .summary-section:first-child { margin-top:0; padding-top:0; border-top:0; }
+.summary-record-counts { display:flex; flex-wrap:wrap; gap:10px; margin-top:18px; }
+.summary-record-counts button { font-size:.875rem; }
+details.summary-component { padding:0; overflow:hidden; }
+details.summary-component > summary { cursor:pointer; padding:16px; list-style:none; }
+details.summary-component > summary::-webkit-details-marker { display:none; }
+.summary-component-heading > .summary-component-title { min-width:0; flex:1; }
+.summary-component-title > strong,.summary-component-title > span { display:block; margin-bottom:5px; }
+.summary-component-title > strong { font-size:.95rem; }
+.summary-component-heading small { display:block; color:var(--muted); font-size:.75rem; }
+.summary-component-heading > .icon:last-child { width:17px; height:17px; transform:rotate(-90deg); }
+.summary-component[open] > summary { background:var(--phase-soft,#edf4fa); }
+.summary-component[open] > summary > .icon:last-child { transform:none; }
+.summary-component-body { padding:10px 16px 16px; }
+@media(max-width:900px) {
+  .building-review-layout { grid-template-columns:minmax(0,1fr); gap:16px; }
+  .summary-navigation { position:static; }
+  .summary-navigation > div { flex:1 1 160px; }
+  .summary-navigation > div:has(.assessment-subgroups) { flex-basis:100%; }
+  .summary-navigation .assessment-subgroups { display:grid; grid-template-columns:repeat(auto-fit,minmax(135px,1fr)); }
+}
+@media(max-width:650px) {
+  .feasibility-progress-heading { align-items:flex-start; flex-direction:column; }
+  .feasibility-stage-cards { grid-template-columns:minmax(0,1fr); }
+  .feasibility-stage-card { padding:16px; }
+  .feasibility-stage-card.is-complete { padding-top:14px; }
+}

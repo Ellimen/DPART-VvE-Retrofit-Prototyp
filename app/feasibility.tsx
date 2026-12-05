@@ -9,7 +9,8 @@ import { useFeasibility } from "./feasibility-state";
 import { feasibilitySteps, type FeasibilityView, type ProjectState, type StepId } from "./prototype";
 import { comparisonRows, feasibilityMissing, newScenario, technicalStatuses, type FeasibilityData, type RenovationScenario } from "../lib/feasibility-model";
 import { decisionBriefText } from "../lib/feasibility-brief";
-import { feasibilityGuide } from "../lib/feasibility-guide";
+import { FeasibilityOverview, StepExplanation } from "./feasibility-overview";
+import { firstChangedStep } from "../lib/feasibility-model";
 
 const number = (value: number | null) => value === null ? "Not estimated" : new Intl.NumberFormat("en-GB", { maximumFractionDigits: 1 }).format(value);
 const range = (low: number | null, high: number | null, unit: string) => low === null || high === null ? "Not estimated" : `${number(low)}–${number(high)} ${unit}`;
@@ -18,10 +19,6 @@ function Text({ label, value, onChange, multiline = true }: { label: string; val
 }
 function Amount({ label, value, onChange }: { label: string; value: number | null; onChange: (value: number | null) => void }) {
   return <Field label={label}><input type="number" min={0} max={1e12} step="any" value={value ?? ""} placeholder="Unknown" onChange={event => onChange(event.target.value === "" ? null : event.target.valueAsNumber)} /></Field>;
-}
-function StepExplanation({ id }: { id: StepId }) {
-  const guide = feasibilityGuide[id];
-  return <dl className="step-explanation"><div><dt>Purpose</dt><dd>{guide.purpose}</dd></div><div><dt>Goal</dt><dd>{guide.goal}</dd></div><div><dt>What you need</dt><dd>{guide.needs}</dd></div><div><dt>How to finish</dt><dd>{guide.finish}</dd></div></dl>;
 }
 function Comparison({ data }: { data: FeasibilityData }) {
   return <div className="table-wrap" role="region" aria-label="Scenario comparison" tabIndex={0}><table className="comparison-table"><thead><tr><th>Scenario</th><th>Technical status</th><th>Additional investment</th><th>Annual energy benefit</th><th>Share of baseline</th><th>Open points</th></tr></thead><tbody>
@@ -71,7 +68,7 @@ export function Feasibility({ view, state, assistant }: { view: "feasibility" | 
     {store?.error && <div className="form-error" role="alert"><p>{store.error}</p><button className="secondary" type="button" onClick={() => void store.reload()}>{store.dirty ? "Discard draft and reload" : "Reload"}</button></div>}
     {!store && <p role="status">Loading the feasibility workspace…</p>}
     {data && <div className="feasibility-grid feasibility-single"><div className="feasibility-main">
-      {!step ? <section className="card"><h2>Your feasibility study</h2><p>{building.record?.building.name || "Your building"} · {data.scenarios.length} scenarios · {store.completed.length} / 5 steps completed</p><ol className="feasibility-overview">{feasibilitySteps.map(item => <li key={item.id}><a href={"#" + item.view}>{item.id} {item.title}</a><span className="muted">{store.completed.includes(item.id) ? "Completed" : feasibilityMissing(data, item.id, building.record ?? undefined)[0] || "Ready to complete"}</span>{detailed && <StepExplanation id={item.id} />}</li>)}</ol></section> : <>
+      {!step ? <FeasibilityOverview data={data} building={building.record} completed={store.dirty && store.record ? store.completed.filter(id => feasibilitySteps.findIndex(item => item.id === id) < firstChangedStep(store.record!.data, data)) : store.completed} detailed={detailed} dirty={store.dirty} /> : <>
       <form ref={editor} id="feasibility-editor" onSubmit={event => { event.preventDefault(); void store.save(); }}>
         <fieldset className="assessment-editable" disabled={store.loading || store.saving}><legend className="sr-only">{step.title}</legend>
           {step.id === "2.1.1" && <section className="card"><BuildingReview detail={state.detail} /><div className="review-confirmation"><h3>Does this summary match your building?</h3><a className="secondary" href="#assessment">Edit building data in 1.3</a><OptionalFields title="Review notes (optional)"><div className="field-wide"><Text label="Review notes and information to check" value={data.reviewNotes} onChange={reviewNotes => update({ reviewNotes })} /></div></OptionalFields><label className="feasibility-confirm"><input type="checkbox" checked={data.reviewed} disabled={building.dirty} onChange={event => update({ reviewed: event.target.checked })} /> I reviewed the saved building, maintenance and energy information, including any unknown or outdated details.</label></div></section>}

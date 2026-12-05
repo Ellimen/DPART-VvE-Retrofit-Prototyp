@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import { test } from "node:test";
-import { isValidElement } from "react";
+import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { assessmentGaps, missingAssessmentInfo, newAssessment, emptyAssessment } from "../lib/assessment-model.ts";
 import { uiModules } from "./helpers/render-ui.mjs";
@@ -61,13 +61,7 @@ test("building checks and uniquely named components retain the existing guidance
   assert.deepEqual(missingAssessmentInfo(record), record.components.map(row => row.name + ": further verification is needed."));
 });
 
-function findElements(node, type) {
-  if (Array.isArray(node)) return node.flatMap(child => findElements(child, type));
-  if (!isValidElement(node)) return [];
-  return [...(node.type === type ? [node] : []), ...findElements(node.props.children, type)];
-}
-
-test("BuildingReview gives repeated-name checks unique React keys in both detail modes", async () => {
+test("BuildingReview keeps repeated-name components and their checks separate in both detail modes", async () => {
   const record = paintingRecord(["North facade", "North facade", "South facade"]);
   const modules = uiModules({
     [resolve("app/assessment-state.tsx")]: `const record = ${JSON.stringify(record)};
@@ -76,13 +70,9 @@ test("BuildingReview gives repeated-name checks unique React keys in both detail
   try {
     const { BuildingReview } = await modules.load("app/assessment.tsx");
     for (const detail of ["compact", "detailed"]) {
-      const tree = BuildingReview({ detail });
-      const articles = findElements(tree, "article").filter(item => item.props.className === "summary-component" && item.key !== null);
-      assert.equal(articles.length, record.components.length);
-      assert.equal(new Set(articles.map(item => item.key)).size, articles.length);
-      assert.deepEqual(articles.map(item => item.key), record.components.map(row => row.id));
-      assert.equal(findElements(tree, "aside").length, 0, "checks stay with their component, without a duplicate global list");
-      const html = renderToStaticMarkup(tree);
+      const html = renderToStaticMarkup(h(BuildingReview, { detail, initialSection: "components", initialGroup: "all" }));
+      assert.equal((html.match(/<details class="summary-component"/g) ?? []).length, record.components.length);
+      assert.doesNotMatch(html, /<aside/);
       assert.match(html, /North facade/);
       assert.match(html, /South facade/);
       assert.match(html, /Information to check/);

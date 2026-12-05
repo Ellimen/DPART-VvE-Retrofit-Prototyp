@@ -27,9 +27,9 @@ test("the summary keeps each component's work and unknowns together and hides so
   const modules = uiModules({ [resolve("app/assessment-state.tsx")]: `export const useAssessment=()=>({record:${JSON.stringify(record)},loading:false,dirty:false,reload(){}});` });
   try {
     const { BuildingSummary } = await modules.load("app/building-summary.tsx");
-    const quick = renderToStaticMarkup(h(BuildingSummary, { detail: "compact", year: 2026 }));
-    const detailed = renderToStaticMarkup(h(BuildingSummary, { detail: "detailed", year: 2026 }));
-    const articles = [...quick.matchAll(/<article class="summary-component">([\s\S]*?)<\/article>/g)].map(match => match[1]);
+    const quick = renderToStaticMarkup(h(BuildingSummary, { detail: "compact", year: 2026, initialSection: "components", initialGroup: "all" }));
+    const detailed = renderToStaticMarkup(h(BuildingSummary, { detail: "detailed", year: 2026, initialSection: "components", initialGroup: "all" }));
+    const articles = quick.split(/<(?:details|article) class="summary-component"[^>]*>/).slice(1);
     assert.equal(articles.length, 3);
     assert.match(articles[0], /Past roof work/); assert.match(articles[0], /This year/); assert.doesNotMatch(articles[0], /Garden fence/);
     assert.match(articles[1], /Garden fence/); assert.match(articles[1], /Condition score is unknown/); assert.match(articles[1], /Garden survey/);

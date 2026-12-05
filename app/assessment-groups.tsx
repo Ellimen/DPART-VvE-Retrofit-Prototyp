@@ -4,7 +4,7 @@ import { buildingGroups, type BuildingGroup, type GroupFilter } from "../lib/ass
 import { Icon, buildingGroupIcons } from "./icons";
 
 export function GroupNavigation({ section, selected, counts, total, onSelect }: {
-  section: "Components" | "Maintenance"; selected: GroupFilter; counts: Record<BuildingGroup, number>;
+  section: "Components" | "Maintenance"; selected: GroupFilter | ""; counts: Record<BuildingGroup, number>;
   total: number; onSelect: (group: GroupFilter) => void;
 }) {
   return <div className="assessment-subgroups" role="group" aria-label={section + " groups"}>

@@ -8,6 +8,8 @@ import type { ChatInput } from "./chat-model.ts";
 import type { BuildingChangeReview } from "./chat-changes-model.ts";
 import { energyLabels, energyLabelState } from "./energy-label.ts";
 import { statedEnergyLabel } from "./chat-energy-label.ts";
+import { statedComponentCondition } from "./chat-component-condition.ts";
+import { feasibilityChangeReview, isFeasibilityChangeId, saveFeasibilityChanges } from "./feasibility-changes.ts";
 
 const fields = {
   building: ["name", "city", "address", "constructionYear", "homes", "floorAreaM2", "assessmentDate", "summary", "maintenancePlan", "energyAdvice"],
@@ -110,9 +112,13 @@ export async function proposeBuildingChanges(model: Model, messages: ChatInput[]
     else throw new Error("This request has too much building information for a change preview. Try a smaller set of changes.");
   }
   const stated = statedEnergyLabel(recent);
+  const condition = statedComponentCondition(messages, record);
   if (stated && labelState.multiple) return null;
+  if (condition && "ambiguous" in condition) return null;
   let plan: z.infer<typeof planSchema>;
-  if (stated && !labelState.multiple) {
+  if (condition && "component" in condition) {
+    plan = { requested: true, changes: [{ action: "set", section: "components", id: condition.component.id, field: "condition", value: condition.value, source: condition.source, quote: condition.quote }] };
+  } else if (stated && !labelState.multiple) {
     const existing = labelState.rows[0];
     const evidence = { source: stated.source, quote: stated.quote };
     plan = { requested: true, changes: existing ? [
@@ -175,14 +181,15 @@ function getStored(id: string): Stored {
 }
 const headers = { "Cache-Control": "no-store" };
 export async function GET(request: Request) {
-  try { return Response.json(getStored(new URL(request.url).searchParams.get("id") ?? "").review, { headers }); }
+  try { const id = new URL(request.url).searchParams.get("id") ?? ""; return Response.json(isFeasibilityChangeId(id) ? feasibilityChangeReview(id) : getStored(id).review, { headers }); }
   catch { return Response.json({ error: "This preview is unavailable or expired. Ask Mr VvE for a new preview." }, { status: 404, headers }); }
 }
 export async function POST(request: Request) {
   if (request.headers.get("sec-fetch-site") === "cross-site") return Response.json({ error: "Save changes from this workspace." }, { status: 403, headers });
   try {
     const body = await readChatBody(request, 16000, request.signal);
-    const input = z.strictObject({ id: z.string().regex(proposalId), selected: z.array(z.number().int().min(0).max(39)).min(1).max(40) }).parse(JSON.parse(body.toString("utf8")));
+    const input = z.strictObject({ id: z.string().regex(/^(?:study-)?change-[a-f0-9-]{36}$/), selected: z.array(z.number().int().min(0).max(99)).min(1).max(100) }).parse(JSON.parse(body.toString("utf8")));
+    if (isFeasibilityChangeId(input.id)) { request.signal.throwIfAborted(); return Response.json(saveFeasibilityChanges(input.id, input.selected), { headers }); }
     const stored = getStored(input.id);
     if (stored.review.status === "saved") throw new RevisionConflict("These changes were already saved.");
     const current = currentAssessment();

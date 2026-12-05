@@ -83,7 +83,7 @@ export function readChatState(raw: string | null): ChatState {
         role: m.role,
         content: m.content,
         status: m.status === "generating" ? "stopped" as const : m.status,
-        ...(m.role === "assistant" && typeof m.changeId === "string" && /^change-[a-f0-9-]{36}$/.test(m.changeId) ? { changeId: m.changeId } : {}),
+        ...(m.role === "assistant" && typeof m.changeId === "string" && /^(?:study-)?change-[a-f0-9-]{36}$/.test(m.changeId) ? { changeId: m.changeId } : {}),
         ...(Array.isArray(m.sources) ? { sources: m.sources.filter(s => s && typeof s.title === "string" && typeof s.kind === "string") } : {}),
         ...(m.role === "user" && Array.isArray(m.attachments) ? {
           attachments: m.attachments.filter(isChatAttachment).slice(0, maxChatAttachments),
