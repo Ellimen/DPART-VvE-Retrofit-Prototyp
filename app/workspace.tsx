@@ -14,6 +14,7 @@ import {
   type ProjectState, type StepId, type View,
 } from "./prototype";
 import { Icon, phaseIcons } from "./icons";
+import { EnergyLabelBadge } from "./rating-badges";
 import { energyLabelState } from "../lib/energy-label";
 import { Dialog, revealChat } from "./project-ui";
 
@@ -59,7 +60,7 @@ export function Dashboard({ state }: { state: ProjectState }) {
           <dl className="project-facts">
             <div><dt>Homes</dt><dd>{building ? building.homes ?? "Unknown" : "Loading…"}</dd></div>
             <div><dt>Building record</dt><dd>{record ? record.components.length + " components" : "Loading…"}</dd></div>
-            <div><dt>Recorded energy label</dt><dd>{record ? energyLabelState(record).display || "Unknown" : "Loading…"}</dd></div>
+            <div><dt>Recorded energy label</dt><dd>{record ? <EnergyLabelBadge value={energyLabelState(record).display} /> : "Loading…"}</dd></div>
           </dl>
         </article>
         <section className="card dashboard-next" aria-labelledby="dashboard-next-title">

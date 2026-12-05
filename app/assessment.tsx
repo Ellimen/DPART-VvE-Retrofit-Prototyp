@@ -19,27 +19,26 @@ import { OptionalFields } from "./optional-fields";
 import { GroupNavigation } from "./assessment-groups";
 import { buildingGroups, componentGroup, maintenanceGroup, filterByGroup, groupCounts, groupExamples, withComponentCategory, newComponentInGroup, newMaintenanceInGroup, type BuildingGroup, type GroupFilter } from "../lib/assessment-groups";
 import { assessmentRecordLimits } from "../lib/record-limits";
+import { ConditionBadge, EnergyLabelBadge } from "./rating-badges";
+import { conditionDescription, conditionLabels, conditionTone, energyTone, isEnergyRatingName } from "../lib/ratings";
+import { maintenanceCalendarYear, maintenanceHeadline } from "../lib/building-summary";
 import { fieldHelpQuestion, type AskFieldHelp } from "../lib/field-help";
 
-function Text({ label, value, onChange, required = false, multiline = false }: { label: string; value: string; onChange: (value: string) => void; required?: boolean; multiline?: boolean }) {
+function Text({ label, value, onChange, required = false, multiline = false, className }: { label: string; value: string; onChange: (value: string) => void; required?: boolean; multiline?: boolean; className?: string }) {
   const longText = multiline || label.toLowerCase().includes("source");
   return <Field label={label}>{longText
-    ? <textarea value={value} onChange={(e) => onChange(e.target.value)} required={required} maxLength={4000} rows={multiline ? 3 : 2} />
-    : <input value={value} onChange={(e) => onChange(e.target.value)} required={required} maxLength={label === "Name" ? 200 : 300} />}</Field>;
+    ? <textarea className={className} value={value} onChange={(e) => onChange(e.target.value)} required={required} maxLength={4000} rows={multiline ? 3 : 2} />
+    : <input className={className} value={value} onChange={(e) => onChange(e.target.value)} required={required} maxLength={label === "Name" ? 200 : 300} />}</Field>;
 }
 function NumberField({ label, value, onChange, min = 0, max = 1e12, integer = false }: { label: string; value: number | null; onChange: (value: number | null) => void; min?: number; max?: number; integer?: boolean }) {
   return <Field label={label}><input type="number" min={min} max={max} step={integer ? 1 : "any"} value={value ?? ""} placeholder="Unknown" onChange={(e) => onChange(e.target.value === "" ? null : e.target.valueAsNumber)} /></Field>;
 }
-const conditionLabels = ["Excellent", "Good", "Fair", "Moderate", "Poor", "Very poor"] as const;
-function conditionDescription(value: number | null) {
-  return value === null ? "Unknown" : value + " · " + (conditionLabels[value - 1] ?? "Check original report");
-}
 export function ConditionScoreField({ value, onChange, onHelp, detailed = true }: { value: number | null; onChange: (value: number | null) => void; onHelp?: () => void; detailed?: boolean }) {
   const helpId = useId();
   return <div>
-    <Field label="Condition score (1–6)" onHelp={onHelp}><select value={value ?? ""} aria-describedby={detailed ? helpId : undefined} onChange={event => onChange(event.target.value === "" ? null : Number(event.target.value))}>
-      <option value="">Unknown</option>
-      {conditionLabels.map((label, index) => <option key={index + 1} value={index + 1}>{index + 1} · {label}</option>)}
+    <Field label="Condition score (1–6)" onHelp={onHelp}><select className={"rating-select rating-tone-" + conditionTone(value)} value={value ?? ""} aria-describedby={detailed ? helpId : undefined} onChange={event => onChange(event.target.value === "" ? null : Number(event.target.value))}>
+      <option className="rating-tone-unknown" value="">Unknown</option>
+      {conditionLabels.map((_, index) => <option className={"rating-tone-" + conditionTone(index + 1)} key={index + 1} value={index + 1}>{conditionDescription(index + 1)}</option>)}
     </select></Field>
     {detailed && <p id={helpId} className="muted">1 is excellent; 6 is very poor. Use an inspection score, or leave this Unknown. Keep ratings from another scale in Notes.</p>}
   </div>;
@@ -64,7 +63,7 @@ export function CategoryField({ value, automatic, onChange, disabled = false, on
     </select>
   </Field><p className="muted field-hint">{disabled ? "Category follows the linked component." : groupExamples[value ?? automatic]}</p></div>;
 }
-function Entry({ id, title, summary, icon, detailed, isNew, onRemove, children }: { id?: string; title: string; summary: string; icon: IconName; detailed: boolean; isNew: boolean; onRemove: () => void; children: ReactNode }) {
+function Entry({ id, title, summary, icon, detailed, isNew, onRemove, children }: { id?: string; title: string; summary: ReactNode; icon: IconName; detailed: boolean; isNew: boolean; onRemove: () => void; children: ReactNode }) {
   const [open, setOpen] = useState(isNew);
   const entry = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
@@ -204,7 +203,7 @@ export function BuildingAssessment({ detail = "compact", assistant, onAskField }
               </details>}
             </>}
             {tab === "Components" && <>
-              <RecordList key={"components-" + detail + componentFilter + navigation?.token} initialRowId={newEntryId ?? navigation?.target.rowId} rows={components} detailed={detailed} label="Components" describe={(r) => [r.name,r.kind,r.location].join(" ")}>{(r) => <Entry id={"assessment-component-" + r.id} key={r.id + detail} title={r.name || "New component"} summary={[buildingGroups.find(group => group.id === componentGroup(r))!.label, r.location, r.condition === null ? "Condition unknown" : "Condition " + conditionDescription(r.condition)].filter(Boolean).join(" · ")} icon={buildingGroupIcons[componentGroup(r)]} detailed={detailed} isNew={r.id === newEntryId} onRemove={() => remove("components", r.id)}>
+              <RecordList key={"components-" + detail + componentFilter + navigation?.token} initialRowId={newEntryId ?? navigation?.target.rowId} rows={components} detailed={detailed} label="Components" describe={(r) => [r.name,r.kind,r.location].join(" ")}>{(r) => <Entry id={"assessment-component-" + r.id} key={r.id + detail} title={r.name || "New component"} summary={<><span className="component-meta">{[buildingGroups.find(group => group.id === componentGroup(r))!.label, r.location].filter(Boolean).join(" · ")}</span>{" "}<ConditionBadge value={r.condition} /><span className="component-work-summary">{maintenanceHeadline(draft.maintenance.filter(row => row.componentId === r.id), maintenanceCalendarYear())}</span></>} icon={buildingGroupIcons[componentGroup(r)]} detailed={detailed} isNew={r.id === newEntryId} onRemove={() => remove("components", r.id)}>
                 <Text label="Component name" value={r.name} required onChange={(name) => updateRow("components", r.id, { name })} />
                 <CategoryField value={r.group} automatic={componentGroup({ ...r, group: undefined })} onChange={group => updateRow("components", r.id, group ? withComponentCategory(r, group) : { group: undefined })} onAsk={onAskField} />
                 <Text label="Location" value={r.location} onChange={(location) => updateRow("components", r.id, { location })} />
@@ -272,11 +271,11 @@ export function BuildingAssessment({ detail = "compact", assistant, onAskField }
             </>}
             {tab === "Extra properties" && <>
               {detailed && <p>Add a building-specific fact, such as a courtyard width or a special roof access arrangement.</p>}
-              <RecordList key={"properties-" + detail} rows={extraProperties} detailed={detailed} label="Extra properties" describe={(r) => [r.name,r.valueText,r.valueNumber,r.unit].join(" ")}>{(r) => <Entry key={r.id + detail} title={r.name || "New extra property"} summary={String(r.valueNumber ?? r.valueText ?? "Value unknown") + (r.unit ? " " + r.unit : "")} icon={sectionIcons["Extra properties"]} detailed={detailed} isNew={r.id === newEntryId} onRemove={() => remove("properties", r.id)}>
+              <RecordList key={"properties-" + detail} rows={extraProperties} detailed={detailed} label="Extra properties" describe={(r) => [r.name,r.valueText,r.valueNumber,r.unit].join(" ")}>{(r) => <Entry key={r.id + detail} title={r.name || "New extra property"} summary={isEnergyRatingName(r.name) ? <><EnergyLabelBadge value={r.valueText ?? r.valueNumber} />{r.unit && " " + r.unit}</> : String(r.valueNumber ?? r.valueText ?? "Value unknown") + (r.unit ? " " + r.unit : "")} icon={sectionIcons["Extra properties"]} detailed={detailed} isNew={r.id === newEntryId} onRemove={() => remove("properties", r.id)}>
                 <Text label="Property name" value={r.name} required onChange={(name) => updateRow("properties", r.id, { name })} />
                 <ComponentSelect onAsk={onAskField} value={r.componentId} components={draft.components} onChange={(componentId) => updateRow("properties", r.id, { componentId })} />
                 <Select label="Value type" value={r.valueText === null ? "Number" : "Text"} options={["Text", "Number"] as const} onChange={(type) => updateRow("properties", r.id, type === "Text" ? { valueText: "", valueNumber: null, unit: "" } : { valueText: null, valueNumber: null })} />
-                {r.valueText === null ? <NumberField label="Value" min={-1e12} value={r.valueNumber} onChange={(valueNumber) => updateRow("properties", r.id, { valueNumber })} /> : <Text label="Value" required value={r.valueText} onChange={(valueText) => updateRow("properties", r.id, { valueText })} />}
+                {r.valueText === null ? <NumberField label="Value" min={-1e12} value={r.valueNumber} onChange={(valueNumber) => updateRow("properties", r.id, { valueNumber })} /> : <Text label="Value" className={isEnergyRatingName(r.name) ? "rating-select rating-tone-" + energyTone(r.valueText) : undefined} required value={r.valueText} onChange={(valueText) => updateRow("properties", r.id, { valueText })} />}
                 <Text label="Unit (if applicable)" value={r.unit} onChange={(unit) => updateRow("properties", r.id, { unit })} />
                 <OptionalFields title="More property details">
                 <Text label="Source reference" value={r.source} onChange={(source) => updateRow("properties", r.id, { source })} />

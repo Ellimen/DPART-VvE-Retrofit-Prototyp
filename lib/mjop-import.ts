@@ -1,8 +1,9 @@
+import { isEnergyRatingName, type RatingComparison, type RatingKind } from "./ratings.ts";
 import { parseAssessment, type Assessment } from "./assessment-model.ts";
 import { emptyBuildingRecord, factLabels, factSources, buildingFactConflicts, type ImportPreview, type BuildingFact, type FactSource } from "./mjop-schema.ts";
 
-export type FieldComparison = { label: string; current: string; proposed: string; effect: "Add value" | "Fill empty" | "Replace" | "Keep current" | "Unchanged" | "Not provided" | "Append source" };
-export type ImportCandidate = { comparisons?: FieldComparison[]; outcome?: string; id: string; section: string; title: string; proposed: string; existing: string; page: number; quote: string; selected: boolean; field?: BuildingFact["field"]; conflict?: boolean; sources?: FactSource[] };
+export type FieldComparison = { rating?: RatingKind; label: string; current: string; proposed: string; effect: "Add value" | "Fill empty" | "Replace" | "Keep current" | "Unchanged" | "Not provided" | "Append source" };
+export type ImportCandidate = { rating?: RatingComparison; comparisons?: FieldComparison[]; outcome?: string; id: string; section: string; title: string; proposed: string; existing: string; page: number; quote: string; selected: boolean; field?: BuildingFact["field"]; conflict?: boolean; sources?: FactSource[] };
 const norm = (value: string) => value.trim().replace(/\s+/g, " ").toLowerCase();
 const display = (value: unknown) => value === null || value === "" || value === undefined ? "Not recorded" : String(value);
 const rowId = (preview: ImportPreview, group: string, index: number) => "mjop-" + preview.document.sha256.slice(0, 16) + "-" + group + "-" + index;
@@ -41,7 +42,7 @@ function compare(fields: [string, unknown, unknown, ComparisonPolicy?][], policy
       : mode === "append" ? missing(current) ? "Fill empty" : "Append source"
       : mode === "fill" ? missing(current) ? "Fill empty" : "Keep current"
       : missing(current) ? "Fill empty" : "Replace";
-    return { label, current: display(current), proposed: display(proposed), effect };
+    return { label, current: display(current), proposed: display(proposed), effect, ...(label === "Condition" ? { rating: "condition" as const } : {}) };
   });
 }
 const quantity = (value: number | null, unit: string) => value === null ? null : value + " " + unit;
@@ -80,7 +81,7 @@ export function importCandidates(current: Assessment, preview: ImportPreview, fr
   });
   e.components.forEach((r, i) => {
     const existing = existingComponent(a, preview, i);
-    result.push({ id: "components-" + i, section: "Components", title: r.name, proposed: [r.kind, r.location, r.areaM2 === null ? "Area unknown" : r.areaM2 + " m²", r.condition === null ? "Condition unknown" : "Condition " + r.condition, r.insulation, r.notes].filter(Boolean).join(" · "),
+    result.push({ id: "components-" + i, section: "Components", title: r.name, rating: { kind: "condition", before: existing?.condition ?? null, after: r.condition }, proposed: [r.kind, r.location, r.areaM2 === null ? "Area unknown" : r.areaM2 + " m²", r.condition === null ? "Condition unknown" : "Condition " + r.condition, r.insulation, r.notes].filter(Boolean).join(" · "),
       existing: existing ? [existing.name, existing.kind, existing.location, existing.areaM2 === null ? "Area not recorded" : existing.areaM2 + " m²", existing.condition === null ? "Condition not recorded" : "Condition " + existing.condition, existing.insulation, existing.notes].filter(Boolean).join(" · ") : "No matching component recorded.",
       outcome: existing ? "Fills empty fields only. Existing values stay; evidence status becomes To check." : "Adds a new component. Existing components stay unchanged. Matching requires the same type, name and location, or the same import record.",
       comparisons: compare([["Name", existing?.name, r.name, existing ? "keep" : "new"], ["Type", existing?.kind, r.kind, existing ? "keep" : "new"], ["Location", existing?.location, r.location, existing ? "keep" : "new"], ["Area", quantity(existing?.areaM2 ?? null, "m²"), quantity(r.areaM2, "m²")], ["Condition", existing?.condition, r.condition], ["Insulation / installation", existing?.insulation, r.insulation], ["Notes", existing?.notes, r.notes], ["Evidence status", existing?.status, "To check", existing ? "replace" : "new"], ["Source reference", existing?.source, source(preview, r), !existing ? "new" : existing.source.includes(preview.document.filename + ", PDF p. " + r.page) ? "keep" : "append"]], existing ? "fill" : "new"),
@@ -106,8 +107,9 @@ export function importCandidates(current: Assessment, preview: ImportPreview, fr
   });
   e.properties.forEach((r, i) => {
     const componentId = reference(r.componentKey), existing = propertyMatch(a, preview, i, componentId);
-    result.push({ id: "properties-" + i, section: "Extra properties", title: r.name, proposed: display(r.valueNumber ?? r.valueText) + (r.unit ? " " + r.unit : ""), existing: existing ? existing.name + ": " + display(existing.valueNumber ?? existing.valueText) + (existing.unit ? " " + existing.unit : "") + " · " + componentLabel(existing.componentId) : "No matching property recorded for this component.", outcome: existing ? "Keeps the existing property value." : "Adds a new property.", comparisons: compare([["Property", existing?.name, r.name], ["Value", existing ? existing.valueNumber ?? existing.valueText : undefined, r.valueNumber ?? r.valueText], ["Unit", existing?.unit, r.unit], ["Applies to", existing ? componentLabel(existing.componentId) : undefined, componentLabel(componentId)], ["Source reference", existing?.source, source(preview, r)]], existing ? "keep" : "new"), page: r.page, quote: r.quote, selected: !existing });
+    result.push({ id: "properties-" + i, section: "Extra properties", title: r.name, ...(isEnergyRatingName(r.name) ? { rating: { kind: "energy" as const, before: existing?.valueText ?? null, after: r.valueText } } : {}), proposed: display(r.valueNumber ?? r.valueText) + (r.unit ? " " + r.unit : ""), existing: existing ? existing.name + ": " + display(existing.valueNumber ?? existing.valueText) + (existing.unit ? " " + existing.unit : "") + " · " + componentLabel(existing.componentId) : "No matching property recorded for this component.", outcome: existing ? "Keeps the existing property value." : "Adds a new property.", comparisons: compare([["Property", existing?.name, r.name], ["Value", existing ? existing.valueNumber ?? existing.valueText : undefined, r.valueNumber ?? r.valueText], ["Unit", existing?.unit, r.unit], ["Applies to", existing ? componentLabel(existing.componentId) : undefined, componentLabel(componentId)], ["Source reference", existing?.source, source(preview, r)]], existing ? "keep" : "new"), page: r.page, quote: r.quote, selected: !existing });
   });
+  for (const candidate of result) if (candidate.rating?.kind === "energy") candidate.comparisons?.forEach(field => { if (field.label === "Value") field.rating = "energy"; });
   return result;
 }
 

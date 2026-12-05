@@ -1,3 +1,4 @@
+import { isEnergyRatingName, type RatingComparison } from "./ratings.ts";
 import { randomUUID } from "node:crypto";
 import * as z from "zod";
 import { openAssessmentDatabase, RevisionConflict } from "./assessment-db.ts";
@@ -156,9 +157,11 @@ export async function proposeBuildingChanges(model: Model, messages: ChatInput[]
     const shown = (field: string, value: unknown) => field === "componentId" ? value ? record.components.find(c => c.id === value)?.name ?? "Unknown component" : "Whole building" : display(value);
     const label = op.action === "set" ? [op.section === "building" ? "" : row?.name ?? row?.action ?? op.section, labels[op.field] ?? op.field].filter(Boolean).join(" · ") : "New entry: " + (op.values.name ?? op.values.action ?? op.values.text ?? op.values.carrier ?? op.section);
     const after = op.action === "set" ? shown(op.field, op.value) : Object.entries(op.values).map(([field, value]) => (labels[field] ?? field) + ": " + shown(field, value)).join("; ");
+    const rating: RatingComparison | undefined = op.action === "set" && op.section === "components" && op.field === "condition" ? { kind: "condition", before: before as number | null, after: op.value as number | null }
+      : op.section === "properties" && (op.action === "add" ? isEnergyRatingName(String(op.values.name ?? "")) && typeof op.values.valueText === "string" : op.field === "valueText" && isEnergyRatingName(String(row?.name ?? ""))) ? { kind: "energy", before: typeof before === "string" ? before : null, after: op.action === "add" ? op.values.valueText as string : op.value as string | null } : undefined;
     apply(draft, op, evidence.title + " — " + op.quote, operations.length, id);
     operations.push(op);
-    changes.push({ label, before: op.action === "add" ? "New entry" : shown(op.field, before), after, source: evidence.title, quote: op.quote });
+    changes.push({ label, before: op.action === "add" ? "New entry" : shown(op.field, before), after, source: evidence.title, quote: op.quote, ...(rating ? { rating } : {}) });
   }
   if (!operations.length) return null;
   parseAssessment(draft);

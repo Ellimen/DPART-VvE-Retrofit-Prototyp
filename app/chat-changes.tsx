@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { BuildingChangeReview } from "../lib/chat-changes-model";
 import { useAssessment } from "./assessment-state";
+import { RatedText } from "./rating-badges";
 import { useFeasibility } from "./feasibility-state";
 
 export function ChatChanges({ id, busy, detail = "compact" }: { id: string; busy: boolean; detail?: "compact" | "detailed" }) {
@@ -45,7 +46,7 @@ export function ChatChanges({ id, busy, detail = "compact" }: { id: string; busy
       <fieldset disabled={busy || saving || Boolean(stale)}><legend className="sr-only">Changes to save</legend>
         {preview.changes.map((change, i) => <article className="chat-change" key={i}>
           <label><input type="checkbox" checked={checked.includes(i)} onChange={event => setChecked(current => event.target.checked ? [...current, i] : current.filter(value => value !== i))} /><strong>{change.label}</strong></label>
-          <div className="chat-change-values"><span><small>Current</small>{change.before}</span><span><small>Proposed</small>{change.after}</span></div>
+          <div className="chat-change-values"><span><small>Current</small><RatedText text={change.before} rating={change.rating} side="before" /></span><span><small>Proposed</small><RatedText text={change.after} rating={change.rating} side="after" /></span></div>
           {detail === "detailed" && <details><summary>Source: {change.source}</summary><blockquote>{change.quote}</blockquote></details>}
         </article>)}
       </fieldset>

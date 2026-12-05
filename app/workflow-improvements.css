@@ -171,3 +171,21 @@ details.summary-component > summary::-webkit-details-marker { display:none; }
   .feasibility-stage-card { padding:16px; }
   .feasibility-stage-card.is-complete { padding-top:14px; }
 }
+
+/* Traffic-light ratings keep the score and its meaning in one labelled unit. */
+.rating-tone-green { --rating-foreground:#166534; --rating-background:#eaf6ed; --rating-border:#a4cdb0; }
+.rating-tone-amber { --rating-foreground:#805300; --rating-background:#fff4d6; --rating-border:#d7bd75; }
+.rating-tone-red { --rating-foreground:#9b2c2c; --rating-background:#fdecea; --rating-border:#d7a09b; }
+.rating-tone-unknown { --rating-foreground:#596768; --rating-background:#eef1f1; --rating-border:#ccd4d4; }
+.rating-badge { display:inline-flex; align-items:center; gap:6px; max-width:100%; vertical-align:middle; padding:3px 8px; border:1px solid var(--rating-border); border-radius:7px; color:var(--rating-foreground); background-color:var(--rating-background); font-size:.8125rem; font-weight:650; line-height:1.45; }
+.rating-dot { display:inline-block; flex:none; width:7px; height:7px; border-radius:50%; background-color:currentColor; }
+.assessment-field .rating-select { color:var(--rating-foreground); background-color:var(--rating-background); border-color:var(--rating-border); border-left-width:4px; font-weight:650; }
+.rating-select option { color:var(--rating-foreground); background-color:var(--rating-background); }
+.summary-component-ratings { margin:7px 0; }
+.component-meta { margin-right:8px; }
+.component-work-summary { display:block; margin-top:7px; color:var(--ink); font-size:.8125rem; font-weight:600; }
+.summary-component-heading .component-work-summary { color:var(--ink); }
+.summary-component-tools { display:flex; justify-content:flex-end; margin:14px 0; }
+.summary-component-tools label { display:grid; gap:5px; font-size:.8125rem; color:var(--muted); }
+.summary-component-tools select { width:100%; max-width:100%; min-height:40px; padding:8px 32px 8px 10px; border:1px solid var(--line); border-radius:7px; color:var(--ink); background-color:var(--paper,#fff); font:inherit; }
+@media(max-width:650px) { .summary-component-tools,.summary-component-tools label { width:100%; } }

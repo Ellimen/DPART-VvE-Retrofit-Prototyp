@@ -140,6 +140,7 @@ test("an explicit named component score works just like an energy-label edit and
   const text = 'Also kannst du dem Component "Clay roof tiles" einen core von 1 geben?';
   const preview = await proposeBuildingChanges(model, user(text), [], signal(), { fetcher: async () => { throw Error("No model needed for this explicit value."); } });
   assert.equal(preview.changes[0].after, "1");
+  assert.deepEqual(preview.changes[0].rating, { kind: "condition", before: 4, after: 1 });
   assert.equal((await save(preview.id, [0])).status, 200);
   const db = openAssessmentDatabase();
   try {
