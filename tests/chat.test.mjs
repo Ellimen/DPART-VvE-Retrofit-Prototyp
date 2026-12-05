@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { createChatHandlers } from "../lib/chat-service.ts";
 import { chatContext, readChatState, emptyChat, jsonLines, maxChatAnswerChars, maxChatRequestBytes, maxChatUserChars, maxChatAttachmentTextChars } from "../lib/chat-model.ts";
 import { uiModules } from "./helpers/render-ui.mjs";
+import { briefAnswer, compactAnswerChars, compactAnswerWords } from "../lib/chat-answer.ts";
 const info = { details: { format: "gguf" }, capabilities: ["completion", "thinking"], model_info: { "qwen3.context_length": 40960 } };
 const encoder = new TextEncoder();
 const part = (text, done = false, extra = {}) => ({ message: { role: "assistant", content: text, tool_calls: [] }, done, ...(done ? { done_reason: "stop" } : {}), ...extra });
@@ -80,10 +81,25 @@ test("a model timeout is distinguished from a stopped response, and output lengt
       const bounded = await events(await limited.POST(request(undefined, { body: JSON.stringify({
         messages: [{ role: "user", content: "Explain this building field." }], context: { view: "chat", detail },
       }) })));
-      assert.equal(bounded.filter(e => e.type === "delta").map(e => e.text).join(""), expected);
+      assert.equal(bounded.filter(e => e.type === "delta").map(e => e.text).join(""), detail === "compact" ? briefAnswer(expected).text : expected);
       assert.equal(bounded.at(-1).type, "done");
       assert.equal(bounded.at(-1).truncated, true, detail + " must report interrupted answers");
     }
+  }
+});
+
+test("Quick view enforces a brief answer across stream chunks while Detailed view preserves the explanation", async () => {
+  const sentence = "Your energy label is not recorded here yet. ";
+  const long = sentence.repeat(30);
+  for (const detail of ["compact", "detailed"]) {
+    const handlers = createChatHandlers(options(async () => answer([part(long.slice(0, 40)), part(long.slice(40), true)])));
+    const result = await events(await handlers.POST(request(undefined, { body: JSON.stringify({ messages: [{ role: "user", content: "What is my energy label?" }], context: { view: "assessment", detail } }) })));
+    const text = result.filter(event => event.type === "delta").map(event => event.text).join("");
+    if (detail === "compact") {
+      assert.ok(text.split(/\s+/).length <= compactAnswerWords); assert.ok(text.length <= compactAnswerChars);
+      assert.ok(text.endsWith(".")); assert.equal(result.at(-1).truncated, false);
+      assert.match(result.at(-1).notice, /Detailed view/);
+    } else assert.equal(text, long);
   }
 });
 

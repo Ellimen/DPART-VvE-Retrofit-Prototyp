@@ -5,13 +5,16 @@ import { draftTaskSummary, noOpenTasks, assessmentTaskStatus } from "../lib/task
 import { assessmentReadiness } from "../lib/assessment-readiness";
 import { useAssessment } from "./assessment-state";
 import type { ProjectState } from "./prototype";
+import { Icon } from "./icons";
 
 export type StepQuestion = { id: string; text: string };
-export function TaskAssistantCard({ todo, busy, error, complete = false, disabled, onRefresh, children, chatSlot, settled = false }: {
+export function TaskAssistantCard({ todo, busy, error, complete = false, disabled, onRefresh, children, chatSlot, settled = false, expanded = false, onToggleConversation }: {
   todo: string; busy: boolean; error: string; complete?: boolean; disabled: boolean; settled?: boolean;
   onRefresh: () => void; children?: ReactNode; chatSlot?: (node: HTMLDivElement | null) => void;
+  expanded?: boolean; onToggleConversation?: () => void;
 }) {
   return <section className="task-assistant" aria-label="Mr VvE step assistant" translate="no">
+    {onToggleConversation && <button className="assistant-disclosure" type="button" onClick={onToggleConversation} aria-expanded={expanded} aria-controls="chat-log" aria-label={expanded ? "Collapse Mr VvE conversation" : "Expand Mr VvE conversation"}><Icon name="chevron" /></button>}
     <div className="task-assistant-avatar" aria-hidden="true">M<span>VvE</span></div>
     <div className="task-assistant-body">
       <div className="task-assistant-heading"><h2>Mr VvE <span>Step guidance</span></h2>{!complete && !settled && <button className="quiet" type="button" disabled={busy || disabled} onClick={onRefresh} aria-label="Refresh next to-do">↻</button>}</div>
@@ -23,7 +26,7 @@ export function TaskAssistantCard({ todo, busy, error, complete = false, disable
     </div>
   </section>;
 }
-export function TaskAssistant({ view, state, paused, onTodo, children, chatSlot }: { view: string; state: ProjectState; paused: boolean; onTodo: (todo: string) => void; children?: ReactNode; chatSlot?: (node: HTMLDivElement | null) => void }) {
+export function TaskAssistant({ view, state, paused, onTodo, children, chatSlot, expanded, onToggleConversation }: { view: string; state: ProjectState; paused: boolean; onTodo: (todo: string) => void; children?: ReactNode; chatSlot?: (node: HTMLDivElement | null) => void; expanded?: boolean; onToggleConversation?: () => void }) {
   const { record, draft, dirty, loading, assessmentComplete, mjopAvailability, mjopLoading } = useAssessment();
   const [result, setResult] = useState<{ key: string; todo: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -54,5 +57,5 @@ export function TaskAssistant({ view, state, paused, onTodo, children, chatSlot 
     }, dirty ? 1400 : 300);
     return () => { clearTimeout(timer); controller.abort(); };
   }, [key, payload, loading, mjopLoading, paused, complete, fixedTodo, refresh]);
-  return <TaskAssistantCard todo={todo} busy={fixedTodo === null && busy} error={fixedTodo === null ? error : ""} complete={complete} settled={fixedTodo !== null} disabled={paused || loading} onRefresh={() => setRefresh(value => value + 1)} chatSlot={chatSlot}>{children}</TaskAssistantCard>;
+  return <TaskAssistantCard todo={todo} busy={fixedTodo === null && busy} error={fixedTodo === null ? error : ""} complete={complete} settled={fixedTodo !== null} disabled={paused || loading} onRefresh={() => setRefresh(value => value + 1)} chatSlot={chatSlot} expanded={expanded} onToggleConversation={onToggleConversation}>{children}</TaskAssistantCard>;
 }

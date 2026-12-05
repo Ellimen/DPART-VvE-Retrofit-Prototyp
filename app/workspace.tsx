@@ -205,7 +205,7 @@ function WorkspaceContent() {
   const hasTaskAssistant = view === "assessment" || feasibilitySteps.some(step => step.view === view);
   function openChat() { setChatOpen(true); revealChat(); }
   function askQuestion(text: string) { setStepQuestion({ id: crypto.randomUUID(), text }); openChat(); }
-  const renderAssistant = (children?: ReactNode) => <TaskAssistant key={view} view={view} state={state} paused={chatBusy} onTodo={setCurrentTodo} chatSlot={setAssistantTarget}>{children}</TaskAssistant>;
+  const renderAssistant = (children?: ReactNode) => <TaskAssistant key={view} view={view} state={state} paused={chatBusy} onTodo={setCurrentTodo} chatSlot={setAssistantTarget} expanded={chatOpen} onToggleConversation={() => setChatOpen(current => !current)}>{children}</TaskAssistant>;
   const assistant = hasTaskAssistant ? renderAssistant() : undefined;
 
   return (

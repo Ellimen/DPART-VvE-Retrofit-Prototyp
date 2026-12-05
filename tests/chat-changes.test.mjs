@@ -8,6 +8,8 @@ import { openAssessmentDatabase } from "./helpers/assessment-fixture.mjs";
 import { openKnowledge, storeDocument, workspaceKnowledge } from "../lib/chat-knowledge.ts";
 import { createChatHandlers } from "../lib/chat-service.ts";
 import { jsonLines, readChatState, chatContext } from "../lib/chat-model.ts";
+import { energyLabelState, withEnergyLabel } from "../lib/energy-label.ts";
+import { statedEnergyLabel } from "../lib/chat-energy-label.ts";
 
 const directory = mkdtempSync(join(tmpdir(), "vve-chat-edit-test-"));
 let counter = 0;
@@ -129,11 +131,12 @@ test("large saved records and recent attachments stay within the change planner 
 });
 
 test("chat returns a review card ID, retains it across reloads, and excludes it from model history", async () => {
+  let generated = false;
   const handlers = createChatHandlers({ retrieve: () => [], remember: async () => {}, fetcher: async (url, init) => {
     if (url.endsWith("/api/show")) return Response.json({ details: { format: "gguf" }, capabilities: ["completion"], model_info: { "qwen.context_length": 40960 } });
     const body = JSON.parse(init.body);
     if (!body.stream) return planOptions([change("homes", 30)]).fetcher();
-    assert.match(body.messages[0].content, /Pending user review, NOT saved/);
+    generated = true;
     return new Response(JSON.stringify({ message: { content: "Review the proposed number of homes below." }, done: true, done_reason: "stop" }) + "\n");
   } });
   const response = await handlers.POST(new Request("http://localhost/api/chat", { method: "POST", body: JSON.stringify({ messages, prepareChanges: true }) }));
@@ -141,8 +144,61 @@ test("chat returns a review card ID, retains it across reloads, and excludes it 
   const done = events.at(-1);
   assert.equal(done.type, "done");
   assert.match(done.changeId, /^change-/);
+  assert.equal(generated, false, "a review acknowledgement must not contradict the prepared card");
+  const text = events.filter(event => event.type === "delta").map(event => event.text).join("");
+  assert.match(text, /Save selected changes/); assert.doesNotMatch(text, /cannot|Go to|Step 1/);
   assert.equal(record().building.homes, 24);
   const state = readChatState(JSON.stringify({ active: "a", threads: [{ id: "a", title: "Edit", messages: [{ id: "u", ...messages[0] }, { id: "answer", role: "assistant", content: "Review below.", status: "complete", changeId: done.changeId }] }] }));
   assert.equal(state.threads[0].messages.at(-1).changeId, done.changeId);
   assert.ok(!JSON.stringify(chatContext(state.threads[0].messages)).includes("changeId"));
+});
+
+test("a contextual A+ statement prepares a review and saves the real energy field only after selection", async () => {
+  const history = [{ role: "user", content: "Was ist mein ernergie level?" }, { role: "assistant", content: "No energy label is recorded yet." }, { role: "user", content: "Ich habe ein A+ :)" }];
+  const before = record();
+  const handlers = createChatHandlers({ retrieve: () => [], remember: async () => {}, fetcher: async url => {
+    if (url.endsWith("/api/show")) return Response.json({ details: { format: "gguf" }, capabilities: ["completion"], model_info: { "qwen.context_length": 40960 } });
+    throw Error("No generation needed for an unambiguous label and review acknowledgement");
+  } });
+  const response = await handlers.POST(new Request("http://localhost/api/chat", { method: "POST", body: JSON.stringify({ messages: history, prepareChanges: true, context: { view: "assessment", detail: "compact" } }) }));
+  const events = []; for await (const event of jsonLines(response.body)) events.push(event);
+  assert.equal(events.at(-1).type, "done");
+  const preview = await (await GET(new Request("http://localhost/api/chat/changes?id=" + events.at(-1).changeId))).json();
+  const answer = events.filter(event => event.type === "delta").map(event => event.text).join("");
+  assert.match(answer, /Save selected changes/); assert.ok(answer.split(/\s+/).length < 30);
+  assert.equal(preview.changes.length, 1); assert.match(preview.changes[0].after, /A\+/);
+  assert.deepEqual(record(), before);
+  assert.equal((await save(preview.id, [0])).status, 200);
+  assert.equal(energyLabelState(record()).value, "A+");
+  assert.equal(record().building.floorAreaM2, before.building.floorAreaM2);
+  assert.match(workspaceKnowledge("energy label", "compact")[0].text, /"recordedEnergyLabel":"A\+"/);
+});
+
+test("confirmation after outdated assistant instructions reuses the user's label and preserves its property ID", async () => {
+  const db = openAssessmentDatabase();
+  try { db.save(withEnergyLabel(db.read(), "C", "existing-label")); } finally { db.close(); }
+  const history = [{ role: "user", content: "Ich habe ein A+ :)" }, { role: "assistant", content: "I can show you how to enter your energy label." }, { role: "user", content: "gerne" }, { role: "assistant", content: "Enter the energy label yourself." }, { role: "user", content: "kannst du das nicht selbst?" }];
+  const preview = await proposeBuildingChanges(model, history, [], signal(), { fetcher: async () => { throw Error("No planner needed"); } });
+  assert.equal(preview.changes[0].before, "C"); assert.equal(preview.changes[0].after, "A+");
+  assert.equal(energyLabelState(record()).value, "C");
+  assert.equal((await save(preview.id, [0])).status, 200);
+  const state = energyLabelState(record()); assert.equal(state.value, "A+"); assert.equal(state.rows.length, 1); assert.equal(state.rows[0].id, "existing-label");
+});
+
+test("questions, examples, goals, negations and individual-apartment labels are not automatic building edits", () => {
+  const context = [{ role: "assistant", content: "What energy label is recorded for your building?" }];
+  for (const content of ["What does A+ mean?", "Do I have A+?", "I might have A+", "I do not have A+", "If I have A+", "Our target energy label is A+", "I have A+ for my apartment", "I have A+ and B", "My neighbour has A+", "I have A+++++", "I have a good building"]) assert.equal(statedEnergyLabel([...context, { role: "user", content }]), null, content);
+  assert.equal(statedEnergyLabel([{ role: "user", content: "Ich habe ein A+ :)" }]), null, "a bare statement without a label topic needs clarification");
+});
+
+test("a building with multiple recorded labels requires a target instead of adding or overwriting another label", async () => {
+  const db = openAssessmentDatabase();
+  try {
+    const data = withEnergyLabel(db.read(), "C", "label-1");
+    data.properties.push({ ...data.properties.find(row => row.id === "label-1"), id: "label-2", valueText: "B" });
+    db.save(data);
+  } finally { db.close(); }
+  const before = record();
+  assert.equal(await proposeBuildingChanges(model, [{ role: "user", content: "Please set our energy label to A+." }], [], signal(), { fetcher: async () => { throw Error("No unscoped edit should be planned"); } }), null);
+  assert.deepEqual(record(), before);
 });

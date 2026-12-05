@@ -185,12 +185,11 @@ test("default English, clear Quick view and exact upload workflow are supplied o
     assert.match(prompt.messages[0].content, /implementation details out of ordinary answers/);
     assert.match(prompt.messages[0].content, /4.3 Use and evaluate/);
   }
-  assert.match(prompts[0].messages[0].content, /Use clear, complete sentences/);
-  assert.match(prompts[0].messages[0].content, /familiar words/);
-  assert.match(prompts[0].messages[0].content, /Keep necessary qualifications and steps/);
+  assert.match(prompts[0].messages[0].content, /one to three complete sentences/);
+  assert.match(prompts[0].messages[0].content, /Keep necessary uncertainty/);
   assert.ok(prompts[0].options.num_predict < 1024, "Quick view cannot fall back to the previous long-answer budget");
   assert.ok(prompts[0].options.num_predict < prompts[1].options.num_predict);
-  assert.match(prompts[0].messages[0].content, /maximum of 110 words/);
+  assert.match(prompts[0].messages[0].content, /maximum of 80 words/);
   assert.match(prompts[0].messages[0].content, /overriding the verbosity of earlier assistant messages/);
 });
 
@@ -223,7 +222,7 @@ test("enabling web search automatically plans and executes the public query", as
   } finally { if (previous === undefined) delete process.env.OLLAMA_API_KEY; else process.env.OLLAMA_API_KEY = previous; }
 });
 
-test("Quick and Detailed view preserve complete explanations, later steps and Markdown", async () => {
+test("Quick view condenses instructions without losing the save step; Detailed view preserves the full explanation", async () => {
   const sections = [
     "A chat attachment lets us discuss a document; to update the building form, use the separate PDF import in step 1.3. You review the suggested changes before saving anything.\n\n",
     "1. Open **Project workflow > 1.3 Assess the building** and choose **Import building information from PDF**.\n2. Select your report and use **Analyze PDF** to prepare suggested values.\n",
@@ -242,7 +241,13 @@ test("Quick and Detailed view preserve complete explanations, later steps and Ma
     }) }));
     const events = [];
     for await (const event of jsonLines(response.body)) events.push(event);
-    assert.deepEqual(events.filter(event => event.type === "delta").map(event => event.text), sections);
+    const output = events.filter(event => event.type === "delta").map(event => event.text);
+    if (detail === "detailed") assert.deepEqual(output, sections);
+    else {
+      const text = output.join("");
+      assert.ok(text.split(/\s+/).length <= 80);
+      for (const step of ["1. Open", "2. Select", "3. Compare", "4. Use **Save building data**"]) assert.ok(text.includes(step), step);
+    }
     assert.equal(events.at(-1).type, "done");
     assert.equal(events.at(-1).truncated, false);
   }

@@ -8,7 +8,10 @@
 .task-assistant .vivi-inline #chat-log[hidden] { display:none; }
 .task-assistant .vivi-inline .chat-composer { padding-top:0; }
 .task-assistant .vivi-inline .chat-empty { padding:12px 0; }
-.inline-chat-toolbar { display:flex; justify-content:space-between; gap:12px; margin:5px 0 8px; font-size:12px; }
+.inline-chat-toolbar { display:flex; justify-content:flex-end; gap:12px; margin:5px 0 8px; font-size:12px; }
+.assistant-disclosure { flex:none; align-self:flex-start; margin-top:5px; padding:4px; background:transparent; color:var(--accent); border:0; border-radius:4px; cursor:pointer; }
+.assistant-disclosure .icon { width:18px; height:18px; transform:rotate(-90deg); }
+.assistant-disclosure[aria-expanded="true"] .icon { transform:rotate(0); }
 .inline-chat-toolbar button { font-size:12px; }
 .task-assistant .completion-actions { margin:8px 0; }
 .task-assistant .assessment-completion { margin:8px 0 12px; }

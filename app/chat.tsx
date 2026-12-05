@@ -63,7 +63,7 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
   }, [chat, loaded]);
   useEffect(() => {
     if (!hidden && followLatest.current && logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
-  }, [chat, hidden, busy]);
+  }, [chat, hidden, busy, expanded]);
   useEffect(() => { if (!hidden && !configuration) void checkConfiguration(); }, [hidden, configuration]);
   useEffect(() => { onBusyChange?.(busy || reading); }, [busy, reading, onBusyChange]);
   useEffect(() => {
@@ -202,7 +202,7 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
     onDragOver={event => { if (event.dataTransfer.types.includes("Files")) event.preventDefault(); }}
     onDrop={event => { if (event.dataTransfer.files.length) { event.preventDefault(); void uploadFiles(Array.from(event.dataTransfer.files)); } }}
     onKeyDown={event => { if (floating && event.key === "Escape") { onClose?.(); event.stopPropagation(); } }}>
-    {inline && <div className="inline-chat-toolbar"><button type="button" className="quiet" onClick={() => expanded ? onClose?.() : onExpand?.()} aria-expanded={expanded} aria-controls="chat-log">{expanded ? "Hide conversation" : "Show conversation"}</button><a className="quiet" href="#chat">Open full chat</a></div>}
+    {inline && <div className="inline-chat-toolbar"><a className="quiet" href="#chat">Open full chat</a></div>}
     {floating && <div className="vivi-panel-toolbar"><a href="#chat">Open full chat</a><button type="button" className="quiet" onClick={onClose}>Close Mr VvE</button></div>}
     <h1 id="chat-title" className={floating ? "floating-chat-title" : "sr-only"} tabIndex={-1}>Mr VvE</h1>
     <div className="chat-layout">
@@ -215,7 +215,7 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
       <section className="card chat-conversation" aria-labelledby="thread-title">
         {!configuration?.configured && <div className="chat-connection"><span role="status">{checking ? "Connecting…" : configuration?.message || "Connecting…"}</span><button type="button" className="quiet" disabled={checking || busy} onClick={() => void checkConfiguration()}>Try again</button></div>}
         <h2 id="thread-title" className="sr-only" tabIndex={-1}>{currentThread.title}</h2>
-        <div id="chat-log" hidden={inline && !expanded && !busy} ref={logRef} role="log" aria-label="Conversation" aria-live="off" onScroll={() => { const log = logRef.current; if (log) followLatest.current = log.scrollHeight - log.clientHeight - log.scrollTop < 60; }}>
+        <div id="chat-log" hidden={inline && !expanded} ref={logRef} role="log" aria-label="Conversation" aria-live="off" onScroll={() => { const log = logRef.current; if (log) followLatest.current = log.scrollHeight - log.clientHeight - log.scrollTop < 60; }}>
           {currentThread.messages.length ? currentThread.messages.map(message => (
             <div key={message.id} className={"message " + (message.role === "user" ? "question" : "answer")}>
               <span className="message-author">{message.role === "user" ? "You" : "Mr VvE"}</span>
