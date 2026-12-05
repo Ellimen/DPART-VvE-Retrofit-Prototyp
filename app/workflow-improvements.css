@@ -182,6 +182,7 @@ details.summary-component > summary::-webkit-details-marker { display:none; }
 .assessment-field .rating-select { color:var(--rating-foreground); background-color:var(--rating-background); border-color:var(--rating-border); border-left-width:4px; font-weight:650; }
 .rating-select option { color:var(--rating-foreground); background-color:var(--rating-background); }
 .rating-badge.rating-inline { padding:0; border:0; border-radius:0; background-color:transparent; font:inherit; font-weight:400; line-height:inherit; vertical-align:baseline; gap:5px; }
+.rating-badge[data-rating="condition"],.assessment-field .rating-select[data-rating="condition"] { font-weight:400; }
 .component-meta { margin-right:8px; }
 .component-work-summary { display:block; margin-top:7px; color:var(--ink); font-size:.8125rem; font-weight:600; }
 .summary-component-heading .component-work-summary { color:var(--ink); font-weight:400; }
