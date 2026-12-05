@@ -6,7 +6,7 @@ import { appGuide, workspaceKnowledge } from "./chat-knowledge.ts";
 import { planWebQuery, rememberUserDetails } from "./chat-agent.ts";
 import { searchWeb } from "./chat-web.ts";
 import { proposeBuildingChanges } from "./chat-changes.ts";
-import { briefAnswer } from "./chat-answer.ts";
+import { responseInstruction } from "./chat-answer.ts";
 import {
   jsonLines, maxChatUserChars, maxChatAnswerChars, maxChatContextChars, maxChatMessages,
   maxChatRequestBytes, maxChatAttachments, maxChatAttachmentNameChars, maxChatAttachmentTextChars,
@@ -124,9 +124,10 @@ export function createChatHandlers(options: ChatOptions = {}) {
           notices.push("A building-change preview could not be prepared. No building values were changed. If you requested an update, please retry with the intended values.");
         }
       }
-      const responseStyle = detail === "compact"
-        ? "Quick view: give only the immediate answer in one to three complete sentences, normally 15-50 words, with a maximum of 80 words. A saved-value lookup needs one sentence. Do not explain definitions, where to find values, or how to enter them unless asked. For instructions use at most three short bullets. No headings, separators, congratulations, emojis, repeated facts, conclusion or offer to help. Do not copy the length or mistakes of earlier assistant replies. Keep necessary uncertainty. Cite only directly relevant sources, at most two links. Example: Which energy label do I have? -> The recorded energy label is A+. If unknown: No energy label is recorded yet."
-        : "Detailed view: start with the answer and explain relevant reasons, uncertainty and next steps. Normally use 100-220 words; simple fact lookups still need only one or two sentences. Use more detail only when explicitly requested. Avoid repeated facts, broad background sections and unsolicited offers.";
+      const responseStyle = responseInstruction(detail);
+      const modelMessages = data.messages.map((item, index) => messageForModel(index === data.messages.length - 1 && item.role === "user"
+        ? { ...item, content: (item.content.trim() || "Summarize the attached documents and answer using their contents.") + "\n\n" + responseStyle }
+        : item));
       const prompt = system        + "\nComplete application guide and workflow: " + JSON.stringify(appGuide)
         + "\nCurrent screen (user interface context): " + JSON.stringify(data.context ?? { view: "chat" })
         + "\nRetrieved evidence (JSON source data): " + JSON.stringify([...retrieved, ...web])
@@ -134,23 +135,17 @@ export function createChatHandlers(options: ChatOptions = {}) {
         + "\n" + (web.length ? "Web results were retrieved now. Cite their supplied URLs." : "No web search was performed for this answer.")
         + "\nCurrent response style, overriding the verbosity of earlier assistant messages:\n" + responseStyle;
       upstream = changeReview ? new Response(JSON.stringify({ message: { content: "Review the proposed building changes below, then choose **Save selected changes** to apply them." }, done: true, done_reason: "stop" }) + "\n") : await (options.fetcher ?? fetch)(model.baseUrl + "/api/chat", { method: "POST", redirect: "error", headers: { "Content-Type": "application/json" }, signal,
-        body: JSON.stringify({ model: model.model, stream: true, ...(model.thinking ? { think: false } : {}), keep_alive: "5m", options: { num_ctx: 32768, num_predict: detail === "detailed" ? 1536 : 512 }, messages: [{ role: "system", content: prompt }, ...data.messages.map(messageForModel)] }),
+        body: JSON.stringify({ model: model.model, stream: true, ...(model.thinking ? { think: false } : {}), keep_alive: "5m", options: { num_ctx: 32768, num_predict: detail === "detailed" ? 2048 : 1024 }, messages: [{ role: "system", content: prompt }, ...modelMessages] }),
       });
       if (!upstream.ok || !upstream.body) throw new Error("Provider unavailable");
       const source = upstream.body;
       const encoder = new TextEncoder();
       const stream = new ReadableStream<Uint8Array>({
         async start(output) {
-          let chars = 0, finished = false, cancelled = false, compactText = "";
+          let chars = 0, finished = false, cancelled = false;
           const closeForAbort = () => { cancelled = request.signal.aborted || controller.signal.aborted; };
           signal.addEventListener("abort", closeForAbort, { once: true });
           const emit = (event: ChatEvent) => output.enqueue(encoder.encode(JSON.stringify(event) + "\n"));
-          const emitCompact = () => {
-            if (detail !== "compact") return;
-            const brief = briefAnswer(compactText);
-            if (brief.shortened) notices.push("Use Detailed view for a longer answer.");
-            if (brief.text) emit({ type: "delta", text: brief.text });
-          };
           try {
             for await (const raw of jsonLines(source, signal)) {
               signal.throwIfAborted();
@@ -163,17 +158,14 @@ export function createChatHandlers(options: ChatOptions = {}) {
                 const delta = text.slice(0, maxChatAnswerChars - chars);
                 if (delta) {
                   chars += delta.length;
-                  if (detail === "compact") compactText += delta;
-                  else emit({ type: "delta", text: delta });
+                  emit({ type: "delta", text: delta });
                 }
               }
               if (chars >= maxChatAnswerChars) {
-                emitCompact();
                 emit({ type: "done", model: model.model, truncated: chars >= maxChatAnswerChars || chunk.done_reason === "length", sources: changeReview ? [] : sources, notice: notices.join(" "), ...(changeReview ? { changeId: changeReview.id } : {}) }); finished = true; break;
               }
               if (chunk.done === true) {
                 if (!chars || chunk.done_reason && !["stop", "length"].includes(chunk.done_reason)) throw new Error("Empty or incomplete response");
-                emitCompact();
                 if (chunk.done_reason !== "length") {
                   try { await (options.remember ?? rememberUserDetails)(model, lastQuestion, signal, options); }
                   catch { /* An optional memory must never prevent an answer from completing. */ }

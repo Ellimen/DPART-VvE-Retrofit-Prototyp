@@ -5,6 +5,8 @@ import { ChatBodyLimitError, readChatBody } from "./chat-body.ts";
 import { checkLocalModel, defaultLocalModel, type LocalImportOptions } from "./mjop-local.ts";
 import { phases, feasibilitySteps } from "../app/prototype.ts";
 import { taskSnapshot, noOpenTasks, assessmentTaskStatus, draftCompletionChecks } from "./task-context.ts";
+import { openFeasibilityDatabase } from "./feasibility-db.ts";
+import { feasibilityDataSchema, feasibilityMissing } from "./feasibility-model.ts";
 
 const views = ["assessment", "feasibility-1", "feasibility-2", "feasibility-3", "feasibility-4", "feasibility-5"] as const;
 const input = z.strictObject({ view: z.enum(views), detail: z.enum(["compact", "detailed"]), completed: z.array(z.enum(["2.1.1", "2.1.2", "2.1.3", "2.1.4", "2.1.5"])).max(5), dirty: z.boolean(), draftSummary: z.string().max(12000).optional() });
@@ -23,6 +25,19 @@ export function createTaskGuidance(options: LocalImportOptions = {}) {
       let record, assessmentComplete, mjopAvailability;
       try { record = db.read(); assessmentComplete = db.completion(); mjopAvailability = db.mjopAvailability(); } finally { db.close(); }
       const step = data.view === "assessment" ? phases[0].steps.find(step => step.id === "1.3")! : feasibilitySteps.find(step => step.view === data.view)!;
+      if (data.view.startsWith("feasibility-")) {
+        const feasibilityDb = openFeasibilityDatabase();
+        try {
+          const feasibility = feasibilityDb.read();
+          let current = feasibility.data;
+          if (data.dirty && data.draftSummary) {
+            try { const parsed = feasibilityDataSchema.safeParse(JSON.parse(data.draftSummary).feasibilityData); if (parsed.success) current = parsed.data; } catch { /* Saved fields remain authoritative. */ }
+          }
+          const done = feasibility.completed.includes(step.id as typeof feasibility.completed[number]) && !data.dirty;
+          const todo = done ? noOpenTasks : feasibilityMissing(current, step.id as typeof feasibility.completed[number], record)[0] ?? (data.dirty ? "Save feasibility data to keep your changes." : noOpenTasks);
+          return Response.json({ todo, key: "feasibility:" + step.id + ":" + feasibility.revision }, { headers });
+        } finally { feasibilityDb.close(); }
+      }
       const complete = data.view === "assessment" ? assessmentComplete && !data.dirty : data.completed.includes(step.id as typeof data.completed[number]);
       if (complete) return Response.json({ todo: noOpenTasks, key: "complete:" + data.view + ":" + record.building.revision }, { headers });
       const snapshot = taskSnapshot(record);
@@ -32,7 +47,7 @@ export function createTaskGuidance(options: LocalImportOptions = {}) {
       const scope = {
         assessment: "Only enter and check building details in 1.3. Use its completionChecks. An MJOP and all source fields are optional.",
         "feasibility-1": "Only review the recorded building condition, energy information and open technical checks. Do not assign tasks from defining or comparing scenarios.",
-        "feasibility-2": "Only define renovation scenarios. Use the existing illustrative packages as the current starting point; do not assign building-data entry, technical verification, finance or decision-brief tasks.",
+        "feasibility-2": "Only define renovation scenarios. Use the saved scenarios as the current starting point; do not assign building-data entry, technical verification, finance or decision-brief tasks.",
         "feasibility-3": "Only check technical feasibility and flag technical uncertainties of the scenarios. Do not assign building-data entry, cost comparison, finance or decision-brief tasks.",
         "feasibility-4": "Only compare indicative scenario costs and energy benefits, including assumptions and uncertainty. Do not assign building-data entry, technical checks, finance applications or decision-brief tasks.",
         "feasibility-5": "Only prepare this scenario decision brief and its open questions. Do not assign building-data entry or work from other steps, and do not claim a vote has occurred.",

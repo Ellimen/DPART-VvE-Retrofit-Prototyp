@@ -9,7 +9,7 @@ export type AskFieldHelp = (question: string) => void;
 
 const questions: Record<FieldHelpTopic, string> = {
   "component-link": "What does Applies to which component mean, and where does this list come from? Explain how linking maintenance to a component determines its category, and when to choose Whole building.",
-  category: "What do the building categories mean, especially Grounds, and how do I assign a component or maintenance item to the right category? Explain how Category differs from Component type.",
+  category: "What do the building categories mean, especially Grounds, and how do I assign a component or maintenance item to the right category? Explain the single Category selection and how linked maintenance follows its component.",
   "energy-label": "What does the Dutch energy label mean, and how can I find the right label for this building or its apartments? Explain what to enter if no label is available.",
   condition: "What does the NEN 2767 condition score (1-6) mean, and where can I find a reliable score for this component? Explain what to enter if no inspection score is available.",
   "energy-unit": "What does this energy unit mean, especially kWh, and where can I find the correct consumption value? Explain which value, unit, period and scope to copy from my bill.",

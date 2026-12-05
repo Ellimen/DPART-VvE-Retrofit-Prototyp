@@ -28,6 +28,18 @@
 .mjop-import > summary .section-title { margin:0; }
 .mjop-import-content > p { max-width:85ch; }
 .field-hint { font-size:.8125rem; line-height:1.45; margin:5px 0 0; }
+.feasibility-overview { display:grid; gap:18px; padding-left:22px; }
+.feasibility-overview li > .muted { display:block; font-size:.875rem; margin-top:4px; }
+.feasibility-scenario { border:1px solid var(--line); border-radius:10px; margin:14px 0; overflow:hidden; }
+.feasibility-scenario > summary { display:flex; align-items:center; justify-content:space-between; gap:14px; padding:16px; cursor:pointer; list-style:none; background:var(--phase-soft,#edf4fa); }
+.feasibility-scenario > summary::-webkit-details-marker { display:none; }
+.feasibility-scenario > summary small { display:block; color:var(--muted); margin-top:4px; }
+.feasibility-scenario[open] > summary > .icon { transform:rotate(180deg); }
+.feasibility-scenario > .assessment-fields { padding:18px; }
+.component-checklist { border:1px solid var(--line); border-radius:8px; padding:14px; }
+.component-checklist label,.feasibility-confirm { display:flex; align-items:flex-start; gap:8px; margin:8px 0; }
+.component-checklist input,.feasibility-confirm input { flex:none; margin-top:5px; }
+.decision-brief-preview { white-space:pre-wrap; overflow-wrap:anywhere; padding:16px; font-family:inherit; font-size:.875rem; }
 .task-assistant { scroll-margin-top:110px; }
 .optional-fields { min-width:0; margin:8px 0; border-top:1px solid var(--line); }
 .optional-fields > summary { display:flex; align-items:center; gap:8px; padding:10px 0; cursor:pointer; font-size:.875rem; font-weight:600; color:var(--accent); list-style:none; }

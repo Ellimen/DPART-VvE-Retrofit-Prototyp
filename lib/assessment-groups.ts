@@ -55,6 +55,15 @@ export const groupExamples: Record<BuildingGroup, string> = {
   other: "General work or parts that do not fit another category",
 };
 
+/** One user-facing category; retain compatible imported technical metadata. */
+export function withComponentCategory(component: Component, group: BuildingGroup): Component {
+  const compatible: Record<BuildingGroup, readonly Component["kind"][]> = {
+    roof: ["Roof", "Other"], exterior: ["Wall", "Glazing", "Other"], interior: ["Wall", "Floor", "Glazing", "Other"],
+    installations: ["Heating", "Ventilation", "Other"], structure: ["Other"], grounds: ["Other"], other: ["Other"],
+  };
+  return { ...component, group, kind: compatible[group].includes(component.kind) ? component.kind : group === "roof" ? "Roof" : "Other" };
+}
+
 /** New records inherit the open filter; their technical type remains separate. */
 export function newComponentInGroup(group: GroupFilter, id: string): Component {
   return { id, name: "", kind: group === "roof" ? "Roof" : "Other", ...(group === "all" ? {} : { group }), location: "", areaM2: null, condition: null, insulation: "", source: "", status: "To check", notes: "" };

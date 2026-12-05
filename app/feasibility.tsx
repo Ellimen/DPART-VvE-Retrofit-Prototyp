@@ -1,218 +1,96 @@
+"use client";
+import { useRef, type ReactNode } from "react";
 import { Icon } from "./icons";
-import type { ReactNode } from "react";
-import {
-  feasibilitySteps,
-  type FeasibilityStep, type FeasibilityView, type ProjectState, type StepId,
-} from "./prototype";
+import { Field } from "./assessment-field";
+import { OptionalFields } from "./optional-fields";
 import { BuildingReview } from "./assessment";
 import { useAssessment } from "./assessment-state";
-import {
-  costRange, preferredScenario, project, scenarioProposal, scenarios,
-} from "./story";
+import { useFeasibility } from "./feasibility-state";
+import { feasibilitySteps, type FeasibilityView, type ProjectState, type StepId } from "./prototype";
+import { comparisonRows, feasibilityMissing, newScenario, technicalStatuses, type FeasibilityData, type RenovationScenario } from "../lib/feasibility-model";
+import { decisionBriefText } from "../lib/feasibility-brief";
 
-function ScenarioDefinition() {
-  return (
-    <>
-      <p>The board keeps the planned roof replacement as the maintenance baseline. It defines three packages for the energy improvements.</p>
-      <div className="scenario-grid">
-        {scenarios.map((scenario) => (
-          <article className="scenario" key={scenario.id}>
-            <p className="eyebrow">Scenario {scenario.id}</p>
-            <h3>{scenario.title}</h3>
-            <p>{scenario.measures}</p>
-            <p className="muted">{scenario.reason}</p>
-          </article>
-        ))}
-      </div>
-      <p className="example-output"><strong>Board note.</strong> Compare the packages as a whole, since measures can affect how much energy the other measures save.</p>
-    </>
-  );
+const number = (value: number | null) => value === null ? "Not estimated" : new Intl.NumberFormat("en-GB", { maximumFractionDigits: 1 }).format(value);
+const range = (low: number | null, high: number | null, unit: string) => low === null || high === null ? "Not estimated" : `${number(low)}–${number(high)} ${unit}`;
+function Text({ label, value, onChange, multiline = true }: { label: string; value: string; onChange: (value: string) => void; multiline?: boolean }) {
+  return <Field label={label}>{multiline ? <textarea value={value} rows={3} maxLength={4000} onChange={event => onChange(event.target.value)} /> : <input value={value} maxLength={200} onChange={event => onChange(event.target.value)} />}</Field>;
+}
+function Amount({ label, value, onChange }: { label: string; value: number | null; onChange: (value: number | null) => void }) {
+  return <Field label={label}><input type="number" min={0} max={1e12} step="any" value={value ?? ""} placeholder="Unknown" onChange={event => onChange(event.target.value === "" ? null : event.target.valueAsNumber)} /></Field>;
+}
+function Comparison({ data }: { data: FeasibilityData }) {
+  return <div className="table-wrap" role="region" aria-label="Scenario comparison" tabIndex={0}><table className="comparison-table"><thead><tr><th>Scenario</th><th>Technical status</th><th>Additional investment</th><th>Annual energy benefit</th><th>Share of baseline</th><th>Open points</th></tr></thead><tbody>
+    {comparisonRows(data).map(row => <tr key={row.id}><th>{row.title || "Unnamed scenario"}</th><td>{row.technicalStatus}</td><td>{range(row.costLow, row.costHigh, "EUR")}</td><td>{row.benefitType}: {range(row.savingsLow, row.savingsHigh, "kWh/year")}</td><td>{row.lowPercent === null || row.highPercent === null ? "Not calculated" : range(row.lowPercent, row.highPercent, "%")}</td><td>{[row.specialistCheck, row.estimateNote].filter(Boolean).join(" · ") || "None recorded"}</td></tr>)}
+  </tbody></table></div>;
 }
 
-function TechnicalChecks() {
-  return (
-    <>
-      <p>The board uses the 1.3 assessment to record what appears feasible and what still needs expert input.</p>
-      <dl className="evidence-list">
-        {scenarios.map((scenario) => (
-          <div key={scenario.id}>
-            <dt>{scenario.id} · {scenario.title}</dt>
-            <dd>{scenario.evidence}</dd>
-            <dd><strong>Open check.</strong> {scenario.checks}</dd>
-          </div>
-        ))}
-      </dl>
-      <p className="example-output"><strong>Handoff to C2.</strong> Flag possible specialist assessments now. After D2, complete any assessments required for the selected scenario and update its scope and cost estimate.</p>
-    </>
-  );
+export function Feasibility({ view, state, assistant }: { view: "feasibility" | FeasibilityView; state: ProjectState; assistant?: ReactNode; onToggle?: (id: StepId) => void; onReset?: () => void }) {
+  const building = useAssessment();
+  const store = useFeasibility();
+  const editor = useRef<HTMLFormElement>(null);
+  const step = feasibilitySteps.find(item => item.view === view);
+  const index = step ? feasibilitySteps.indexOf(step) : -1;
+  const data = store?.draft;
+  const detailed = state.detail === "detailed";
+  const complete = Boolean(step && store?.completed.includes(step.id));
+  const missing = step && data ? feasibilityMissing(data, step.id, building.record ?? undefined) : [];
+  const earlierDone = index <= 0 || feasibilitySteps.slice(0, index).every(item => store?.completed.includes(item.id));
+  function update(patch: Partial<FeasibilityData>) { store?.setDraft(current => current && ({ ...current, ...patch })); }
+  function updateScenario(id: string, patch: Partial<RenovationScenario>) { store?.setDraft(current => current && ({ ...current, scenarios: current.scenarios.map(row => row.id === id ? { ...row, ...patch } : row) })); }
+  function addScenario() {
+    const row = newScenario(crypto.randomUUID());
+    store?.setDraft(current => current && ({ ...current, scenarios: [...current.scenarios, row] }));
+    requestAnimationFrame(() => { const element = document.getElementById("scenario-" + row.id) as HTMLDetailsElement | null; if (element) { element.open = true; element.scrollIntoView({ block: "center" }); element.querySelector<HTMLElement>("input")?.focus({ preventScroll: true }); } });
+  }
+  function removeScenario(id: string) {
+    store?.setDraft(current => current && ({ ...current, scenarios: current.scenarios.filter(row => row.id !== id), selectedScenarioId: current.selectedScenarioId === id ? "" : current.selectedScenarioId }));
+  }
+  function downloadBrief() {
+    if (!data || !building.record) return;
+    const url = URL.createObjectURL(new Blob([decisionBriefText(building.record, data)], { type: "text/markdown;charset=utf-8" }));
+    const link = document.createElement("a"); link.href = url; link.download = "scenario-decision.md"; link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  const previous = index === 0 ? { view: "assessment", id: "1.3" } : feasibilitySteps[index - 1];
+  const next = feasibilitySteps[index + 1];
+  return <section id={view} className="view phase-view" data-phase="2" aria-labelledby={view + "-title"}>
+    <div className="breadcrumb"><a href="#workflow">Project workflow</a><span>/</span>{step ? <a href="#feasibility">2.1 Study feasibility</a> : <span>Phase 2 · In-depth</span>}</div>
+    <div className="phase-context"><Icon name="search" /><span>Phase 2 · In-depth</span></div>
+    <div className="view-heading"><div><p className="eyebrow">{step?.id ?? "2.1"}</p><h1 id={view + "-title"} tabIndex={-1}>{step?.title ?? "Study feasibility"}</h1>{detailed && <p className="subtitle">{step?.description ?? "Develop your scenarios, compare their feasibility and prepare a decision for further study."}</p>}</div></div>
+    {step && <nav className="step-navigation" aria-label="Workflow step navigation">{previous && <a className="secondary" href={"#" + previous.view}>← Previous · {previous.id}</a>}{next ? <a className="primary" href={"#" + next.view}>Next · {next.id} →</a> : <a className="secondary" href="#workflow">Project workflow →</a>}</nav>}
+    {step && data && <div className="assessment-toolbar card"><div><strong>{building.record?.building.name || "Your building"} · {step.id}</strong><p className="muted" role="status">{store?.dirty ? "Unsaved feasibility changes — retained between steps" : store?.message || "Saved feasibility workspace"}</p></div><div className="assessment-buttons"><button type="submit" form="feasibility-editor" className="primary" disabled={store?.loading || store?.saving || !store?.dirty}><Icon name="save" />Save feasibility data</button>{store?.dirty && <button className="secondary" type="button" disabled={store.loading || store.saving} onClick={store.discard}>Discard edits</button>}<button type="button" className="secondary" disabled={store?.loading || store?.saving || store?.dirty || building.dirty || !building.assessmentComplete || !complete && (!earlierDone || !!missing.length)} onClick={() => void store?.complete(step.id, !complete)}>{complete ? "Reopen " : "Complete "}{step.id}</button></div></div>}
+    {assistant}
+    {!building.assessmentComplete && <p className="example-output">Save and complete <a href="#assessment">1.3 Assess the building</a> before completing feasibility steps. You can already prepare your scenarios here.</p>}
+    {store?.loading && <p role="status">Loading feasibility data…</p>}
+    {store?.error && <div className="form-error" role="alert"><p>{store.error}</p><button className="secondary" type="button" onClick={() => void store.reload()}>{store.dirty ? "Discard draft and reload" : "Reload"}</button></div>}
+    {!store && <p role="status">Loading the feasibility workspace…</p>}
+    {data && <div className="feasibility-grid"><div className="feasibility-main">
+      {!step ? <section className="card"><h2>Your feasibility study</h2><p>{building.record?.building.name || "Your building"} · {data.scenarios.length} scenarios · {store.completed.length} / 5 steps completed</p><ol className="feasibility-overview">{feasibilitySteps.map(item => <li key={item.id}><a href={"#" + item.view}>{item.id} {item.title}</a><span className="muted">{store.completed.includes(item.id) ? "Completed" : feasibilityMissing(data, item.id, building.record ?? undefined)[0] || "Ready to complete"}</span></li>)}</ol></section> : <>
+      <form ref={editor} id="feasibility-editor" onSubmit={event => { event.preventDefault(); void store.save(); }}>
+        <fieldset className="assessment-editable" disabled={store.loading || store.saving}><legend className="sr-only">{step.title}</legend>
+          {step.id === "2.1.1" && <section className="card"><BuildingReview detail={state.detail} /><div className="assessment-fields"><div className="field-wide"><Text label="Review notes and information to check (optional)" value={data.reviewNotes} onChange={reviewNotes => update({ reviewNotes })} /></div><label className="feasibility-confirm field-wide"><input type="checkbox" checked={data.reviewed} onChange={event => update({ reviewed: event.target.checked })} /> I reviewed the saved building, maintenance and energy information, including any unknown or outdated details.</label></div></section>}
+          {step.id === "2.1.2" && <section className="card"><h2>Renovation scenarios</h2>{detailed && <p className="muted">Describe at least two alternatives. A maintenance-only scenario can be one of them. Group measures that should be assessed together; no costs or savings are assumed.</p>}
+            {data.scenarios.map((row, i) => <details className="feasibility-scenario" id={"scenario-" + row.id} key={row.id}><summary><span><strong>{row.title || "New scenario " + (i + 1)}</strong><small>{row.measures || "Add the work in scope"}</small></span><Icon name="chevron" /></summary><div className="assessment-fields"><Text label="Scenario name" value={row.title} multiline={false} onChange={title => updateScenario(row.id, { title })} /><div className="field-wide"><Text label="Measures and scope" value={row.measures} onChange={measures => updateScenario(row.id, { measures })} /></div>
+              <fieldset className="field-wide component-checklist"><legend>Building components in scope (optional)</legend>{building.record?.components.map(component => <label key={component.id}><input type="checkbox" checked={row.componentIds.includes(component.id)} onChange={event => updateScenario(row.id, { componentIds: event.target.checked ? [...row.componentIds, component.id] : row.componentIds.filter(id => id !== component.id) })} />{component.name || "Unnamed component"}{component.location && " · " + component.location}</label>)}{!building.record?.components.length && <p className="muted">No components recorded in 1.3.</p>}{row.componentIds.filter(id => !building.record?.components.some(component => component.id === id)).map(id => <button key={id} type="button" className="quiet" onClick={() => updateScenario(row.id, { componentIds: row.componentIds.filter(item => item !== id) })}>Remove link to deleted component</button>)}</fieldset>
+              <button type="button" className="quiet" onClick={() => removeScenario(row.id)}>Remove scenario</button></div></details>)}
+            {!data.scenarios.length && <p>No scenarios defined yet.</p>}<button className="secondary" type="button" disabled={data.scenarios.length >= 20} onClick={addScenario}>Add scenario</button>
+          </section>}
+          {step.id === "2.1.3" && <section className="card"><h2>Technical checks</h2>{detailed && <p className="muted">Record a finding for each option. Flag specialist work for C2 where needed; preparing this screening does not claim that a specialist assessment has already been completed.</p>}{!data.scenarios.length && <p><a href="#feasibility-2">Define scenarios in 2.1.2</a> first.</p>}
+            {data.scenarios.map(row => <details className="feasibility-scenario" key={row.id}><summary><span><strong>{row.title || "Unnamed scenario"}</strong><small>{row.technicalStatus}</small></span><Icon name="chevron" /></summary><div className="assessment-fields"><Field label="Technical status"><select value={row.technicalStatus} onChange={event => updateScenario(row.id, { technicalStatus: event.target.value as RenovationScenario["technicalStatus"] })}>{technicalStatuses.map(status => <option key={status}>{status}</option>)}</select></Field><div className="field-wide"><Text label="Technical finding" value={row.technicalFinding} onChange={technicalFinding => updateScenario(row.id, { technicalFinding })} /></div><div className="field-wide"><Text label="Specialist check or open technical question" value={row.specialistCheck} onChange={specialistCheck => updateScenario(row.id, { specialistCheck })} /></div>{row.componentIds.map(id => building.record?.components.find(component => component.id === id)).filter(Boolean).map(component => <p className="muted field-wide" key={component!.id}><strong>{component!.name} · 1.3:</strong> {[component!.notes, component!.insulation].filter(Boolean).join(" · ") || "No technical notes recorded."}</p>)}</div></details>)}
+          </section>}
+          {step.id === "2.1.4" && <section className="card"><h2>Costs and energy comparison</h2>{detailed && <p className="muted">Use additional investment above maintenance already planned. Compare annual energy benefits on the same stated scope. Leave unknown figures empty and explain what is missing.</p>}<div className="assessment-fields"><Text label="Energy baseline and scope" multiline={false} value={data.baselineScope} onChange={baselineScope => update({ baselineScope })} /><Amount label="Annual baseline (kWh, optional)" value={data.baselineKwh} onChange={baselineKwh => update({ baselineKwh })} /></div>
+            <details className="building-group"><summary><Icon name="energy" /><span>Recorded energy use from 1.3</span><Icon name="chevron" /></summary><div className="reading-body">{building.record?.energy.map(row => <p key={row.id}><strong>{row.carrier} · {row.scope}</strong>: {number(row.amount)} {row.unit} · {row.periodStart || "Start unknown"} – {row.periodEnd || "End unknown"}{row.amount !== null && row.unit !== "m³" && /^\d{4}-01-01$/.test(row.periodStart) && row.periodEnd === row.periodStart.slice(0, 4) + "-12-31" && <button type="button" className="quiet" onClick={() => update({ baselineScope: `${row.carrier} · ${row.scope} (${row.periodStart.slice(0, 4)})`, baselineKwh: row.amount! * (row.unit === "MWh" ? 1000 : 1) })}>Use this yearly baseline</button>}</p>)}{!building.record?.energy.length && <p>No consumption records.</p>}</div></details>
+            {data.scenarios.map(row => <details className="feasibility-scenario" key={row.id}><summary><span><strong>{row.title || "Unnamed scenario"}</strong><small>{row.technicalStatus === "Not feasible" ? "Excluded after technical screening" : range(row.costLow, row.costHigh, "EUR")}</small></span><Icon name="chevron" /></summary><div className="assessment-fields"><Amount label="Additional investment — low (EUR)" value={row.costLow} onChange={costLow => updateScenario(row.id, { costLow })} /><Amount label="Additional investment — high (EUR)" value={row.costHigh} onChange={costHigh => updateScenario(row.id, { costHigh })} /><Field label="Energy benefit type"><select value={row.benefitType} onChange={event => updateScenario(row.id, { benefitType: event.target.value as RenovationScenario["benefitType"] })}><option>Energy savings</option><option>Energy generation</option></select></Field><Amount label="Annual energy benefit — low (kWh/year)" value={row.savingsLow} onChange={savingsLow => updateScenario(row.id, { savingsLow })} /><Amount label="Annual energy benefit — high (kWh/year)" value={row.savingsHigh} onChange={savingsHigh => updateScenario(row.id, { savingsHigh })} /><div className="field-wide"><Text label="Assumptions or why an estimate is unknown" value={row.estimateNote} onChange={estimateNote => updateScenario(row.id, { estimateNote })} /></div><OptionalFields title="Estimate source (optional)"><Text label="Source reference" value={row.source} onChange={source => updateScenario(row.id, { source })} /></OptionalFields></div></details>)}
+            {!!data.scenarios.length && <Comparison data={data} />}
+          </section>}
+          {step.id === "2.1.5" && <section className="card"><h2>Proposed scenario for further study</h2><div className="assessment-fields"><Field label="Preferred scenario"><select value={data.selectedScenarioId} onChange={event => update({ selectedScenarioId: event.target.value })}><option value="">Choose a scenario</option>{data.scenarios.map(row => <option key={row.id} value={row.id} disabled={row.technicalStatus === "Not feasible"}>{row.title || "Unnamed scenario"}{row.technicalStatus === "Not feasible" ? " · Not feasible" : ""}</option>)}</select></Field><div className="field-wide"><Text label="Reason for the proposed choice" value={data.decisionReason} onChange={decisionReason => update({ decisionReason })} /></div><div className="field-wide"><Text label="Questions for the owners meeting (optional)" value={data.decisionQuestions} onChange={decisionQuestions => update({ decisionQuestions })} /></div></div>
+            <Comparison data={data} /><p className="example-output">D2 selects a scenario to work out further. This draft does not record a vote or approve renovation work.</p><details className="building-group"><summary><Icon name="note" /><span>Decision brief preview</span><Icon name="chevron" /></summary><pre className="decision-brief-preview">{building.record ? decisionBriefText(building.record, data) : "Loading building record…"}</pre></details><button type="button" className="secondary" disabled={!data.selectedScenarioId || !data.decisionReason} onClick={downloadBrief}>Download decision brief</button>
+          </section>}
+        </fieldset>
+      </form>
+      {!!missing.length && <details className="assessment-completion"><summary>Before completing {step.id} · {missing.length} {missing.length === 1 ? "check" : "checks"} remaining</summary><ul>{missing.map((message, i) => <li key={i}>{message}</li>)}</ul></details>}
+      {!earlierDone && <p className="muted">Complete the earlier feasibility steps before completing {step.id}. Your draft remains editable.</p>}
+      </>}
+    </div><aside className="feasibility-side"><nav className="card feasibility-nav" aria-label="Feasibility steps"><h2>Study feasibility</h2><ol>{feasibilitySteps.map(item => <li key={item.id}><a href={"#" + item.view} aria-current={item.id === step?.id ? "page" : undefined}><span className="step-id">{item.id}</span><span>{item.title}</span>{store.completed.includes(item.id) && <Icon name="check" />}</a></li>)}</ol></nav></aside></div>}
+  </section>;
 }
-
-function CostAndEnergy() {
-  return (
-    <>
-      <p>The advisor uses the same space-heating baseline of {project.heatingBaselineMwh} MWh/year for each package. Estimated investments are additional to the {project.plannedRoofMaintenance} already planned for roof replacement.</p>
-      <div className="table-wrap" role="region" aria-label="Estimated costs and energy benefits" tabIndex={0}>
-        <table className="scenario-estimates">
-          <thead>
-            <tr>
-              <th scope="col">Scenario</th>
-              <th scope="col">Extra investment</th>
-              <th scope="col">Estimated heating savings</th>
-            </tr>
-          </thead>
-          <tbody>
-            {scenarios.map((scenario) => (
-              <tr key={scenario.id}>
-                <th scope="row">{scenario.id} · {scenario.title}</th>
-                <td>{costRange(scenario)}</td>
-                <td>{scenario.lowSavings}–{scenario.highSavings} MWh/year</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <p className="muted calculation-note">Source · Fictional advisor’s screening estimate and indicative contractor prices. Confirm the scope, technical assumptions and costs before preparing the final budget.</p>
-    </>
-  );
-}
-
-function DecisionBrief() {
-  return (
-    <>
-      <div className="brief-question">
-        <p className="eyebrow">D2 · Vote on a scenario</p>
-        <h3>Which package should the VvE work out in more detail?</h3>
-      </div>
-      <dl className="evidence-list">
-        {scenarios.map((scenario) => (
-          <div key={scenario.id}>
-            <dt>{scenario.id} · {scenario.title}</dt>
-            <dd>{scenario.tradeoff}</dd>
-            <dd>{costRange(scenario)} extra · {scenario.lowSavings}–{scenario.highSavings} MWh/year estimated heating savings</dd>
-          </div>
-        ))}
-      </dl>
-      <p><strong>Draft board proposal.</strong> {scenarioProposal}</p>
-      <p><strong>Open before the plan is finalised.</strong> {scenarios[0].checks} {preferredScenario.checks} Update the scope and estimates using the C2 findings.</p>
-      <p className="example-output"><strong>Decision scope.</strong> D2 selects an option to study further. D4 is where owners approve the renovation work and project expenditure.</p>
-    </>
-  );
-}
-
-const stepContent: Record<StepId, () => React.JSX.Element> = {
-  "2.1.1": BuildingReview,
-  "2.1.2": ScenarioDefinition,
-  "2.1.3": TechnicalChecks,
-  "2.1.4": CostAndEnergy,
-  "2.1.5": DecisionBrief,
-};
-
-const exampleTitles: Record<StepId, string> = {
-  "2.1.1": "Building information from 1.3",
-  "2.1.2": "Three renovation scenarios",
-  "2.1.3": "Checks for each scenario",
-  "2.1.4": "Rough costs and annual savings",
-  "2.1.5": "Draft decision brief for the owners’ meeting",
-};
-
-function StepNavigation({
-  current, completed,
-}: {
-  current?: FeasibilityStep;
-  completed: StepId[];
-}) {
-  return (
-    <nav className="card feasibility-nav" aria-label="Feasibility steps">
-      <div className="row">
-        <h2>Study feasibility</h2>
-        <span className="status">{completed.length} / {feasibilitySteps.length} done</span>
-      </div>
-      <ol>
-        {feasibilitySteps.map((step) => (
-          <li key={step.id}>
-            <a href={"#" + step.view} aria-current={current?.id === step.id ? "page" : undefined}>
-              <span className="step-id">{step.id}</span>
-              <span>{step.title}</span>
-              {completed.includes(step.id) && <span className="completion-tick" aria-label="Completed">✓</span>}
-            </a>
-          </li>
-        ))}
-      </ol>
-    </nav>
-  );
-}
-
-export function Feasibility({
-  view, state, onToggle, onReset, assistant,
-}: {
-  view: "feasibility" | FeasibilityView;
-  state: ProjectState;
-  onToggle: (id: StepId) => void;
-  onReset: () => void; assistant?: ReactNode;
-}) {
-  const step = feasibilitySteps.find((item) => item.view === view);
-  const position = step ? feasibilitySteps.indexOf(step) : -1;
-  const previous = feasibilitySteps[position - 1];
-  const next = feasibilitySteps[position + 1];
-  const Content = step && stepContent[step.id];
-  const done = step && state.completed.includes(step.id);
-  const { record } = useAssessment();
-  const review = step?.id === "2.1.1";
-
-  return (
-    <section id={view} className="view phase-view" data-phase="2" aria-labelledby={view + "-title"}>
-      <div className="breadcrumb">
-        <a href="#workflow">Project workflow</a><span aria-hidden="true">/</span>
-        {step ? <a href="#feasibility">2.1 Study feasibility</a> : <span>Phase 2 · In-depth</span>}
-      </div>
-      <div className="phase-context"><Icon name="search" /><span>Phase 2 · In-depth</span></div>
-      <div className="view-heading">
-        <div>
-          <p className="eyebrow">{step?.id ?? "2.1 · PHASE 2"}</p>
-          <h1 id={view + "-title"} tabIndex={-1}>{step?.title ?? "Study feasibility"}</h1>
-          <p className="subtitle">{step?.description ?? "Compare renovation scenarios and prepare the decision on which option to study in more detail."}</p>
-        </div>
-        <span className="status demo">{review && record?.building.isExample === false ? "Saved building record" : "Fictional example"}</span>
-      </div>
-      {assistant}
-      <div className="feasibility-grid">
-        <div className="feasibility-main">
-          {step && Content ? (
-            <>
-              <section className="card example-card" aria-labelledby="example-title">
-                <p className="eyebrow">{review ? record?.building.name ?? "Building record" : project.name} · {review ? record?.building.city ?? "" : project.city}</p>
-                <h2 id="example-title">{exampleTitles[step.id]}</h2>
-                {!review && record?.building.isExample === false && <p className="example-output"><strong>Sample scenario.</strong> The packages and estimates below belong to the original fictional VvE Den Hof case. They are not recalculated from your edited building record. Use <a href="#feasibility-1">2.1.1</a> to review your saved data.</p>}
-                {review ? <BuildingReview detail={state.detail} /> : <Content />}
-              </section>
-              <div className="feasibility-actions">
-                <button className={done ? "secondary" : "primary"} type="button" onClick={() => onToggle(step.id)}>
-                  {done ? "Mark as not completed" : "Mark as complete"}
-                </button>
-                <nav aria-label="Previous and next feasibility steps">
-                  {previous && <a className="quiet" href={"#" + previous.view}>Previous · {previous.id}</a>}
-                  {next ? <a className="secondary" href={"#" + next.view}>Next · {next.id}</a> : (
-                    <a className="secondary" href="#workflow">Back to project workflow</a>
-                  )}
-                </nav>
-              </div>
-            </>
-          ) : (
-            <section className="card example-card" aria-labelledby="case-title">
-              <p className="eyebrow">{project.name} · {project.city}</p>
-              <h2 id="case-title">Insulating a shared apartment building</h2>
-              <p>The board of a VvE with {project.homes} homes is planning to replace the roof covering. It wants to see whether adding roof insulation, wall insulation or insulating glazing would make sense.</p>
-              <p>Work through the five steps to follow the board from its building records to a draft decision brief for D2.</p>
-              <a className="primary" href="#feasibility-1">Open 2.1.1</a>
-            </section>
-          )}
-        </div>
-        <div className="feasibility-side">
-          <StepNavigation current={step} completed={state.completed} />
-          {state.completed.length > 0 && <button className="quiet" type="button" onClick={onReset}>Reset step progress</button>}
-        </div>
-      </div>
-    </section>
-  );
-}
-

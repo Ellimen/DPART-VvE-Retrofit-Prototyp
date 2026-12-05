@@ -10,6 +10,8 @@ import { newAssessment, parseAssessment } from "../lib/assessment-model.ts";
 import { splitAssessmentNotes } from "../lib/assessment-notes.ts";
 import { workspaceKnowledge } from "../lib/chat-knowledge.ts";
 import { createTaskGuidance } from "../lib/task-guidance.ts";
+import { openFeasibilityDatabase } from "../lib/feasibility-db.ts";
+import { emptyFeasibility, newScenario } from "../lib/feasibility-model.ts";
 import { GET, PUT } from "../app/api/assessment/mjop/route.ts";
 import { uiModules } from "./helpers/render-ui.mjs";
 
@@ -53,6 +55,13 @@ test("completed steps have no to-dos even with other steps unfinished and never 
   const saved = db.save(full); db.setCompletion(saved.building.revision, true); db.close();
   const finished = await post(new Request("http://localhost/api/guidance", { method: "POST", body: JSON.stringify({ view: "assessment", detail: "compact", completed: [], dirty: false }) }));
   assert.equal(finished.status, 200); assert.equal((await finished.json()).todo, "No to-dos open for this step.");
+  const feasibility = openFeasibilityDatabase();
+  try {
+    const current = feasibility.read();
+    const data = { ...emptyFeasibility(), reviewed: true, baselineScope: "Whole building", selectedScenarioId: "a", decisionReason: "Preferred scope for further study.", scenarios: ["a", "b"].map(id => ({ ...newScenario(id), title: id, measures: "Work in scope", technicalStatus: "Feasible", technicalFinding: "Screened", estimateNote: "Estimates remain unknown." })) };
+    let result = feasibility.save(current.revision, current.buildingRevision, data);
+    for (const id of ["2.1.1", "2.1.2", "2.1.3", "2.1.4", "2.1.5"]) result = feasibility.complete(result.revision, id, true);
+  } finally { feasibility.close(); }
   for (const id of ["1", "2", "3", "4", "5"]) {
     const response = await post(new Request("http://localhost/api/guidance", { method: "POST", body: JSON.stringify({ view: "feasibility-" + id, detail: "compact", completed: ["2.1." + id], dirty: false }) }));
     assert.equal(response.status, 200);
@@ -63,23 +72,27 @@ test("completed steps have no to-dos even with other steps unfinished and never 
 test("guidance is scoped to the current step and knows the remembered MJOP answer", async () => {
   const db = openAssessmentDatabase(); db.setMjopAvailability("no"); db.close();
   const calls = [];
+  const feasibility = openFeasibilityDatabase();
+  try { const current = feasibility.read(); feasibility.save(current.revision, current.buildingRevision, { ...emptyFeasibility(), scenarios: ["a", "b"].map(id => ({ ...newScenario(id), title: "Scenario " + id, measures: "Defined scope" })) }); } finally { feasibility.close(); }
   const post = createTaskGuidance({ fetcher: async (url, init) => {
     if (url.endsWith("/api/show")) return Response.json({ details: { format: "gguf" }, capabilities: ["completion", "thinking"], model_info: { "qwen.context_length": 40960 } });
     const body = JSON.parse(init.body); calls.push(body);
     return Response.json({ done: true, done_reason: "stop", message: { content: '{"todo":"Review the open question in the current step."}' } });
   } });
+  const todos = [];
   for (const view of ["assessment", "feasibility-1", "feasibility-2", "feasibility-3", "feasibility-4", "feasibility-5"]) {
     const response = await post(new Request("http://localhost/api/guidance", { method: "POST", body: JSON.stringify({ view, detail: "compact", completed: [], dirty: false }) }));
     assert.equal(response.status, 200);
+    todos.push((await response.json()).todo);
   }
   const contexts = calls.map(call => JSON.parse(call.messages[1].content));
   assert.ok(contexts.every(item => item.mjopAvailability === "no"));
-  assert.match(contexts[2].scope, /Only define renovation scenarios/);
-  assert.match(contexts[3].scope, /Only check technical feasibility/);
-  assert.match(contexts[4].scope, /Only compare indicative scenario costs/);
-  assert.match(contexts[5].scope, /Only prepare this scenario decision brief/);
-  assert.ok(contexts.slice(1).every(item => item.saved.completionChecks.length === 0));
-  assert.ok(contexts.slice(2).every(item => item.saved.gaps.length === 0));
+  assert.equal(contexts.length, 1, "feasibility guidance uses its actual saved fields instead of fictional model tasks");
+  assert.match(todos[1], /Review the saved building information/);
+  assert.equal(todos[2], "No to-dos open for this step.");
+  assert.match(todos[3], /technical status and finding/);
+  assert.match(todos[4], /energy use/);
+  assert.match(todos[5], /Choose a scenario/);
   assert.match(calls[0].messages[0].content, /If mjopAvailability is no or later, do not remind/);
   assert.match(calls[0].messages[0].content, /All sources are optional/);
 });

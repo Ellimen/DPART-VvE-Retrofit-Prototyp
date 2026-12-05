@@ -7,14 +7,15 @@ import { draftTaskSummary } from "../lib/task-context";
 import { Feasibility } from "./feasibility";
 import { BuildingAssessment } from "./assessment";
 import { AssessmentProvider, useAssessment } from "./assessment-state";
+import { FeasibilityProvider, useFeasibility } from "./feasibility-state";
+import { feasibilityContext } from "../lib/feasibility-model";
 import {
-  feasibilitySteps, initialProject, nextStep, nextWorkspaceStep, phases, resolveView, workflowNotes,
+  feasibilitySteps, initialProject, nextWorkspaceStep, phases, resolveView, workflowNotes,
   type ProjectState, type StepId, type View,
 } from "./prototype";
 import { Icon, phaseIcons } from "./icons";
 import { energyLabelState } from "../lib/energy-label";
 import { Dialog, revealChat } from "./project-ui";
-import { guidance, project } from "./story";
 
 const projectStorageKey = "vve-den-hof-feasibility-v1";
 const navigation = [["dashboard", "Dashboard"], ["workflow", "Project workflow"], ["chat", "VvE chat"]] as const;
@@ -153,7 +154,9 @@ export function Workflow({ completed }: { completed: StepId[] }) {
 
 function WorkspaceContent() {
   const [view, setView] = useState<View>("dashboard");
-  const [state, setState] = useState(initialProject);
+  const [preferences, setState] = useState(initialProject);
+  const feasibility = useFeasibility();
+  const state = { ...preferences, completed: feasibility?.completed ?? preferences.completed };
   const [loaded, setLoaded] = useState(false);
   const [chatOpen, setChatOpen] = useState(false);
   const [assistantTarget, setAssistantTarget] = useState<HTMLDivElement | null>(null);
@@ -192,14 +195,8 @@ function WorkspaceContent() {
     } catch {
       // The demo still works when browser storage is unavailable.
     }
-  }, [loaded, state]);
+  }, [loaded, preferences]);
 
-  function toggleCompleted(id: StepId) {
-    setState((current) => ({
-      ...current,
-      completed: current.completed.includes(id) ? current.completed.filter((item) => item !== id) : [...current.completed, id],
-    }));
-  }
 
   const navigationView = view === "dashboard" || view === "chat" ? view : "workflow";
   const hasTaskAssistant = view === "assessment" || feasibilitySteps.some(step => step.view === view);
@@ -242,13 +239,9 @@ function WorkspaceContent() {
         {view === "workflow" && <Workflow completed={state.completed} />}
         {view === "assessment" && <BuildingAssessment detail={state.detail} assistant={renderAssistant} onAskField={text => { setChatFocus("Step 1.3 field help"); askQuestion(text); }} />}
         {view !== "dashboard" && view !== "workflow" && view !== "chat" && view !== "assessment" && (
-          <Feasibility key={view} view={view} state={state}
-            assistant={assistant}
-            onToggle={toggleCompleted}
-            onReset={() => setState((current) => ({ ...current, completed: [] }))}
-          />
+          <Feasibility key={view} view={view} state={state} assistant={assistant} />
         )}
-        <VveChat inline={hasTaskAssistant} inlineTarget={hasTaskAssistant ? assistantTarget : null} expanded={chatOpen} onExpand={openChat} hidden={view !== "chat" && !hasTaskAssistant && !chatOpen} view={view === "chat" ? lastTask : view} detail={state.detail} floating={view !== "chat" && !hasTaskAssistant} focus={chatFocus} unsaved={dirty} onClose={() => setChatOpen(false)} questionRequest={stepQuestion} currentTodo={currentTodo} draftSummary={dirty ? draftTaskSummary(draft) : ""} onBusyChange={setChatBusy} />
+        <VveChat inline={hasTaskAssistant} inlineTarget={hasTaskAssistant ? assistantTarget : null} expanded={chatOpen} onExpand={openChat} hidden={view !== "chat" && !hasTaskAssistant && !chatOpen} view={view === "chat" ? lastTask : view} detail={state.detail} floating={view !== "chat" && !hasTaskAssistant} focus={chatFocus} unsaved={dirty || Boolean(feasibility?.dirty)} onClose={() => setChatOpen(false)} questionRequest={stepQuestion} currentTodo={currentTodo} draftSummary={dirty ? draftTaskSummary(draft) : feasibility?.dirty && feasibility.draft ? JSON.stringify({ feasibility: feasibilityContext(feasibility.draft), unsaved: true }) : ""} onBusyChange={setChatBusy} />
       </main>
       <Dialog id="preferences" title="Settings" dialogRef={settingsDialog}>
         <fieldset>
@@ -269,6 +262,6 @@ function WorkspaceContent() {
 }
 
 export function Workspace() {
-  return <AssessmentProvider><WorkspaceContent /></AssessmentProvider>;
+  return <AssessmentProvider><FeasibilityProvider><WorkspaceContent /></FeasibilityProvider></AssessmentProvider>;
 }
 

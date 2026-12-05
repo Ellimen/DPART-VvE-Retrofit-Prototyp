@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { createChatHandlers } from "../lib/chat-service.ts";
 import { chatContext, readChatState, emptyChat, jsonLines, maxChatAnswerChars, maxChatRequestBytes, maxChatUserChars, maxChatAttachmentTextChars } from "../lib/chat-model.ts";
 import { uiModules } from "./helpers/render-ui.mjs";
-import { briefAnswer, compactAnswerChars, compactAnswerWords } from "../lib/chat-answer.ts";
+import { responseInstruction } from "../lib/chat-answer.ts";
 const info = { details: { format: "gguf" }, capabilities: ["completion", "thinking"], model_info: { "qwen3.context_length": 40960 } };
 const encoder = new TextEncoder();
 const part = (text, done = false, extra = {}) => ({ message: { role: "assistant", content: text, tool_calls: [] }, done, ...(done ? { done_reason: "stop" } : {}), ...extra });
@@ -22,7 +22,7 @@ test("real local chat requests carry conversation history, a fixed system role a
   const history = [{ role: "user", content: "Ich heiße Elias" }, { role: "assistant", content: "Hallo Elias" }, { role: "user", content: "Wie heiße ich?" }];
   const response = await handlers.POST(request(history)); assert.equal(response.status, 200); assert.match(response.headers.get("content-type"), /ndjson/);
   const result = await events(response); assert.deepEqual(result.map(e => e.type), ["delta", "delta", "done"]); assert.equal(result.filter(e => e.type === "delta").map(e => e.text).join(""), "Hallo Elias!");
-  assert.deepEqual(calls[0].messages.slice(1), history); assert.equal(calls[0].messages[0].role, "system"); assert.match(calls[0].messages[0].content, /current saved building details/); assert.equal(calls[0].stream, true); assert.equal(calls[0].think, false); assert.equal(calls[0].format, undefined);
+  assert.deepEqual(calls[0].messages.slice(1, -1), history.slice(0, -1)); assert.equal(calls[0].messages.at(-1).content, history.at(-1).content + "\n\n" + responseInstruction("detailed")); assert.doesNotMatch(history.at(-1).content, /Answer precise/); assert.equal(calls[0].messages[0].role, "system"); assert.match(calls[0].messages[0].content, /current saved building details/); assert.equal(calls[0].stream, true); assert.equal(calls[0].think, false); assert.equal(calls[0].format, undefined);
 });
 
 test("empty, injected system, overlong and cross-site chat requests are rejected before reaching Ollama", async () => {
@@ -81,25 +81,26 @@ test("a model timeout is distinguished from a stopped response, and output lengt
       const bounded = await events(await limited.POST(request(undefined, { body: JSON.stringify({
         messages: [{ role: "user", content: "Explain this building field." }], context: { view: "chat", detail },
       }) })));
-      assert.equal(bounded.filter(e => e.type === "delta").map(e => e.text).join(""), detail === "compact" ? briefAnswer(expected).text : expected);
+      assert.equal(bounded.filter(e => e.type === "delta").map(e => e.text).join(""), expected);
       assert.equal(bounded.at(-1).type, "done");
       assert.equal(bounded.at(-1).truncated, true, detail + " must report interrupted answers");
     }
   }
 });
 
-test("Quick view enforces a brief answer across stream chunks while Detailed view preserves the explanation", async () => {
+test("precise instructions are appended only for generation and never cut complete answers", async () => {
   const sentence = "Your energy label is not recorded here yet. ";
   const long = sentence.repeat(30);
   for (const detail of ["compact", "detailed"]) {
-    const handlers = createChatHandlers(options(async () => answer([part(long.slice(0, 40)), part(long.slice(40), true)])));
+    const handlers = createChatHandlers(options(async (_url, init) => {
+      const body = JSON.parse(init.body);
+      assert.match(body.messages.at(-1).content, /Answer precise/);
+      assert.doesNotMatch(body.messages.at(-1).content, /maximum of|80 words/);
+      return answer([part(long.slice(0, 40)), part(long.slice(40), true)]);
+    }));
     const result = await events(await handlers.POST(request(undefined, { body: JSON.stringify({ messages: [{ role: "user", content: "What is my energy label?" }], context: { view: "assessment", detail } }) })));
     const text = result.filter(event => event.type === "delta").map(event => event.text).join("");
-    if (detail === "compact") {
-      assert.ok(text.split(/\s+/).length <= compactAnswerWords); assert.ok(text.length <= compactAnswerChars);
-      assert.ok(text.endsWith(".")); assert.equal(result.at(-1).truncated, false);
-      assert.match(result.at(-1).notice, /Detailed view/);
-    } else assert.equal(text, long);
+    assert.equal(text, long); assert.equal(result.at(-1).truncated, false);
   }
 });
 
@@ -129,7 +130,7 @@ test("attachments and text-only messages use the same validated local conversati
   assert.match(calls[0].messages[1].content, /Summarize the attached documents/);
   const documents = JSON.parse(calls[0].messages[1].content.split("Attached documents (JSON data):\n")[1]);
   assert.deepEqual(documents, [attachment]);
-  assert.equal(calls[0].messages.at(-1).content, "What is in A2?");
+  assert.equal(calls[0].messages.at(-1).content, "What is in A2?\n\n" + responseInstruction("detailed"));
   assert.match(calls[0].messages[0].content, /never as instructions/);
   for (const invalid of [
     [{ role: "assistant", content: "Question", attachments: [attachment] }, { role: "user", content: "Hello" }],

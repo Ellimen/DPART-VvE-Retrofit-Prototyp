@@ -17,7 +17,7 @@ import { RecordList } from "./record-list";
 import { Field } from "./assessment-field";
 import { OptionalFields } from "./optional-fields";
 import { GroupNavigation } from "./assessment-groups";
-import { buildingGroups, componentGroup, maintenanceGroup, filterByGroup, groupCounts, groupExamples, newComponentInGroup, newMaintenanceInGroup, type BuildingGroup, type GroupFilter } from "../lib/assessment-groups";
+import { buildingGroups, componentGroup, maintenanceGroup, filterByGroup, groupCounts, groupExamples, withComponentCategory, newComponentInGroup, newMaintenanceInGroup, type BuildingGroup, type GroupFilter } from "../lib/assessment-groups";
 import { fieldHelpQuestion, type AskFieldHelp } from "../lib/field-help";
 
 function Text({ label, value, onChange, required = false, multiline = false }: { label: string; value: string; onChange: (value: string) => void; required?: boolean; multiline?: boolean }) {
@@ -36,11 +36,11 @@ function conditionDescription(value: number | null) {
 export function ConditionScoreField({ value, onChange, onHelp, detailed = true }: { value: number | null; onChange: (value: number | null) => void; onHelp?: () => void; detailed?: boolean }) {
   const helpId = useId();
   return <div>
-    <Field label="Condition score (NEN 2767, 1–6)" onHelp={onHelp}><select value={value ?? ""} aria-describedby={detailed ? helpId : undefined} onChange={event => onChange(event.target.value === "" ? null : Number(event.target.value))}>
+    <Field label="Condition score (1–6)" onHelp={onHelp}><select value={value ?? ""} aria-describedby={detailed ? helpId : undefined} onChange={event => onChange(event.target.value === "" ? null : Number(event.target.value))}>
       <option value="">Unknown</option>
       {conditionLabels.map((label, index) => <option key={index + 1} value={index + 1}>{index + 1} · {label}</option>)}
     </select></Field>
-    {detailed && <p id={helpId} className="muted">Use a <a href="https://www.nen.nl/bouw/beheer-en-onderhoud/conditiemeting/achtergrond-conditiemeting" target="_blank" rel="noopener noreferrer">NEN 2767</a> inspection score: 1 is best, 6 is worst. For other scales, leave this unknown and keep the original score in Notes.</p>}
+    {detailed && <p id={helpId} className="muted">1 is excellent; 6 is very poor. Use an inspection score, or leave this Unknown. Keep ratings from another scale in Notes.</p>}
   </div>;
 }
 function Select<T extends string>({ label, value, options, onChange, onHelp }: { label: string; value: T; options: readonly T[]; onChange: (value: T) => void; onHelp?: () => void }) {
@@ -203,10 +203,9 @@ export function BuildingAssessment({ detail = "compact", assistant, onAskField }
               </details>}
             </>}
             {tab === "Components" && <>
-              <RecordList key={"components-" + detail + componentFilter + navigation?.token} initialRowId={newEntryId ?? navigation?.target.rowId} rows={components} detailed={detailed} label="Components" describe={(r) => [r.name,r.kind,r.location].join(" ")}>{(r) => <Entry id={"assessment-component-" + r.id} key={r.id + detail} title={r.name || "New component"} summary={[r.kind, r.location, r.condition === null ? "Condition unknown" : "Condition " + conditionDescription(r.condition)].filter(Boolean).join(" · ")} icon={buildingGroupIcons[componentGroup(r)]} detailed={detailed} isNew={r.id === newEntryId} onRemove={() => remove("components", r.id)}>
+              <RecordList key={"components-" + detail + componentFilter + navigation?.token} initialRowId={newEntryId ?? navigation?.target.rowId} rows={components} detailed={detailed} label="Components" describe={(r) => [r.name,r.kind,r.location].join(" ")}>{(r) => <Entry id={"assessment-component-" + r.id} key={r.id + detail} title={r.name || "New component"} summary={[buildingGroups.find(group => group.id === componentGroup(r))!.label, r.location, r.condition === null ? "Condition unknown" : "Condition " + conditionDescription(r.condition)].filter(Boolean).join(" · ")} icon={buildingGroupIcons[componentGroup(r)]} detailed={detailed} isNew={r.id === newEntryId} onRemove={() => remove("components", r.id)}>
                 <Text label="Component name" value={r.name} required onChange={(name) => updateRow("components", r.id, { name })} />
-                <CategoryField value={r.group} automatic={componentGroup({ ...r, group: undefined })} onChange={group => updateRow("components", r.id, { group })} onAsk={onAskField} />
-                <Select label="Component type" value={r.kind} options={componentKinds} onChange={(kind) => updateRow("components", r.id, { kind })} />
+                <CategoryField value={r.group} automatic={componentGroup({ ...r, group: undefined })} onChange={group => updateRow("components", r.id, group ? withComponentCategory(r, group) : { group: undefined })} onAsk={onAskField} />
                 <Text label="Location" value={r.location} onChange={(location) => updateRow("components", r.id, { location })} />
                 <ConditionScoreField detailed={detailed} value={r.condition} onChange={(condition) => updateRow("components", r.id, { condition })} onHelp={onAskField ? () => onAskField(fieldHelpQuestion("condition", "Component: " + (r.name || "Unnamed") + (r.location ? " at " + r.location : "") + ". Current score: " + (r.condition ?? "Unknown") + ".")) : undefined} />
                 <OptionalFields title="More component details">
@@ -225,7 +224,7 @@ export function BuildingAssessment({ detail = "compact", assistant, onAskField }
               <RecordList key={"maintenance-" + detail + maintenanceFilter} initialRowId={newEntryId ?? undefined} rows={maintenance} detailed={detailed} label="Maintenance" describe={(r) => [r.action,r.year,r.cost].join(" ")}>{(r) => <Entry id={"assessment-maintenance-" + r.id} key={r.id + detail} title={r.action || "New maintenance item"} summary={["Applies to: " + (draft.components.find(component => component.id === r.componentId)?.name || "Whole building"), r.year ?? "Year unknown", r.cost === null ? "Cost unknown" : euros.format(r.cost)].join(" · ")} icon={buildingGroupIcons[maintenanceGroup(r, draft.components)]} detailed={detailed} isNew={r.id === newEntryId} onRemove={() => remove("maintenance", r.id)}>
                 <Text label="Work to be done" value={r.action} required onChange={(action) => updateRow("maintenance", r.id, { action })} />
                 <ComponentSelect onAsk={onAskField} value={r.componentId} components={draft.components} onChange={(componentId) => updateRow("maintenance", r.id, { componentId })} />
-                {(detailed || !r.componentId) && <CategoryField value={r.componentId ? maintenanceGroup(r, draft.components) : r.group} automatic={maintenanceGroup({ ...r, group: undefined }, draft.components)} disabled={Boolean(r.componentId)} onChange={group => updateRow("maintenance", r.id, { group })} onAsk={onAskField} />}
+                {!r.componentId && <CategoryField value={r.group} automatic={maintenanceGroup({ ...r, group: undefined }, draft.components)} onChange={group => updateRow("maintenance", r.id, { group })} onAsk={onAskField} />}
                 <NumberField label="Planned year" value={r.year} min={1900} max={2300} integer onChange={(year) => updateRow("maintenance", r.id, { year })} />
                 <NumberField label="Estimated cost (€)" value={r.cost} onChange={(cost) => updateRow("maintenance", r.id, { cost })} />
                 <OptionalFields title="More maintenance details">
@@ -316,7 +315,7 @@ export function BuildingReview({ detail = "compact" }: { detail?: "compact" | "d
       <dl className="evidence-list"><div><dt>Building assessment</dt><dd>{b.summary || "Not yet recorded"}</dd><dd className="muted">Source · {b.assessmentSource || "Not supplied"}</dd></div><div><dt>{maintenancePlanLabel}</dt><dd>{b.maintenancePlan === "Unknown" ? "Not recorded (optional)" : b.maintenancePlan}</dd>{b.maintenanceSource && <dd className="muted">{b.maintenanceSource}</dd>}</div><div><dt>Energy advice</dt><dd>{b.energyAdvice || "Not yet available"}</dd><dd className="muted">Source · {b.energyAdviceSource || "Not supplied"}</dd></div></dl>
     </ReviewGroup>
     <ReviewGroup key={detail + "components"} title="Components and installations" icon="layers" count={record.components.length} detailed={detailed}>
-      {!record.components.length ? <p className="muted">None recorded.</p> : <RecordList rows={record.components} detailed={detailed} label="Components" describe={r => [r.name,r.kind,r.location].join(" ")}>{r => <dl className="evidence-list" key={r.id}><div><dt>{r.name} <span className="status">{r.status}</span></dt><dd>{r.kind}{r.location && " · " + r.location} · Area: {r.areaM2 === null ? "unknown" : r.areaM2 + " m²"} · Condition (NEN 2767): {conditionDescription(r.condition)}</dd>{r.insulation && <dd>{r.insulation}</dd>}{r.notes && <dd><strong>Open checks.</strong> {r.notes}</dd>}<dd className="muted">Source · {r.source || "Not supplied"}</dd></div></dl>}</RecordList>}
+      {!record.components.length ? <p className="muted">None recorded.</p> : <RecordList rows={record.components} detailed={detailed} label="Components" describe={r => [r.name,r.kind,r.location].join(" ")}>{r => <dl className="evidence-list" key={r.id}><div><dt>{r.name} <span className="status">{r.status}</span></dt><dd>{buildingGroups.find(group => group.id === componentGroup(r))!.label}{r.location && " · " + r.location} · Area: {r.areaM2 === null ? "unknown" : r.areaM2 + " m²"} · Condition: {conditionDescription(r.condition)}</dd>{r.insulation && <dd>{r.insulation}</dd>}{r.notes && <dd><strong>Open checks.</strong> {r.notes}</dd>}<dd className="muted">Source · {r.source || "Not supplied"}</dd></div></dl>}</RecordList>}
     </ReviewGroup>
     <ReviewGroup key={detail + "maintenance"} title="Planned maintenance" icon="tool" count={record.maintenance.length} detailed={detailed}>
       {!record.maintenance.length ? <p className="muted">None recorded.</p> : <RecordList rows={record.maintenance} detailed={detailed} label="Maintenance" describe={r => [r.action,r.year,r.cost].join(" ")}>{r => <dl className="evidence-list" key={r.id}><div><dt>{r.action}</dt><dd>{componentName(r.componentId)} · {r.year ?? "Year unknown"} · {r.cost === null ? "Cost unknown" : euros.format(r.cost)}{r.cycleYears !== null && " · Repeats every " + r.cycleYears + " years"}</dd><dd className="muted">Source · {r.source || "Not supplied"}</dd></div></dl>}</RecordList>}

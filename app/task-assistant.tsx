@@ -6,6 +6,9 @@ import { assessmentReadiness } from "../lib/assessment-readiness";
 import { useAssessment } from "./assessment-state";
 import type { ProjectState } from "./prototype";
 import { Icon } from "./icons";
+import { useFeasibility } from "./feasibility-state";
+import { feasibilityMissing } from "../lib/feasibility-model";
+import { feasibilitySteps } from "./prototype";
 
 export type StepQuestion = { id: string; text: string };
 export function TaskAssistantCard({ todo, busy, error, complete = false, disabled, onRefresh, children, chatSlot, settled = false, expanded = false, onToggleConversation }: {
@@ -28,14 +31,18 @@ export function TaskAssistantCard({ todo, busy, error, complete = false, disable
 }
 export function TaskAssistant({ view, state, paused, onTodo, children, chatSlot, expanded, onToggleConversation }: { view: string; state: ProjectState; paused: boolean; onTodo: (todo: string) => void; children?: ReactNode; chatSlot?: (node: HTMLDivElement | null) => void; expanded?: boolean; onToggleConversation?: () => void }) {
   const { record, draft, dirty, loading, assessmentComplete, mjopAvailability, mjopLoading } = useAssessment();
+  const feasibility = useFeasibility();
+  const feasibilityStep = feasibilitySteps.find(step => step.view === view);
   const [result, setResult] = useState<{ key: string; todo: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [refresh, setRefresh] = useState(0);
   const generated = useRef(0);
-  const complete = view === "assessment" ? assessmentComplete && !dirty : state.completed.includes(("2.1." + view.split("-")[1]) as typeof state.completed[number]);
+  const complete = view === "assessment" ? assessmentComplete && !dirty : !feasibility?.dirty && state.completed.includes(("2.1." + view.split("-")[1]) as typeof state.completed[number]);
   const current = draft ?? record;
-  const fixedTodo = view === "assessment" && current ? assessmentTaskStatus(assessmentReadiness(current), dirty, assessmentComplete) : null;
+  const feasibilityChecks = feasibility?.draft && feasibilityStep ? feasibilityMissing(feasibility.draft, feasibilityStep.id, record ?? undefined) : null;
+  const fixedTodo = view === "assessment" && current ? assessmentTaskStatus(assessmentReadiness(current), dirty, assessmentComplete)
+    : feasibilityChecks ? feasibilityChecks[0] ?? (feasibility?.dirty ? "Save feasibility data to keep your changes." : noOpenTasks) : null;
   const payload = JSON.stringify({ view, detail: state.detail, completed: [...state.completed].sort(), dirty, ...(dirty ? { draftSummary: draftTaskSummary(draft) } : {}) });
   const key = payload + ":" + record?.building.revision + ":" + Boolean(assessmentComplete) + ":" + mjopAvailability;
   const todo = complete ? noOpenTasks : fixedTodo ?? (result?.key === key ? result.todo : "");
