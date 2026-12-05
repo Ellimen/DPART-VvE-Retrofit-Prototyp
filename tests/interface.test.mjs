@@ -99,6 +99,11 @@ test("assessment and saved review honour Quick view with real building data and 
     assert.match(quick, /data-phase="1"/); assert.match(quick, /id="building-record-tools"/); assert.match(quick, /Save building data/);
     assert.ok(!quick.includes('class="building-group" open'));
     assert.equal((detailed.match(/class="building-group" open=""/g) ?? []).length, 0);
+    for (const html of [quick, detailed]) {
+      assert.doesNotMatch(html, /More building details/);
+      assert.doesNotMatch(html, /<details[^>]*\sopen(?:[=>\s])/);
+      assert.match(html, /import-disclosure-arrow/);
+    }
     for (const html of [quick, detailed]) assert.match(html, /<details class="card mjop-import" aria-labelledby="mjop-import-title">/);
     assert.doesNotMatch(quick, /Choose a PDF, review the extracted information/);
     assert.match(detailed, /Choose a PDF, review the extracted information/);

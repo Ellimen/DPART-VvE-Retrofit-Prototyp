@@ -158,10 +158,10 @@ export function BuildingAssessment({ detail = "compact", assistant, onAskField }
   const renderToolbar = (id: string) => b ? <div className="assessment-toolbar card" id={id} tabIndex={-1}><div><strong>{b.name || "Building record"}</strong><p className="muted" role="status" aria-live="polite">{saving ? "Saving…" : dirty ? "Unsaved changes — retained while you move between steps" : savedMessage || (b.updatedAt ? "Last saved " + new Date(b.updatedAt).toLocaleString("en-GB") : "Add your building information to get started.")}</p></div><div className="assessment-buttons"><button type="submit" form="building-assessment-form" className="primary" disabled={saving || !dirty}><Icon name="save" />Save building data</button>{dirty && <button className="secondary" type="button" disabled={saving} onClick={discard}>Discard edits</button>}<button type="button" className={assessmentComplete ? "secondary" : "primary"} disabled={saving || dirty || (!assessmentComplete && !ready)} onClick={() => void completeAssessment(!assessmentComplete)}>{assessmentComplete ? "Reopen 1.3" : "Complete 1.3"}</button></div></div> : null;
   return (
     <section id="assessment" className="view phase-view" data-phase="1" aria-labelledby="assessment-title">
-      <nav className="step-navigation" aria-label="Workflow step navigation"><button className="secondary" type="button" disabled>← Previous · 1.2</button><a className="primary" href="#feasibility">2.1 Study feasibility →</a></nav>
       <div className="breadcrumb"><a href="#workflow">Project workflow</a><span aria-hidden="true">/</span><span>Phase 1 · Onboarding</span></div>
       <div className="phase-context"><Icon name="building" /><span>Phase 1 · Onboarding</span></div>
       <div className="view-heading"><div><p className="eyebrow">1.3 · BUILDING RECORD</p><h1 id="assessment-title" tabIndex={-1}>Assess the building</h1><p className="subtitle">Record the building’s condition, maintenance and energy use. Step 2.1.1 uses your saved information.</p></div></div>
+      <nav className="step-navigation" aria-label="Workflow step navigation"><button className="secondary" type="button" disabled>← Previous · 1.2</button><a className="primary" href="#feasibility">2.1 Study feasibility →</a></nav>
       {draft && b && !loading && renderToolbar("building-record-tools")}
       {typeof assistant === "function" ? assistant(<AssessmentCompletion checks={checks} complete={assessmentComplete} dirty={dirty} saving={saving} onOpen={openCheck} />) : <>{assistant}<AssessmentCompletion checks={checks} complete={assessmentComplete} dirty={dirty} saving={saving} onOpen={openCheck} /></>}
       {draft && !loading && <MjopIntake />}
@@ -188,21 +188,19 @@ export function BuildingAssessment({ detail = "compact", assistant, onAskField }
                 <Text label="Address" value={b.address} onChange={(address) => updateBuilding({ address })} />
                 <NumberField label="Construction year" min={1000} max={2200} integer value={b.constructionYear} onChange={(constructionYear) => updateBuilding({ constructionYear })} />
                 <NumberField label="Number of homes" min={1} max={100000} integer value={b.homes} onChange={(homes) => updateBuilding({ homes })} />
+                <NumberField label="Usable floor area (m²)" value={b.floorAreaM2} onChange={(floorAreaM2) => updateBuilding({ floorAreaM2 })} />
                 <EnergyLabelField assessment={draft} onChange={updateEnergyLabel} onReviewIndividual={() => setTab("Extra properties")} onAsk={onAskField} />
               </div>
               <details id="assessment-condition" key={detail + "assessment"} className="building-group"><summary><Icon name="note" /><span>{detailed ? "Assessment and sources" : "Condition assessment"}</span><span className="muted">{b.assessmentDate || "Date not recorded"}</span><Icon name="chevron" /></summary><div className="assessment-fields">
                 <DateField label="Assessment date" value={b.assessmentDate} onChange={(assessmentDate) => updateBuilding({ assessmentDate })} />
-                <OptionalFields detailed={detailed} title="Assessment source (optional)">
+                <OptionalFields title="Assessment source (optional)">
                 <Text label="Assessment source" value={b.assessmentSource} onChange={(assessmentSource) => updateBuilding({ assessmentSource })} />
                 </OptionalFields>
                 <div className="field-wide"><Text label="Assessment summary" multiline value={b.summary} onChange={(summary) => updateBuilding({ summary })} /></div>
               </div></details>
-              <OptionalFields detailed={detailed} title="More building details">
-                <NumberField label="Usable floor area (m²)" value={b.floorAreaM2} onChange={(floorAreaM2) => updateBuilding({ floorAreaM2 })} />
               {!!buildingEvidence.length && <details className="building-group building-evidence"><summary><Icon name="note" /><span>Building sources (optional)</span><Icon name="chevron" /></summary>
                 <div className="reading-body"><RecordList rows={buildingEvidence} detailed={detailed} label="Building sources" describe={r => r.text}>{r => <p key={r.id}><strong>{r.text}</strong><br />{r.source}</p>}</RecordList></div>
               </details>}
-              </OptionalFields>
             </>}
             {tab === "Components" && <>
               <RecordList key={"components-" + detail + componentFilter + navigation?.token} initialRowId={newEntryId ?? navigation?.target.rowId} rows={components} detailed={detailed} label="Components" describe={(r) => [r.name,r.kind,r.location].join(" ")}>{(r) => <Entry id={"assessment-component-" + r.id} key={r.id + detail} title={r.name || "New component"} summary={[r.kind, r.location, r.condition === null ? "Condition unknown" : "Condition " + conditionDescription(r.condition)].filter(Boolean).join(" · ")} icon={buildingGroupIcons[componentGroup(r)]} detailed={detailed} isNew={r.id === newEntryId} onRemove={() => remove("components", r.id)}>
@@ -211,7 +209,7 @@ export function BuildingAssessment({ detail = "compact", assistant, onAskField }
                 <Select label="Component type" value={r.kind} options={componentKinds} onChange={(kind) => updateRow("components", r.id, { kind })} />
                 <Text label="Location" value={r.location} onChange={(location) => updateRow("components", r.id, { location })} />
                 <ConditionScoreField detailed={detailed} value={r.condition} onChange={(condition) => updateRow("components", r.id, { condition })} onHelp={onAskField ? () => onAskField(fieldHelpQuestion("condition", "Component: " + (r.name || "Unnamed") + (r.location ? " at " + r.location : "") + ". Current score: " + (r.condition ?? "Unknown") + ".")) : undefined} />
-                <OptionalFields detailed={detailed} title="More component details">
+                <OptionalFields title="More component details">
                 <NumberField label="Area (m²)" value={r.areaM2} onChange={(areaM2) => updateRow("components", r.id, { areaM2 })} />
                 <Select label="Evidence status" value={r.status} options={evidenceStatuses} onChange={(status) => updateRow("components", r.id, { status })} />
                 <Text label="Insulation or installation details" value={r.insulation} onChange={(insulation) => updateRow("components", r.id, { insulation })} />
@@ -230,7 +228,7 @@ export function BuildingAssessment({ detail = "compact", assistant, onAskField }
                 {(detailed || !r.componentId) && <CategoryField value={r.componentId ? maintenanceGroup(r, draft.components) : r.group} automatic={maintenanceGroup({ ...r, group: undefined }, draft.components)} disabled={Boolean(r.componentId)} onChange={group => updateRow("maintenance", r.id, { group })} onAsk={onAskField} />}
                 <NumberField label="Planned year" value={r.year} min={1900} max={2300} integer onChange={(year) => updateRow("maintenance", r.id, { year })} />
                 <NumberField label="Estimated cost (€)" value={r.cost} onChange={(cost) => updateRow("maintenance", r.id, { cost })} />
-                <OptionalFields detailed={detailed} title="More maintenance details">
+                <OptionalFields title="More maintenance details">
                 <NumberField label="Repeat every (years)" value={r.cycleYears} min={1} max={200} integer onChange={(cycleYears) => updateRow("maintenance", r.id, { cycleYears })} />
                 <Text label="Source reference" value={r.source} onChange={(source) => updateRow("maintenance", r.id, { source })} />
                 </OptionalFields>
@@ -248,7 +246,7 @@ export function BuildingAssessment({ detail = "compact", assistant, onAskField }
                 <Select label="Unit" value={r.unit} options={r.carrier === "Gas" ? ["m³", "kWh", "MWh"] : ["kWh", "MWh"]} onChange={(unit) => updateRow("energy", r.id, { unit })} onHelp={onAskField ? () => onAskField(fieldHelpQuestion("energy-unit", "Energy record: " + r.carrier + ", " + r.scope + ". Selected unit: " + r.unit + ". Consumption: " + (r.amount ?? "Unknown") + ". Period: " + (r.periodStart || "Unknown") + " to " + (r.periodEnd || "Unknown") + ".")) : undefined} />
                 <DateField label="Period start" value={r.periodStart} onChange={(periodStart) => updateRow("energy", r.id, { periodStart })} />
                 <DateField label="Period end" value={r.periodEnd} onChange={(periodEnd) => updateRow("energy", r.id, { periodEnd })} />
-                <OptionalFields detailed={detailed} title="More energy record details">
+                <OptionalFields title="More energy record details">
                 <Select label="Evidence status" value={r.status} options={evidenceStatuses} onChange={(status) => updateRow("energy", r.id, { status })} />
                 <Text label="Source reference" value={r.source} onChange={(source) => updateRow("energy", r.id, { source })} />
                 </OptionalFields>
@@ -265,7 +263,7 @@ export function BuildingAssessment({ detail = "compact", assistant, onAskField }
               <RecordList key={"notes-" + detail} rows={visibleNotes.notes} detailed={detailed} label="Notes" describe={(r) => r.text}>{(r) => <Entry key={r.id + detail} title={r.text || "New note"} summary={draft.components.find((c) => c.id === r.componentId)?.name || "Whole building"} icon={sectionIcons["Notes"]} detailed={detailed} isNew={r.id === newEntryId} onRemove={() => remove("notes", r.id)}>
                 <ComponentSelect onAsk={onAskField} value={r.componentId} components={draft.components} onChange={(componentId) => updateRow("notes", r.id, { componentId })} />
                 <div className="field-wide"><Text label="Note" multiline required value={r.text} onChange={(text) => updateRow("notes", r.id, { text })} /></div>
-                <OptionalFields detailed={detailed} title="More note details">
+                <OptionalFields title="More note details">
                 <Text label="Source reference" value={r.source} onChange={(source) => updateRow("notes", r.id, { source })} />
                 </OptionalFields>
               </Entry>}</RecordList>
@@ -280,7 +278,7 @@ export function BuildingAssessment({ detail = "compact", assistant, onAskField }
                 <Select label="Value type" value={r.valueText === null ? "Number" : "Text"} options={["Text", "Number"] as const} onChange={(type) => updateRow("properties", r.id, type === "Text" ? { valueText: "", valueNumber: null, unit: "" } : { valueText: null, valueNumber: null })} />
                 {r.valueText === null ? <NumberField label="Value" min={-1e12} value={r.valueNumber} onChange={(valueNumber) => updateRow("properties", r.id, { valueNumber })} /> : <Text label="Value" required value={r.valueText} onChange={(valueText) => updateRow("properties", r.id, { valueText })} />}
                 <Text label="Unit (if applicable)" value={r.unit} onChange={(unit) => updateRow("properties", r.id, { unit })} />
-                <OptionalFields detailed={detailed} title="More property details">
+                <OptionalFields title="More property details">
                 <Text label="Source reference" value={r.source} onChange={(source) => updateRow("properties", r.id, { source })} />
                 </OptionalFields>
               </Entry>}</RecordList>

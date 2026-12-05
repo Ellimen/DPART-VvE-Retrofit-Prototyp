@@ -97,7 +97,7 @@ export function MjopImport({ onApplied, detail = "compact" }: { onApplied: () =>
   const candidates = draft && preview ? importCandidates(draft, preview, false, checked) : [];
 
   return <details className="card mjop-import" aria-labelledby="mjop-import-title">
-    <summary><h2 id="mjop-import-title" className="section-title"><Icon name="upload" />Import building information from PDF</h2></summary>
+    <summary><Icon name="chevron" className="import-disclosure-arrow" /><h2 id="mjop-import-title" className="section-title"><Icon name="upload" />Import building information from PDF</h2></summary>
     <div className="mjop-import-content">
     {detailed && <p>Choose a PDF, review the extracted information, then add your selection to this building.</p>}
     {detailed && <p className="muted">{configuration?.provider === "OpenAI" ? "The PDF is sent to OpenAI for analysis. API usage costs apply." : "Analysis uses the local model on the app’s computer. Scanned pages need searchable text (OCR)."} Keep the original PDF to check sources. Only applied and saved values become part of the building record.</p>}

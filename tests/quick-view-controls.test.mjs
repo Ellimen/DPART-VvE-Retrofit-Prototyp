@@ -48,27 +48,26 @@ test("Cancel import is available at both ends of the selection and never applies
   assert.ok(html.lastIndexOf("Cancel import") > html.indexOf('class="proposal-list"'));
 });
 
-test("optional inputs stay closed in Quick view without losing their current values", () => {
+test("optional inputs stay closed without losing their current values", () => {
   const props = { title: "More component details", children: h("input", { defaultValue: "Recorded insulation", name: "insulation" }) };
-  const quick = renderToStaticMarkup(h(OptionalFields, { ...props, detailed: false }));
+  const quick = renderToStaticMarkup(h(OptionalFields, props));
   assert.match(quick, /<details class="optional-fields field-wide">/);
   assert.doesNotMatch(quick, / open/); assert.match(quick, /value="Recorded insulation"/);
-  const detailed = renderToStaticMarkup(h(OptionalFields, { ...props, detailed: true }));
-  assert.doesNotMatch(detailed, /<details/); assert.match(detailed, /value="Recorded insulation"/);
 });
 
-test("step navigation comes first and assessment actions appear only above the chat", async () => {
+test("step navigation follows the heading and assessment actions appear only above the chat", async () => {
   const data = newAssessment(); data.building.address = "Teststraat 1"; data.building.floorAreaM2 = 1500;
   const isolated = uiModules({ [resolve("app/assessment-state.tsx")]: `const data=${JSON.stringify(data)};export function useAssessment(){return {record:data,draft:data,loading:false,saving:false,error:"",dirty:false,mjopAvailability:"no",setDraft(){},save(){},reload(){},discard(){},completeAssessment(){}};}` });
   try {
     const { BuildingAssessment } = await isolated.load("app/assessment.tsx");
     const html = renderToStaticMarkup(h(BuildingAssessment, { detail: "compact", assistant: h("div", { id: "chat-anchor" }, "Mr VvE") }));
-    const navigation = html.indexOf('class="step-navigation"'), breadcrumb = html.indexOf('class="breadcrumb"'), top = html.indexOf('id="building-record-tools"'), chat = html.indexOf('id="chat-anchor"'), form = html.indexOf('id="building-assessment-form"');
-    assert.ok(navigation >= 0 && navigation < breadcrumb && breadcrumb < top && top < chat && chat < form);
+    const navigation = html.indexOf('class="step-navigation"'), heading = html.indexOf('class="view-heading"'), top = html.indexOf('id="building-record-tools"'), chat = html.indexOf('id="chat-anchor"'), form = html.indexOf('id="building-assessment-form"');
+    assert.ok(heading >= 0 && heading < navigation && navigation < top && top < chat && chat < form);
     assert.doesNotMatch(html, /building-record-tools-bottom/);
     assert.equal((html.match(/>Save building data<\/button>/g) ?? []).length, 1);
     assert.equal((html.match(/>Complete 1.3<\/button>/g) ?? []).length, 1);
-    assert.match(html, /More building details/); assert.match(html, /value="1500"/);
+    assert.doesNotMatch(html, /More building details/); assert.match(html, /value="1500"/);
+    assert.ok(html.indexOf("Usable floor area") < html.indexOf('id="assessment-condition"'));
     assert.doesNotMatch(html, /Start with the building details/);
   } finally { isolated.close(); }
 });
