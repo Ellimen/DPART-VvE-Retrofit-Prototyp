@@ -158,6 +158,7 @@ export function BuildingAssessment({ detail = "compact", assistant, onAskField }
   const renderToolbar = (id: string) => b ? <div className="assessment-toolbar card" id={id} tabIndex={-1}><div><strong>{b.name || "Building record"}</strong><p className="muted" role="status" aria-live="polite">{saving ? "Saving…" : dirty ? "Unsaved changes — retained while you move between steps" : savedMessage || (b.updatedAt ? "Last saved " + new Date(b.updatedAt).toLocaleString("en-GB") : "Add your building information to get started.")}</p></div><div className="assessment-buttons"><button type="submit" form="building-assessment-form" className="primary" disabled={saving || !dirty}><Icon name="save" />Save building data</button>{dirty && <button className="secondary" type="button" disabled={saving} onClick={discard}>Discard edits</button>}<button type="button" className={assessmentComplete ? "secondary" : "primary"} disabled={saving || dirty || (!assessmentComplete && !ready)} onClick={() => void completeAssessment(!assessmentComplete)}>{assessmentComplete ? "Reopen 1.3" : "Complete 1.3"}</button></div></div> : null;
   return (
     <section id="assessment" className="view phase-view" data-phase="1" aria-labelledby="assessment-title">
+      <nav className="step-navigation" aria-label="Workflow step navigation"><button className="secondary" type="button" disabled>← Previous · 1.2</button><a className="primary" href="#feasibility">2.1 Study feasibility →</a></nav>
       <div className="breadcrumb"><a href="#workflow">Project workflow</a><span aria-hidden="true">/</span><span>Phase 1 · Onboarding</span></div>
       <div className="phase-context"><Icon name="building" /><span>Phase 1 · Onboarding</span></div>
       <div className="view-heading"><div><p className="eyebrow">1.3 · BUILDING RECORD</p><h1 id="assessment-title" tabIndex={-1}>Assess the building</h1><p className="subtitle">Record the building’s condition, maintenance and energy use. Step 2.1.1 uses your saved information.</p></div></div>
@@ -289,8 +290,6 @@ export function BuildingAssessment({ detail = "compact", assistant, onAskField }
           </section>
         </div></fieldset>
       </form>}
-      {draft && b && !loading && renderToolbar("building-record-tools-bottom")}
-      <nav className="step-navigation" aria-label="Workflow step navigation"><button className="secondary" type="button" disabled>← Previous · 1.2</button><a className="primary" href="#feasibility">2.1 Study feasibility →</a></nav>
     </section>
   );
 }

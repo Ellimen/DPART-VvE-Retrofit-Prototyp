@@ -57,16 +57,17 @@ test("optional inputs stay closed in Quick view without losing their current val
   assert.doesNotMatch(detailed, /<details/); assert.match(detailed, /value="Recorded insulation"/);
 });
 
-test("assessment actions appear above the chat and below the editor before step navigation", async () => {
+test("step navigation comes first and assessment actions appear only above the chat", async () => {
   const data = newAssessment(); data.building.address = "Teststraat 1"; data.building.floorAreaM2 = 1500;
   const isolated = uiModules({ [resolve("app/assessment-state.tsx")]: `const data=${JSON.stringify(data)};export function useAssessment(){return {record:data,draft:data,loading:false,saving:false,error:"",dirty:false,mjopAvailability:"no",setDraft(){},save(){},reload(){},discard(){},completeAssessment(){}};}` });
   try {
     const { BuildingAssessment } = await isolated.load("app/assessment.tsx");
     const html = renderToStaticMarkup(h(BuildingAssessment, { detail: "compact", assistant: h("div", { id: "chat-anchor" }, "Mr VvE") }));
-    const top = html.indexOf('id="building-record-tools"'), chat = html.indexOf('id="chat-anchor"'), form = html.indexOf('id="building-assessment-form"'), bottom = html.indexOf('id="building-record-tools-bottom"'), next = html.indexOf('class="step-navigation"');
-    assert.ok(top >= 0 && top < chat && chat < form && form < bottom && bottom < next);
-    assert.equal((html.match(/>Save building data<\/button>/g) ?? []).length, 2);
-    assert.equal((html.match(/>Complete 1.3<\/button>/g) ?? []).length, 2);
+    const navigation = html.indexOf('class="step-navigation"'), breadcrumb = html.indexOf('class="breadcrumb"'), top = html.indexOf('id="building-record-tools"'), chat = html.indexOf('id="chat-anchor"'), form = html.indexOf('id="building-assessment-form"');
+    assert.ok(navigation >= 0 && navigation < breadcrumb && breadcrumb < top && top < chat && chat < form);
+    assert.doesNotMatch(html, /building-record-tools-bottom/);
+    assert.equal((html.match(/>Save building data<\/button>/g) ?? []).length, 1);
+    assert.equal((html.match(/>Complete 1.3<\/button>/g) ?? []).length, 1);
     assert.match(html, /More building details/); assert.match(html, /value="1500"/);
     assert.doesNotMatch(html, /Start with the building details/);
   } finally { isolated.close(); }

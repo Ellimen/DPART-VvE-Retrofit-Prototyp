@@ -236,12 +236,13 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
         <div className="chat-composer">
           {!inline && !currentThread.messages.length && !attachments.length && <div className="suggestions" aria-label="Example questions">{prompts.map(prompt => <button key={prompt} className="secondary" type="button" disabled={busy || reading || !configuration?.configured || !loaded} onClick={() => void sendQuestion(prompt)}>{prompt}</button>)}</div>}
           {error && <p className="form-error chat-error" role="alert">{error}</p>}
-          <p className="muted chat-status" role="status" aria-live="polite"><span>{reading ? "Reading attachment…" : busy ? "Preparing response…" : notice}</span></p>
+          <p className="muted chat-status" role="status" aria-live="polite" hidden={!reading && !busy && !notice}><span>{reading ? "Reading attachment…" : busy ? "Preparing response…" : notice}</span></p>
           {!busy && !reading && canRetry && <button className="quiet" type="button" disabled={!configuration?.configured} onClick={() => void sendQuestion("", true)}>Retry answer</button>}
 
           <form id="chat-form" onSubmit={submitQuestion}>
             <label htmlFor="chat-input">Your message</label>
             {attachments.length > 0 && <ChatAttachments files={attachments} disabled={reading || busy} onRemove={index => setDraftFiles(current => ({ ...current, [currentThread.id]: (current[currentThread.id] ?? []).filter((_, i) => i !== index) }))} />}
+            <input ref={fileInputRef} type="file" accept={chatFileExtensions.join(",")} multiple hidden onChange={event => void attachFiles(event)} />
             <div className="chat-input">
               <textarea id="chat-input" ref={inputRef} value={draftText} onChange={event => setDraftText(event.target.value)}
                 onPaste={event => {
@@ -249,7 +250,7 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
                   if (images.length) { event.preventDefault(); void uploadFiles(images.map((file, i) => new File([file], "Screenshot-" + Date.now() + "-" + i + "." + (file.type === "image/jpeg" ? "jpg" : file.type === "image/webp" ? "webp" : "png"), { type: file.type }))); }
                 }}
                 required={!attachments.length} maxLength={maxChatUserChars} rows={2} autoComplete="off"
-                disabled={busy || !loaded} placeholder="Write a message…" aria-describedby="chat-composer-hint"
+                disabled={busy || !loaded} placeholder="Write a message…" aria-describedby={draftText.length > maxChatUserChars * 0.8 ? "chat-composer-hint" : undefined}
                 onKeyDown={event => {
                   if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
                     event.preventDefault();
@@ -257,21 +258,20 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
                   }
                 }}
               />
-              <div className="chat-send-controls">{busy ? <button className="secondary" type="button" onClick={() => pending.current?.controller.abort()}>Stop response</button>
-                : <button className="primary" type="submit" disabled={!loaded || reading || !configuration?.configured}>Send</button>}
+              <div className="chat-send-controls">
+                <div className="chat-action-buttons">
+                  <button className="secondary" type="button" disabled={!loaded || busy || reading || attachments.length >= maxChatAttachments} title="PDF, Word, Excel or screenshots. You can also paste screenshots. Up to 3 files of 25 MB." onClick={() => fileInputRef.current?.click()}>Attach files</button>
+                  {busy ? <button className="secondary" type="button" onClick={() => pending.current?.controller.abort()}>Stop response</button>
+                    : <button className="primary" type="submit" disabled={!loaded || reading || !configuration?.configured}>Send</button>}
+                </div>
                 <label className="chat-web-toggle" title={configuration?.webConfigured ? "Search Dutch VvE information." : "Web search is not configured."}>
                   <input type="checkbox" checked={webEnabled} onChange={event => setWebEnabled(event.target.checked)} disabled={busy || !configuration?.webConfigured} /> Search the web
                 </label>
               </div>
             </div>
-            <div className="chat-attachment-controls">
-              <input ref={fileInputRef} type="file" accept={chatFileExtensions.join(",")} multiple hidden onChange={event => void attachFiles(event)} />
-              <button className="secondary" type="button" disabled={!loaded || busy || reading || attachments.length >= maxChatAttachments} title="PDF, Word, Excel or screenshots. You can also paste screenshots. Up to 3 files of 25 MB." onClick={() => fileInputRef.current?.click()}>Attach files</button>
-              
-            </div>
-            <p className="muted composer-hint" id="chat-composer-hint">
-              {draftText.length > maxChatUserChars * 0.8 ? draftText.length.toLocaleString("en-US") + " / " + maxChatUserChars.toLocaleString("en-US") : "Shift + Enter for a new line"}
-            </p>
+            {draftText.length > maxChatUserChars * 0.8 && <p className="muted composer-hint" id="chat-composer-hint">
+              {draftText.length.toLocaleString("en-US") + " / " + maxChatUserChars.toLocaleString("en-US")}
+            </p>}
           </form>
         </div>
       </section>

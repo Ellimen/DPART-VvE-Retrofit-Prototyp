@@ -15,6 +15,13 @@
 .task-assistant .completion-actions li { padding:10px 12px; }
 .task-assistant .vivi-inline #chat-form > label { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0); }
 .task-assistant .vivi-inline .chat-status:empty { display:none; }
+.chat-action-buttons { display:flex; justify-content:flex-end; align-items:stretch; gap:8px; flex-wrap:wrap; }
+.chat-action-buttons > button { margin:0; }
+.chat-send-controls .chat-web-toggle { align-self:flex-end; }
+.mjop-import > summary { display:flex; cursor:pointer; list-style:none; }
+.mjop-import > summary::-webkit-details-marker { display:none; }
+.mjop-import > summary .section-title { margin:0; }
+.mjop-import-content > p { max-width:85ch; }
 .field-hint { font-size:.8125rem; line-height:1.45; margin:5px 0 0; }
 .task-assistant { scroll-margin-top:110px; }
 .optional-fields { min-width:0; margin:8px 0; border-top:1px solid var(--line); }
@@ -26,13 +33,16 @@
 .proposal-heading-actions,.proposal-footer-actions { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
 .proposal-footer-actions { justify-content:space-between; margin-top:18px; }
 .proposal-choice-hint { color:var(--muted); font-size:.8125rem; }
-.step-navigation { display:flex; justify-content:space-between; align-items:center; gap:16px; margin:28px 0 8px; padding-top:18px; border-top:1px solid var(--line); }
+.step-navigation { display:flex; justify-content:space-between; align-items:center; gap:16px; margin:0 0 24px; padding-bottom:18px; border-bottom:1px solid var(--line); }
 .assessment-toolbar { position:static; }
 .proposal-alternatives { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); gap:12px; padding:12px; background:var(--phase-soft,#edf4fa); border-radius:10px; margin:10px 0; }
 .proposal-alternatives > .import-candidate { min-width:0; border:1px solid var(--line); border-radius:8px; background:white; padding:14px; }
 .proposal-alternatives .import-choice { flex-wrap:wrap; }
 .proposal-compact .proposal-value { display:block; overflow:visible; max-height:none; -webkit-line-clamp:unset; white-space:normal; }
 @media(max-width:600px) {
+  .vivi-chat .chat-input { flex-wrap:wrap; }
+  .vivi-chat .chat-input textarea { flex-basis:100%; }
+  .vivi-chat .chat-send-controls { width:100%; }
   .step-navigation { flex-wrap:wrap; }
   .step-navigation > * { flex:1; text-align:center; }
   .proposal-alternatives { grid-template-columns:minmax(0,1fr); padding:8px; }

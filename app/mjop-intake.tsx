@@ -29,5 +29,11 @@ export function MjopIntake() {
   return <MjopIntakeCard answer={mjopAvailability ?? null} loading={mjopLoading} saving={mjopSaving} error={mjopError}
     showUpload={showUpload} onDismiss={() => setShowUpload(false)}
     onAnswer={answer => { void answerMjop(answer).then(saved => { if (saved) setShowUpload(answer === "yes"); }); }}
-    onUpload={() => { setShowUpload(false); document.getElementById("building-pdf-file")?.click(); }} />;
+    onUpload={() => {
+      setShowUpload(false);
+      const input = document.getElementById("building-pdf-file");
+      const panel = input?.closest<HTMLDetailsElement>("details.mjop-import");
+      if (panel) panel.open = true;
+      input?.click();
+    }} />;
 }

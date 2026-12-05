@@ -99,6 +99,9 @@ test("assessment and saved review honour Quick view with real building data and 
     assert.match(quick, /data-phase="1"/); assert.match(quick, /id="building-record-tools"/); assert.match(quick, /Save building data/);
     assert.ok(!quick.includes('class="building-group" open'));
     assert.equal((detailed.match(/class="building-group" open=""/g) ?? []).length, 0);
+    for (const html of [quick, detailed]) assert.match(html, /<details class="card mjop-import" aria-labelledby="mjop-import-title">/);
+    assert.doesNotMatch(quick, /Choose a PDF, review the extracted information/);
+    assert.match(detailed, /Choose a PDF, review the extracted information/);
     for (const html of [quick, detailed]) { assert.ok(!html.includes("Set up the local model")); assert.ok(!html.includes("ollama pull")); assert.ok(!html.includes("Start a new building")); }
     const review = renderToStaticMarkup(h(BuildingReview, { detail: "compact" }));
     assert.match(review, /Missing information and open checks/); assert.ok(!review.includes('class="reading-group" open'));

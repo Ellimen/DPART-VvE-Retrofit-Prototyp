@@ -52,7 +52,7 @@ The answer model defaults to OLLAMA_CHAT_MODEL, then OLLAMA_MJOP_MODEL, then qwe
 
 ## Current-step assistance and completion
 
-Current-step guidance updates automatically from saved values and unsaved draft checks. Required completion facts take precedence over generated prose: when all required fields are present there are no open data-entry tasks; an unsaved complete draft only asks to save. A completed step shows No to-dos open for this step. Missing sources, an MJOP, optional ratings and energy advice are never completion blockers. The toolbar above Mr VvE saves the building or completes 1.3; bottom navigation links to 2.1, with 1.2 disabled because it is not implemented.
+Current-step guidance updates automatically from saved values and unsaved draft checks. Required completion facts take precedence over generated prose: when all required fields are present there are no open data-entry tasks; an unsaved complete draft only asks to save. A completed step shows No to-dos open for this step. Missing sources, an MJOP, optional ratings and energy advice are never completion blockers. The toolbar above Mr VvE saves the building or completes 1.3. Step navigation sits at the very top of 1.3 and links to 2.1, with 1.2 disabled because it is not implemented.
 
 **Complete 1.3** becomes available once the essential checks are saved: building name/location; year/homes; a dated, sourced condition summary; at least one sourced component; checked maintenance-plan availability; and energy use with a period and source. The folded checklist shows what remains. Floor area and optional advice may remain unknown. Completion is stored in the workspace and shown in Project workflow; later building edits reopen the check. **Reopen 1.3** also allows manual reopening.
 
@@ -167,7 +167,7 @@ The API currently allows one import at a time per Node process. It is intended f
 
 ### Field help and building groups
 
-Selecting a field's question mark expands Mr VvE and explicitly scrolls the shared panel into view, including when a response has already disabled its input. Save/Complete/Reopen actions appear above Mr VvE and again below the editor, before Previous/Next navigation. The import selection has Cancel import controls in its header and footer; cancelling clears only the preview and selection, preserving the existing draft and saved building values.
+Selecting a field's question mark expands Mr VvE and explicitly scrolls the shared panel into view, including when a response has already disabled its input. Save/Complete/Reopen actions appear once, above Mr VvE. The chat composer places Attach files beside Send, with Search the web underneath; it omits the line-break hint and shows a character count only near the limit. The PDF import starts collapsed with only its upload icon and title visible. Expand it to choose a file; its explanation appears only in Detailed view. Upload MJOP opens the same disclosure before the file picker. The import selection has Cancel import controls in its header and footer; cancelling clears only the preview and selection, preserving the existing draft and saved building values.
 
 The dynamic workspace opts out of automatic page translation with `translate="no"` and the standard no-translate metadata. This mitigates React DOM reconciliation errors caused by translation extensions replacing live text nodes. The application remains English; this does not add an in-app language selector.
 
