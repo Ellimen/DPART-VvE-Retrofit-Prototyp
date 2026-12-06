@@ -2,8 +2,28 @@ import { missingAssessmentInfo, type Assessment } from "./assessment-model.ts";
 import { splitAssessmentNotes } from "./assessment-notes.ts";
 import { energyLabelState } from "./energy-label.ts";
 import { assessmentReadiness, type AssessmentCheck } from "./assessment-readiness.ts";
+import { feasibilitySteps, nextWorkflowStep, type StepId } from "../app/prototype.ts";
+import { feasibilityTaskStatus, type FeasibilityData } from "./feasibility-model.ts";
 
 export const noOpenTasks = "No to-dos open for this step.";
+
+/** Overview guidance follows saved progress and distinguishes drafts from completed work. */
+export function overviewTaskStatus(view: "workflow" | "feasibility", state: { completed: StepId[]; assessmentComplete: boolean; buildingDirty?: boolean; studyDirty?: boolean }, data?: FeasibilityData | null, building?: Assessment | null): string {
+  if (state.buildingDirty) return "Save or discard your unsaved building edits in 1.3 before continuing.";
+  if (state.studyDirty) return "Save feasibility data in the step you edited, then review its completion before continuing.";
+  const next = nextWorkflowStep(state.assessmentComplete, state.completed);
+  if (!state.assessmentComplete) {
+    if (view === "feasibility") return "Complete 1.3 Assess the building before completing the feasibility study. You can already prepare scenario drafts here.";
+    const check = building ? assessmentReadiness(building).find(item => !item.done) : null;
+    return "Next: 1.3 Assess the building. " + (check ? "Record " + check.missing.join(", ") + ", then save your building data." : "Review and save the building information, then choose Complete 1.3.");
+  }
+  if (next?.id === "2.1") {
+    const step = feasibilitySteps.find(item => !state.completed.includes(item.id))!;
+    return step.id + " " + (data ? feasibilityTaskStatus(data, step.id, building ?? undefined, { ...state, dirty: false }) : "Open " + step.title + " to continue your feasibility study.");
+  }
+  if (view === "feasibility") return noOpenTasks;
+  return next ? "Next: " + next.id + " " + next.title + ". Use the scenario decision brief to prepare the owners' vote; no vote has been recorded here." : noOpenTasks;
+}
 
 /** Completion facts override generated prose, including while a draft is being edited. */
 export function assessmentTaskStatus(checks: AssessmentCheck[], dirty: boolean, complete: boolean): string | null {

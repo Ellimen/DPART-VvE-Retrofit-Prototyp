@@ -120,3 +120,20 @@ test("a vague step-chat follow-up is anchored to the current task and does not u
   assert.match(prompt.messages.at(-1).content, /^What does that mean\?/);
   assert.equal(remembered, 0);
 });
+
+test("overview step chats keep their own screen context rather than defaulting to assessment", async () => {
+  for (const [view, title] of [["workflow", "Project workflow"], ["feasibility", "2.1 Study feasibility"]]) {
+    let prompt;
+    const handlers = createChatHandlers({ retrieve: () => [], fetcher: async (url, init) => {
+      if (url.endsWith("/api/show")) return Response.json({ details: { format: "gguf" }, capabilities: ["completion"], model_info: { "qwen.context_length": 40960 } });
+      prompt = JSON.parse(init.body).messages[0].content;
+      return new Response(JSON.stringify({ message: { content: "Review the next unfinished step." }, done: true, done_reason: "stop" }) + "\n");
+    } });
+    const response = await handlers.POST(new Request("http://localhost/api/chat", { method: "POST", body: JSON.stringify({ messages: [{ role: "user", content: "What should I consider?" }], context: { mode: "step", view, detail: "compact", currentTodo: "Review the next unfinished step." } }) }));
+    assert.equal(response.status, 200); await response.text();
+    const task = JSON.parse(prompt.match(/CURRENT STEP TASK: ([^\n]+)/)[1]);
+    assert.equal(task.step, title);
+    assert.equal(task.task, "Review the next unfinished step.");
+    assert.notEqual(stepChatStorageKey(view), chatStorageKey);
+  }
+});

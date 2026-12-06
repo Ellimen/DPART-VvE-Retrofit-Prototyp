@@ -117,7 +117,8 @@ export function createChatHandlers(options: ChatOptions = {}) {
       const detail = data.context?.detail ?? "compact";
       const stepMode = data.context?.mode === "step";
       const step = feasibilitySteps.find(item => item.view === data.context?.view);
-      const stepTask = stepMode ? { step: step ? step.id + " " + step.title : "1.3 Assess the building", task: data.context?.currentTodo || "Explain the current step.", ...(step ? { requirements: feasibilityGuide[step.id] } : {}) } : null;
+      const stepTitle = step ? step.id + " " + step.title : data.context?.view === "workflow" ? "Project workflow" : data.context?.view === "feasibility" ? "2.1 Study feasibility" : data.context?.view === "assessment" ? "1.3 Assess the building" : "Current workspace step";
+      const stepTask = stepMode ? { step: stepTitle, task: data.context?.currentTodo || "Explain the current step.", ...(step ? { requirements: feasibilityGuide[step.id] } : {}) } : null;
       const documentIds = data.messages.flatMap(m => m.role === "user" ? m.attachments?.flatMap(a => a.documentId ? [a.documentId] : []) ?? [] : []);
       const recentTopic = data.messages.slice(-5, -1).map(item => item.content.slice(-350)).join(" ");
       const retrieved = (options.retrieve ?? workspaceKnowledge)(lastQuestion.slice(-5000) + " " + recentTopic + " " + (data.context?.focus ?? "") + (stepTask ? " " + stepTask.step + " " + stepTask.task : ""), detail, documentIds).filter(item => !stepMode || item.kind !== "memory");

@@ -72,6 +72,8 @@
 .task-assistant-avatar span { font-size:8px; }
 .task-assistant h2 { font-size:14px; }
 .task-assistant-todo { font-size:14px; line-height:1.45; margin:3px 0 8px; }
+.step-prompt-suggestions { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0; }
+.step-prompt-suggestions > button { padding:5px 9px; font-size:.75rem; line-height:1.35; text-align:left; }
 .task-assistant .vivi-inline .chat-input { display:grid; grid-template-columns:minmax(0,1fr) 112px; align-items:start; gap:8px; }
 .task-assistant .vivi-inline .chat-input textarea { box-sizing:border-box; width:100%; min-width:0; height:74px; min-height:74px; padding:9px 11px; font-size:14px; resize:vertical; border:1px solid var(--line); border-radius:9px; background:var(--paper); }
 .task-assistant .vivi-inline .chat-send-controls { display:grid; grid-template-rows:74px auto; width:112px; gap:4px; }

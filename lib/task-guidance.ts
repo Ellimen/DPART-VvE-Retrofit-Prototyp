@@ -4,11 +4,11 @@ import { openAssessmentDatabase } from "./assessment-db.ts";
 import { ChatBodyLimitError, readChatBody } from "./chat-body.ts";
 import { checkLocalModel, defaultLocalModel, type LocalImportOptions } from "./mjop-local.ts";
 import { phases, feasibilitySteps } from "../app/prototype.ts";
-import { taskSnapshot, noOpenTasks, assessmentTaskStatus, draftCompletionChecks } from "./task-context.ts";
+import { taskSnapshot, noOpenTasks, assessmentTaskStatus, draftCompletionChecks, overviewTaskStatus } from "./task-context.ts";
 import { openFeasibilityDatabase } from "./feasibility-db.ts";
-import { feasibilityDataSchema, feasibilityTaskStatus } from "./feasibility-model.ts";
+import { feasibilityDataSchema, feasibilityTaskStatus, feasibleCompleted } from "./feasibility-model.ts";
 
-const views = ["assessment", "feasibility-1", "feasibility-2", "feasibility-3", "feasibility-4", "feasibility-5"] as const;
+const views = ["workflow", "feasibility", "assessment", "feasibility-1", "feasibility-2", "feasibility-3", "feasibility-4", "feasibility-5"] as const;
 const input = z.strictObject({ view: z.enum(views), detail: z.enum(["compact", "detailed"]), completed: z.array(z.enum(["2.1.1", "2.1.2", "2.1.3", "2.1.4", "2.1.5"])).max(5), dirty: z.boolean(), draftSummary: z.string().max(12000).optional() });
 const answer = z.strictObject({ todo: z.string().trim().min(10).max(700) });
 const headers = { "Cache-Control": "no-store" };
@@ -24,6 +24,14 @@ export function createTaskGuidance(options: LocalImportOptions = {}) {
       const db = openAssessmentDatabase();
       let record, assessmentComplete, mjopAvailability;
       try { record = db.read(); assessmentComplete = db.completion(); mjopAvailability = db.mjopAvailability(); } finally { db.close(); }
+      if (data.view === "workflow" || data.view === "feasibility") {
+        const studyDb = openFeasibilityDatabase();
+        try {
+          const study = studyDb.read();
+          const completed = feasibleCompleted(study, record.building.revision, assessmentComplete);
+          return Response.json({ todo: overviewTaskStatus(data.view, { completed, assessmentComplete, buildingDirty: data.dirty }, study.data, record), key: data.view + ":" + record.building.revision + ":" + study.revision }, { headers });
+        } finally { studyDb.close(); }
+      }
       const step = data.view === "assessment" ? phases[0].steps.find(step => step.id === "1.3")! : feasibilitySteps.find(step => step.view === data.view)!;
       if (data.view.startsWith("feasibility-")) {
         const feasibilityDb = openFeasibilityDatabase();

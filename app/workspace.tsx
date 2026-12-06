@@ -10,7 +10,7 @@ import { AssessmentProvider, useAssessment } from "./assessment-state";
 import { FeasibilityProvider, useFeasibility } from "./feasibility-state";
 import { feasibilityContext } from "../lib/feasibility-model";
 import {
-  feasibilitySteps, initialProject, nextWorkspaceStep, phases, resolveView, workflowNotes,
+  feasibilitySteps, initialProject, nextWorkspaceStep, nextWorkflowStep, phases, resolveView, workflowNotes,
   type ProjectState, type StepId, type View,
 } from "./prototype";
 import { Icon, phaseIcons } from "./icons";
@@ -85,16 +85,15 @@ export function Dashboard({ state }: { state: ProjectState }) {
   );
 }
 
-export function Workflow({ completed }: { completed: StepId[] }) {
+export function Workflow({ completed, assistant }: { completed: StepId[]; assistant?: ReactNode }) {
   const { record, assessmentComplete } = useAssessment();
   const studyComplete = assessmentComplete && feasibilitySteps.every(item => completed.includes(item.id));
-  const nextId = phases.flatMap(phase => phase.steps).find(step =>
-    step.id === "1.3" ? !assessmentComplete : step.id === "2.1" ? !studyComplete : !step.completed
-  )?.id;
+  const nextId = nextWorkflowStep(assessmentComplete, completed)?.id;
   return (
     <section id="workflow" className="view" aria-labelledby="workflow-title">
       <p className="eyebrow">{record?.building.name || "Your building"} · Retrofit project</p>
       <h1 id="workflow-title" tabIndex={-1}>Project workflow</h1>
+      {assistant}
       <ul className="workflow-legend" aria-label="Votes and optional steps">
         <li className="marker decision"><Icon name="vote" />{markerLabels.decision}</li>
         <li className="marker conditional">{markerLabels.conditional}</li>
@@ -198,12 +197,12 @@ function WorkspaceContent() {
 
 
   const navigationView = view === "dashboard" || view === "chat" ? view : "workflow";
-  const hasTaskAssistant = view === "assessment" || feasibilitySteps.some(step => step.view === view);
+  const hasTaskAssistant = view === "workflow" || view === "feasibility" || view === "assessment" || feasibilitySteps.some(step => step.view === view);
   function openChat() { setChatOpen(true); revealChat(); }
   function openStepChat() { setStepChatOpen(true); revealChat("step-chat"); }
   function askQuestion(text: string) { setStepQuestion({ id: crypto.randomUUID(), text }); openStepChat(); }
   const stepChat = <VveChat key={"step-chat-" + view} mode="step" inline expanded={stepChatOpen} onExpand={openStepChat} hidden={false} view={view} detail={state.detail} focus={chatFocus} unsaved={dirty || Boolean(feasibility?.dirty)} questionRequest={stepQuestion} currentTodo={currentTodo} draftSummary={dirty ? draftTaskSummary(draft) : feasibility?.dirty && feasibility.draft ? JSON.stringify({ feasibility: feasibilityContext(feasibility.draft), unsaved: true }) : ""} onBusyChange={setChatBusy} />;
-  const renderAssistant = (children?: ReactNode) => <TaskAssistant key={"guidance-" + view} view={view} state={state} paused={chatBusy} onTodo={updateTodo} conversation={stepChat} expanded={stepChatOpen} onToggleConversation={() => setStepChatOpen(current => !current)}>{children}</TaskAssistant>;
+  const renderAssistant = (children?: ReactNode) => <TaskAssistant key={"guidance-" + view} view={view} state={state} paused={chatBusy} onTodo={updateTodo} onAsk={askQuestion} conversation={stepChat} expanded={stepChatOpen} onToggleConversation={() => setStepChatOpen(current => !current)}>{children}</TaskAssistant>;
   const assistant = hasTaskAssistant ? renderAssistant() : undefined;
 
   return (
@@ -237,7 +236,7 @@ function WorkspaceContent() {
         }
       }}>
         {view === "dashboard" && <Dashboard state={state} />}
-        {view === "workflow" && <Workflow completed={state.completed} />}
+        {view === "workflow" && <Workflow completed={state.completed} assistant={assistant} />}
         {view === "assessment" && <BuildingAssessment detail={state.detail} assistant={renderAssistant} onAskField={text => { setChatFocus("Step 1.3 field help"); askQuestion(text); }} />}
         {view !== "dashboard" && view !== "workflow" && view !== "chat" && view !== "assessment" && (
           <Feasibility key={"page-" + view} view={view} state={state} assistant={assistant} />
@@ -251,9 +250,10 @@ function WorkspaceContent() {
           <label><input type="radio" name="detail" checked={state.detail === "detailed"} onChange={() => setState((current) => ({ ...current, detail: "detailed" }))} /> Detailed view</label>
         </fieldset>
         <fieldset>
-          <legend>Additional AI suggestions</legend>
-          <label><input type="radio" name="delivery" checked={state.delivery === "auto"} onChange={() => setState((current) => ({ ...current, delivery: "auto" }))} /> Show automatically</label>
-          <label><input type="radio" name="delivery" checked={state.delivery === "manual"} onChange={() => setState((current) => ({ ...current, delivery: "manual" }))} /> Show only when requested</label>
+          <legend>Show AI prompt suggestions</legend>
+          <label><input type="radio" name="delivery" checked={state.delivery === "auto"} onChange={() => setState((current) => ({ ...current, delivery: "auto" }))} /> Yes</label>
+          <label><input type="radio" name="delivery" checked={state.delivery === "manual"} onChange={() => setState((current) => ({ ...current, delivery: "manual" }))} /> No</label>
+          <p className="muted">Choose a suggested question or action to ask Mr VvE about the current task.</p>
           <p className="muted">Your next to-do always updates automatically.</p>
         </fieldset>
         <p className="muted">Your settings are saved in this browser.</p>

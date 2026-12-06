@@ -65,3 +65,12 @@ test("step guidance supplies one shared slot for the actual chat", async () => {
   assert.doesNotMatch(html, /step-question|task-assistant-question/); assert.doesNotMatch(html, /Simulated AI/);
   const db = openAssessmentDatabase(); try { assert.ok(draftTaskSummary(db.read()).length < 12001); } finally { db.close(); }
 });
+
+test("overview guidance accepts both screens and uses saved progress without inventing model tasks", async () => {
+  const post = createTaskGuidance({ fetcher: async () => { throw Error("No model call expected for overview progress"); } });
+  for (const view of ["workflow", "feasibility"]) {
+    const response = await post(request({ view }));
+    assert.equal(response.status, 200);
+    assert.match((await response.json()).todo, /1.3/);
+  }
+});

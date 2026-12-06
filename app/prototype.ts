@@ -225,3 +225,10 @@ export function nextStep(completed: StepId[]) {
   return feasibilitySteps.find((step) => !completed.includes(step.id));
 }
 
+export function nextWorkflowStep(assessmentComplete: boolean, completed: StepId[]) {
+  const studyComplete = assessmentComplete && feasibilitySteps.every(step => completed.includes(step.id));
+  return phases.flatMap(phase => phase.steps).find(step =>
+    step.id === "1.3" ? !assessmentComplete : step.id === "2.1" ? !studyComplete : !step.completed
+  );
+}
+
