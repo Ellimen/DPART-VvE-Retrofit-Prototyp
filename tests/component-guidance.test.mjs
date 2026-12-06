@@ -46,6 +46,9 @@ test("the 2.1 parent is checked only when every substep and 1.3 are complete", a
         const html = renderToStaticMarkup(h(Workflow, { completed }));
         const parent = html.match(/href="#feasibility">([\s\S]*?)<\/a>/)[1];
         assert.equal(parent.includes('aria-label="Completed"'), assessmentComplete && completed.length === 5);
+        const checks = [...html.matchAll(/<span class="workflow-completed"[^>]*>([\s\S]*?)<\/span>/g)].map(match => match[1]);
+        assert.equal(checks.length, 3 + Number(assessmentComplete) + Number(assessmentComplete && completed.length === 5));
+        assert.equal(new Set(checks).size, 1, "all completed steps use the same SVG check icon");
       }
     } finally { modules.close(); }
   }

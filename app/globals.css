@@ -914,18 +914,22 @@ fieldset p {
 }
 
 .marker.decision, .marker.mixed {
-  background: #e4eef8;
-  color: #234a74;
+  background: #f0f2f4;
+  color: #35414f;
+  border: 1px solid #aeb8c2;
 }
 
 .marker.conditional {
-  background: #faeaca;
-  color: #704713;
+  background: #fff;
+  color: #4b5563;
+  border: 1px dashed #929ca6;
 }
 
 .marker.approval {
-  background: #f8e6e5;
-  color: #8d3936;
+  background: #f0f2f4;
+  color: #35414f;
+  border: 2px solid #aeb8c2;
+  padding: 2px 5px;
 }
 
 .phase li.workflow-row {
@@ -952,21 +956,7 @@ fieldset p {
 }
 
 
-.phase ol.workflow-substeps {
-  padding: 3px 0 0;
-  margin-top: 6px;
-}
-
-.phase .workflow-substeps li {
-  padding: 2px 0;
-  border: 0;
-}
-
-.workflow-substeps a {
-  font-size: 13px;
-}
-
-.workflow-substeps .step-id, .feasibility-nav .step-id {
+.feasibility-nav .step-id {
   flex: none;
   margin: 0;
 }
@@ -974,12 +964,6 @@ fieldset p {
 .feasibility-nav a:hover {
   background: var(--green);
   text-decoration: underline;
-}
-
-.completion-tick {
-  color: var(--accent);
-  margin-left: auto;
-  padding-left: 4px;
 }
 
 .workflow-notes {
@@ -1172,7 +1156,7 @@ fieldset p {
 .workflow-step-title > span:first-child { flex:1; min-width:0; }
 .workflow-completed { color:var(--accent); flex:none; }
 .workflow-completed .icon { width:18px; height:18px; }
-.workflow-description,.workflow-substeps a { font-size:.875rem; }
+.workflow-description { font-size:.875rem; }
 .phase .marker { font-size:.8125rem; }
 .phase-view .feasibility-nav { border-top:4px solid var(--phase); }
 .phase-view .feasibility-nav a[aria-current] { color:var(--phase); background:var(--phase-soft); box-shadow:inset 0 0 0 1px var(--phase-line); }

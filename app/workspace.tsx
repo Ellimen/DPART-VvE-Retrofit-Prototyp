@@ -14,6 +14,7 @@ import {
   type ProjectState, type StepId, type View,
 } from "./prototype";
 import { Icon, phaseIcons } from "./icons";
+import { CompletionMark, FlowArrow } from "./workflow-visuals";
 import { EnergyLabelBadge } from "./rating-badges";
 import { energyLabelState } from "../lib/energy-label";
 import { Dialog, revealChat } from "./project-ui";
@@ -21,10 +22,10 @@ import { Dialog, revealChat } from "./project-ui";
 const projectStorageKey = "vve-den-hof-feasibility-v1";
 const navigation = [["dashboard", "Dashboard"], ["workflow", "Project workflow"], ["chat", "VvE chat"]] as const;
 const markerLabels = {
-  decision: "Intermediate decision",
+  decision: "Owners' vote",
   conditional: "If applicable",
-  mixed: "Intermediate decision or formal approval",
-  approval: "Formal approval",
+  mixed: "Budget decision / approval vote if needed",
+  approval: "Formal approval vote",
 };
 
 function readProject(): ProjectState {
@@ -90,58 +91,49 @@ export function Workflow({ completed }: { completed: StepId[] }) {
     <section id="workflow" className="view" aria-labelledby="workflow-title">
       <p className="eyebrow">{record?.building.name || "Your building"} · Retrofit project</p>
       <h1 id="workflow-title" tabIndex={-1}>Project workflow</h1>
-      <ul className="workflow-legend" aria-label="Decision types">
-        <li className="marker decision">{markerLabels.decision}</li>
+      <ul className="workflow-legend" aria-label="Votes and optional steps">
+        <li className="marker decision"><Icon name="vote" />{markerLabels.decision}</li>
         <li className="marker conditional">{markerLabels.conditional}</li>
-        <li className="marker approval">{markerLabels.approval}</li>
+        <li className="marker approval"><Icon name="vote" />{markerLabels.approval}</li>
       </ul>
       <div className="phase-grid">
         {phases.map(({ title, steps }, index) => (
-          <article key={title} className={index === 1 ? "phase active" : "phase"} data-phase={index + 1}>
-            <div className="phase-head">
-              <div className="phase-label"><Icon name={phaseIcons[index]} /><p>Phase {index + 1}</p></div>
-              <h2>{title}</h2>
-            </div>
-            <ol>
-              {steps.map((step) => (
-                <li key={step.id} className={step.id === "2.1" || step.id === "1.3" ? "workflow-available" : "workflow-row"}>
-                  {step.id === "2.1" ? (
-                    <>
-                      <a className="workflow-task-link" href="#feasibility"><span className="step-id">{step.id}</span><span>{step.title}</span>{assessmentComplete && feasibilitySteps.every(item => completed.includes(item.id)) && <span className="completion-tick" aria-label="Completed">✓</span>}</a>
-                      <p className="workflow-description">{step.description}</p>
-                      <ol className="workflow-substeps" aria-label="Study feasibility substeps">
-                        {feasibilitySteps.map((substep) => (
-                          <li key={substep.id}>
-                            <a className="workflow-task-link" href={"#" + substep.view}>
-                              <span className="step-id">{substep.id}</span>
-                              <span>{substep.title}</span>
-                              {completed.includes(substep.id) && <span className="completion-tick" aria-label="Completed">✓</span>}
-                            </a>
-                          </li>
-                        ))}
-                      </ol>
-                    </>
-                  ) : step.id === "1.3" ? (
-                    <>
-                      <a className="workflow-task-link" href="#assessment"><span className="step-id">{step.id}</span><span>{step.title}</span>{assessmentComplete && <span className="completion-tick" aria-label="Completed">✓</span>}</a>
-                      <p className="workflow-description">{step.description}</p>
-                    </>
-                  ) : (
-                    <>
-                      <span className={step.marker ? "marker " + step.marker : "step-id"}>
-                        {step.id}{step.marker && <span className="sr-only"> · {markerLabels[step.marker]}</span>}
-                      </span>
-                      <div>
-                        <strong className="workflow-step-title"><span>{step.title}</span>{step.completed && <span className="workflow-completed" role="img" aria-label={step.id + " completed"}><Icon name="check" /></span>}</strong>
-                        {step.marker === "mixed" && <small>{markerLabels.mixed}</small>}
+          <div className="workflow-phase" key={title}>
+            <article className={index === 1 ? "phase active" : "phase"} data-phase={index + 1}>
+              <div className="phase-head">
+                <div className="phase-label"><Icon name={phaseIcons[index]} /><p>Phase {index + 1}</p></div>
+                <h2>{title}</h2>
+              </div>
+              <ol className="workflow-steps" aria-label={"Phase " + (index + 1) + " steps"}>
+                {steps.map((step, stepIndex) => (
+                  <li key={step.id} className={step.id === "2.1" || step.id === "1.3" ? "workflow-available" : "workflow-row"}>
+                    {step.id === "2.1" || step.id === "1.3" ? (
+                      <>
+                        <a className="workflow-task-link" href={step.id === "2.1" ? "#feasibility" : "#assessment"}>
+                          <span className="step-id">{step.id}</span><span>{step.title}</span>
+                          {assessmentComplete && (step.id === "1.3" || feasibilitySteps.every(item => completed.includes(item.id))) && <CompletionMark />}
+                        </a>
                         <p className="workflow-description">{step.description}</p>
-                      </div>
-                    </>
-                  )}
-                </li>
-              ))}
-            </ol>
-          </article>
+                      </>
+                    ) : (
+                      <>
+                        <span className="step-id">{step.id}</span>
+                        <div>
+                          {step.marker && <span className={"workflow-kind marker " + step.marker}>
+                            {step.marker !== "conditional" && <Icon name="vote" />}{markerLabels[step.marker]}
+                          </span>}
+                          <strong className="workflow-step-title"><span>{step.title}</span>{step.completed && <CompletionMark label={step.id + " completed"} />}</strong>
+                          <p className="workflow-description">{step.description}</p>
+                        </div>
+                      </>
+                    )}
+                    {stepIndex < steps.length - 1 && <FlowArrow className="workflow-step-connector" />}
+                  </li>
+                ))}
+              </ol>
+            </article>
+            {index < phases.length - 1 && <FlowArrow className="phase-connector" />}
+          </div>
         ))}
       </div>
       <aside className="card workflow-notes" aria-label="Notes on the renovation process">

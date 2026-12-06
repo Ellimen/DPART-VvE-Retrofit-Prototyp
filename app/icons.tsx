@@ -20,6 +20,8 @@ const paths = {
   wallet: <><path d="M20 7H4a2 2 0 0 1 0-4h14v4M3 5v14a2 2 0 0 0 2 2h15V7M20 12h-6v5h6" /><path d="M17 14.5h.01" /></>,
   upload: <><path d="M12 16V3m-5 5 5-5 5 5M3 15v6h18v-6" /></>,
   check: <path d="m5 12 4 4L19 6" />,
+  arrowDown: <path d="M12 3v18m-6-6 6 6 6-6" />,
+  vote: <><path d="m8 3 10 5-4 8-10-5 4-8ZM9 8l2 3 4-1M5 14H3v7h18v-7h-5M8 17h8" /></>,
   save: <><path d="M4 3h13l4 4v14H3V3h1ZM7 3v6h10V3M7 21v-8h10v8" /></>,
   chevron: <path d="m8 10 4 4 4-4" />,
 } satisfies Record<string, ReactNode>;

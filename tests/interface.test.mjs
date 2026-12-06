@@ -7,6 +7,7 @@ import { listWindow } from "../lib/list-view.ts";
 import { newAssessment } from "../lib/assessment-model.ts";
 import { importCandidates, toggleImportCandidate, applyMjopImport } from "../lib/mjop-import.ts";
 import { uiModules } from "./helpers/render-ui.mjs";
+import { phases } from "../app/prototype.ts";
 const modules = uiModules(); after(() => modules.close());
 const { PdfProposals } = await modules.load("app/pdf-proposals.tsx");
 const { RecordList } = await modules.load("app/record-list.tsx");
@@ -79,12 +80,28 @@ test("workflow phases expose both numbered labels and icons alongside colour hoo
   for (let phase = 1; phase <= 4; phase++) { assert.match(html, new RegExp('data-phase="' + phase + '"')); assert.match(html, new RegExp('Phase ' + phase)); }
   assert.equal((html.match(/class="phase-label"/g) ?? []).length, 4);
   assert.match(html, /Onboarding/); assert.match(html, /Transaction/);
-  assert.equal((html.match(/class="workflow-task-link"/g) ?? []).length, 7);
+  assert.equal((html.match(/class="workflow-task-link"/g) ?? []).length, 2);
   for (const id of ["1.1", "1.2", "D1"]) assert.ok(html.includes('aria-label="' + id + ' completed"'));
   assert.equal((html.match(/class="workflow-completed"/g) ?? []).length, 3);
   assert.ok(!html.includes("Add or edit building data"));
-  for (const view of ["assessment", "feasibility", "feasibility-1", "feasibility-2", "feasibility-3", "feasibility-4", "feasibility-5"]) assert.ok(html.includes('class="workflow-task-link" href="#' + view + '"'));
-
+  for (const view of ["assessment", "feasibility"]) assert.ok(html.includes('class="workflow-task-link" href="#' + view + '"'));
+  assert.doesNotMatch(html, /workflow-substeps|href="#feasibility-[1-5]"/);
+  const phaseBodies = [...html.matchAll(/<article class="phase(?: active)?"[^>]*>([\s\S]*?)<\/article>/g)];
+  assert.equal(phaseBodies.length, phases.length);
+  for (const [index, [, body]] of phaseBodies.entries()) {
+    assert.equal((body.match(/flow-arrow workflow-step-connector/g) ?? []).length, phases[index].steps.length - 1);
+    let previous = -1;
+    for (const step of phases[index].steps) {
+      const position = body.indexOf('class="step-id">' + step.id + '</span>');
+      assert.ok(position > previous, step.id + " retains its workflow order"); previous = position;
+    }
+  }
+  assert.equal((html.match(/flow-arrow phase-connector/g) ?? []).length, phases.length - 1);
+  assert.match(html, /Owners&#x27; vote/);
+  assert.match(html, /Formal approval vote/);
+  assert.match(html, /Budget decision \/ approval vote if needed/);
+  assert.equal((html.match(/workflow-kind marker (decision|mixed|approval)/g) ?? []).length, 4);
+  assert.doesNotMatch(html, /Intermediate decision/);
 });
 
 

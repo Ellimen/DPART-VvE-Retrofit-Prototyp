@@ -1,4 +1,5 @@
 import { Icon, type IconName } from "./icons";
+import { FlowArrow } from "./workflow-visuals";
 import { feasibilitySteps, type StepId } from "./prototype";
 import { feasibilityGuide } from "../lib/feasibility-guide";
 import { feasibilityMissing, type FeasibilityData } from "../lib/feasibility-model";
@@ -31,6 +32,7 @@ export function FeasibilityOverview({ data, building, completed, detailed, dirty
         <a className="feasibility-stage-link" href={"#" + item.view}><Icon name={icons[index]} /><h3>{item.title}</h3><span aria-hidden="true">→</span></a>
         <p className="feasibility-stage-output">{outputs[index]}</p>{!done && <p className="muted feasibility-stage-next">{missing[0] || "Save your data and complete this step."}</p>}
         {detailed && <details className="step-about"><summary>Purpose and requirements</summary><StepExplanation id={item.id} /></details>}
+        {index < feasibilitySteps.length - 1 && <FlowArrow className="feasibility-step-connector" />}
       </li>;
     })}</ol>
   </div>;

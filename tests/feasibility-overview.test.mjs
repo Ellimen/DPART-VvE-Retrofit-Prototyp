@@ -16,6 +16,12 @@ test("the overview presents five actionable status cards, saved outputs and fold
     for (const detailed of [false, true]) {
       const html = renderToStaticMarkup(h(FeasibilityOverview, { data, building: newAssessment(), completed, detailed, dirty: false }));
       assert.equal((html.match(/class="card feasibility-stage-card is-complete"/g) ?? []).length, 5);
+      assert.equal((html.match(/class="flow-arrow feasibility-step-connector" aria-hidden="true"/g) ?? []).length, 4);
+      const stages = [...html.matchAll(/<li class="card feasibility-stage-card[^>]*>([\s\S]*?)<\/li>/g)];
+      for (const [index, [, stage]] of stages.entries()) {
+        assert.ok(stage.includes('href="#feasibility-' + (index + 1) + '"'));
+        assert.equal(stage.includes('feasibility-step-connector'), index < 4, "arrows connect consecutive steps only");
+      }
       assert.match(html, /5 of 5 steps completed/); assert.match(html, /<progress max="5" value="5"/);
       assert.match(html, /Preferred: Roof insulation/); assert.match(html, /3 components · 1 maintenance items/);
       assert.match(html, /Ready for the scenario decision/);
