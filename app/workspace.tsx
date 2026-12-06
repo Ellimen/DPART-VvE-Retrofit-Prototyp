@@ -87,6 +87,10 @@ export function Dashboard({ state }: { state: ProjectState }) {
 
 export function Workflow({ completed }: { completed: StepId[] }) {
   const { record, assessmentComplete } = useAssessment();
+  const studyComplete = assessmentComplete && feasibilitySteps.every(item => completed.includes(item.id));
+  const nextId = phases.flatMap(phase => phase.steps).find(step =>
+    step.id === "1.3" ? !assessmentComplete : step.id === "2.1" ? !studyComplete : !step.completed
+  )?.id;
   return (
     <section id="workflow" className="view" aria-labelledby="workflow-title">
       <p className="eyebrow">{record?.building.name || "Your building"} · Retrofit project</p>
@@ -106,12 +110,12 @@ export function Workflow({ completed }: { completed: StepId[] }) {
               </div>
               <ol className="workflow-steps" aria-label={"Phase " + (index + 1) + " steps"}>
                 {steps.map((step, stepIndex) => (
-                  <li key={step.id} className={step.id === "2.1" || step.id === "1.3" ? "workflow-available" : "workflow-row"}>
+                  <li key={step.id} data-workflow-step={step.id} aria-current={step.id === nextId ? "step" : undefined} className={(step.id === "2.1" || step.id === "1.3" ? "workflow-available" : "workflow-row") + (step.id === nextId ? " workflow-next" : "")}>
                     {step.id === "2.1" || step.id === "1.3" ? (
                       <>
                         <a className="workflow-task-link" href={step.id === "2.1" ? "#feasibility" : "#assessment"}>
                           <span className="step-id">{step.id}</span><span>{step.title}</span>
-                          {assessmentComplete && (step.id === "1.3" || feasibilitySteps.every(item => completed.includes(item.id))) && <CompletionMark />}
+                          {(step.id === "1.3" ? assessmentComplete : studyComplete) && <CompletionMark />}
                         </a>
                         <p className="workflow-description">{step.description}</p>
                       </>

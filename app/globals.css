@@ -1149,9 +1149,9 @@ fieldset p {
 .phase-label p { margin:0; }
 .phase-head h2 { color:var(--ink); font-size:1.125rem; }
 .phase .step-id,.phase a { color:var(--phase); }
-.phase .workflow-task-link { color:var(--ink); background:var(--phase-soft); border:0; font-size:.875rem; font-weight:700; text-decoration:none; }
+.phase .workflow-task-link { color:var(--ink); background:transparent; border:0; font-size:.875rem; font-weight:700; text-decoration:none; }
 .phase .workflow-task-link .step-id { color:inherit; }
-.phase .workflow-task-link:hover { background:var(--phase-line); text-decoration:none; }
+.phase .workflow-task-link:hover { background:transparent; text-decoration:underline; }
 .workflow-step-title { display:flex; align-items:baseline; gap:8px; }
 .workflow-step-title > span:first-child { flex:1; min-width:0; }
 .workflow-completed { color:var(--accent); flex:none; }

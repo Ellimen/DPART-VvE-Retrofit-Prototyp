@@ -145,6 +145,7 @@
 .phase-connector { position:absolute; top:42px; right:-31px; width:26px; height:26px; transform:rotate(-90deg); }
 .phase ol.workflow-steps { display:flex; flex-direction:column; gap:30px; padding:14px 10px; }
 .phase .workflow-steps > li { position:relative; margin:0; padding:0; border:0; }
+.phase .workflow-steps > li.workflow-next { padding:9px 8px; border:1px solid #d5dadf; border-radius:8px; background:#f0f2f4; }
 .workflow-step-connector { position:absolute; inset:auto 0 -28px; height:26px; }
 .phase .workflow-steps .workflow-description { padding:0 6px; }
 .workflow-task-link > .workflow-completed { margin-left:auto; }

@@ -117,13 +117,13 @@ export const phases: { title: string; steps: WorkflowStep[] }[] = [
         marker: "decision",
       },
       {
-        id: "C2",
+        id: "2.2",
         title: "Specialist assessments",
         description: "Complete any required assessments. Use the findings to update the preferred scenario and its cost estimate.",
         marker: "conditional",
       },
       {
-        id: "2.2",
+        id: "2.3",
         title: "Plan the finances",
         description: "Estimate the total cost and the cost for each household. Check how the costs affect savings and monthly owner payments.",
       },
@@ -134,7 +134,7 @@ export const phases: { title: string; steps: WorkflowStep[] }[] = [
         marker: "mixed",
       },
       {
-        id: "2.3",
+        id: "2.4",
         title: "Specify the plan",
         description: "List the work to be done and set the technical requirements. Prepare the proposal for the owners meeting.",
       },
@@ -159,8 +159,8 @@ export const phases: { title: string; steps: WorkflowStep[] }[] = [
         description: "Check if the VvE needs permits or changes to the deed of division. Apply for permits and arrange any legal steps you need.",
       },
       {
-        id: "C1",
-        title: "If applicable",
+        id: "3.4",
+        title: "Confirm additional approvals",
         description: "Get any required loan approval (3.2). If the project requires a change to the deed of division, follow the legal steps (3.3).",
         marker: "conditional",
       },
