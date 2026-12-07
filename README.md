@@ -13,7 +13,7 @@ Use **Save building data**, then open **2.1.1** to review exactly the saved reco
 Open **Project workflow → 2.1 Study feasibility** to access the five substeps:
 
 1. **2.1.1 Review the building and energy advice** – review the saved 1.3 assessment, existing MJOP or DMJOP, available energy advice and open checks. A DMJOP is not a prerequisite.
-2. **2.1.2 Define renovation scenarios** – define named alternatives, their measures and links to the recorded building components.
+2. **2.1.2 Define renovation scenarios** – define at least one named scenario with measures and optional links to recorded building components. Additional alternatives are optional.
 3. **2.1.3 Check technical feasibility** – record open technical questions and identify specialist assessments to take forward under 2.2 after D2.
 4. **2.1.4 Compare estimated costs and energy benefits** – enter indicative investment ranges and annual energy savings or generation on a stated scope. Unknown estimates can remain empty with an explanation.
 5. **2.1.5 Prepare the scenario decision** – select a preferred scenario, explain the choice and download the actual decision brief for D2. This does not record a vote or approve work.

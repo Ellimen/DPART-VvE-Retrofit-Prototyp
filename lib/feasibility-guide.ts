@@ -8,10 +8,10 @@ export const feasibilityGuide: Record<StepId, { purpose: string; goal: string; n
     finish: "Read the summary, edit 1.3 if needed, or confirm the review below. Save feasibility data, then choose Complete 2.1.1.",
   },
   "2.1.2": {
-    purpose: "Create alternatives so the board can compare different ways to renovate the building.",
-    goal: "At least two clearly named scenarios, each describing the measures and scope. A maintenance-only option can provide a useful baseline.",
+    purpose: "Describe a renovation approach for the building and add alternatives when useful for comparison.",
+    goal: "At least one clearly named scenario describing the measures and scope. Additional alternatives and a maintenance-only baseline are optional.",
     needs: "The building summary, the owners' aims and possible measures. Link the affected building components if useful. Costs and technical findings are entered in later steps.",
-    finish: "Give at least two scenarios a name and scope. Save feasibility data, then choose Complete 2.1.2. Complete 2.1.1 first.",
+    finish: "Give at least one scenario a name and scope. Save feasibility data, then choose Complete 2.1.2. Complete 2.1.1 first.",
   },
   "2.1.3": {
     purpose: "Identify whether the proposed measures fit the building and where specialist advice is needed before developing them further.",

@@ -38,7 +38,7 @@ export function feasibilityMissing(data: FeasibilityData, step: StepId, assessme
   const rows = data.scenarios;
   if (step === "2.1.1") return data.reviewed ? [] : ["Review the saved building information and confirm the review."];
   if (step === "2.1.2") {
-    const missing = rows.length < 2 ? ["Define at least two scenarios, including a maintenance-only baseline if useful."] : [];
+    const missing = rows.length < 1 ? ["Define at least one scenario. Add alternatives or a maintenance-only baseline if useful."] : [];
     rows.forEach((row, index) => {
       if (!row.title || !row.measures) missing.push(`Add a name and scope for scenario ${index + 1}.`);
       if (assessment && row.componentIds.some(id => !assessment.components.some(component => component.id === id))) missing.push(`Review removed component links in ${row.title || "scenario " + (index + 1)}.`);

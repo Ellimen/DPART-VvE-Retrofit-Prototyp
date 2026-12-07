@@ -1,7 +1,7 @@
 import { nextWorkflowStep, type StepId } from "../app/prototype.ts";
 
 export type StepPrompt = { label: string; prompt: string };
-const scenarioPrompt: StepPrompt = { label: "Suggest renovation scenarios", prompt: "Draft at least two renovation scenarios based on my saved building, components, maintenance and energy information from 1.3. Preserve existing scenarios, leave unsupported figures unknown, and prepare the proposed additions for review." };
+const scenarioPrompt: StepPrompt = { label: "Suggest renovation scenarios", prompt: "Draft one or more renovation scenarios based on my saved building, components, maintenance and energy information from 1.3. Preserve existing scenarios, leave unsupported figures unknown, and prepare the proposed additions for review." };
 const overviewPrompts: StepPrompt[] = [scenarioPrompt, { label: "What should I consider?", prompt: "What should I pay attention to in my feasibility study, based on the actual recorded building information and current scenarios? Highlight the main uncertainties without inventing missing facts." }];
 const assessmentPrompts: StepPrompt[] = [
   { label: "What information is missing?", prompt: "Which required information is still missing in my current 1.3 building assessment, and where should I enter it? Distinguish required information from optional details." },

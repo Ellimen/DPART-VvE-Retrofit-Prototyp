@@ -44,9 +44,9 @@ test("the summary keeps each component's work and unknowns together and hides so
 test("feasibility guidance explains data entry, saving, prerequisites and explicit completion", () => {
   const data = emptyFeasibility(), step = "2.1.2";
   const state = { completed: [], dirty: false, assessmentComplete: true };
-  assert.match(feasibilityTaskStatus(data, step, undefined, state), /at least two scenarios/);
+  assert.match(feasibilityTaskStatus(data, step, undefined, state), /at least one scenario/);
   assert.match(feasibilityTaskStatus(data, step, undefined, { ...state, buildingDirty: true }), /Save or discard.*1.3/);
-  data.scenarios = ["Roof", "Roof and walls"].map((title, i) => ({ ...newScenario("option-" + i), title, measures: "Insulate the shared surfaces." }));
+  data.scenarios = ["Roof"].map((title, i) => ({ ...newScenario("option-" + i), title, measures: "Insulate the shared surfaces." }));
   assert.match(feasibilityTaskStatus(data, step, undefined, { ...state, dirty: true }), /Save feasibility data.*Complete 2.1.2/);
   assert.match(feasibilityTaskStatus(data, step, undefined, state), /Complete 2.1.1 first/);
   assert.match(feasibilityTaskStatus(data, step, undefined, { ...state, completed: ["2.1.1"] }), /Choose Complete 2.1.2/);
@@ -110,11 +110,11 @@ test("a vague step-chat follow-up is anchored to the current task and does not u
   });
   const response = await handlers.POST(new Request("http://localhost/api/chat", { method: "POST", body: JSON.stringify({
     messages: [{ role: "user", content: "What does that mean?" }],
-    context: { mode: "step", view: "feasibility-2", detail: "compact", currentTodo: "Define at least two scenarios." },
+    context: { mode: "step", view: "feasibility-2", detail: "compact", currentTodo: "Define at least one scenario." },
   }) }));
   assert.equal(response.status, 200); await response.text();
-  assert.match(query, /2.1.2.*Define at least two scenarios/);
-  assert.match(prompt.messages[0].content, /CURRENT STEP TASK:.*Define at least two scenarios/);
+  assert.match(query, /2.1.2.*Define at least one scenario/);
+  assert.match(prompt.messages[0].content, /CURRENT STEP TASK:.*Define at least one scenario/);
   assert.match(prompt.messages[0].content, /current task takes precedence/);
   assert.doesNotMatch(prompt.messages[0].content, /UNRELATED GENERAL TOPIC/);
   assert.match(prompt.messages.at(-1).content, /^What does that mean\?/);

@@ -50,6 +50,24 @@ test("the five steps persist real project inputs, ordered completion and an actu
   } finally { building.close(); }
 });
 
+test("2.1.2 accepts one named scenario with scope but still rejects empty or incomplete scenarios", () => {
+  const db = openFeasibilityDatabase();
+  try {
+    const data = { ...emptyFeasibility(), reviewed: true };
+    let saved = saveData(db, data);
+    saved = db.complete(saved.revision, "2.1.1", true);
+    assert.throws(() => db.complete(saved.revision, "2.1.2", true), /at least one scenario/);
+    data.scenarios = [{ ...newScenario("only-scenario"), title: "Roof insulation" }];
+    saved = saveData(db, data);
+    assert.throws(() => db.complete(saved.revision, "2.1.2", true), /name and scope/);
+    data.scenarios[0].measures = "Insulate the shared roof while maintaining its covering.";
+    saved = saveData(db, data);
+    saved = db.complete(saved.revision, "2.1.2", true);
+    assert.deepEqual(saved.completed, ["2.1.1", "2.1.2"]);
+    assert.equal(db.read().data.scenarios.length, 1);
+  } finally { db.close(); }
+});
+
 test("sources are optional, unknown estimates are explained and a technically rejected scenario cannot be selected", () => {
   const data = readyData();
   data.scenarios[0].costLow = data.scenarios[0].costHigh = data.scenarios[0].savingsLow = data.scenarios[0].savingsHigh = null;
