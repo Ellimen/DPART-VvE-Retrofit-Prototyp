@@ -1,0 +1,185 @@
+import assert from "node:assert/strict";
+import { after, beforeEach, test } from "node:test";
+import { mkdtempSync, rmSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { createElement as h } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { openAssessmentDatabase } from "../lib/assessment-db.ts";
+import { newAssessment } from "../lib/assessment-model.ts";
+import { openFeasibilityDatabase } from "../lib/feasibility-db.ts";
+import { emptyFeasibility, newScenario, feasibilityDataSchema, feasibilityMissing, comparisonRows, feasibilityContext } from "../lib/feasibility-model.ts";
+import { decisionBriefText } from "../lib/feasibility-brief.ts";
+import { GET, PUT, POST } from "../app/api/feasibility/route.ts";
+import { workspaceKnowledge } from "../lib/chat-knowledge.ts";
+import { createTaskGuidance } from "../lib/task-guidance.ts";
+import { withComponentCategory } from "../lib/assessment-groups.ts";
+import { uiModules } from "./helpers/render-ui.mjs";
+
+const directory = mkdtempSync(join(tmpdir(), "vve-feasibility-")); let index = 0;
+const stepIds = ["2.1.1", "2.1.2", "2.1.3", "2.1.4", "2.1.5"];
+beforeEach(() => {
+  process.env.VVE_DATABASE_PATH = join(directory, ++index + ".sqlite");
+  const db = openAssessmentDatabase();
+  try { const data = newAssessment(); data.building.name = "Actual VvE"; data.building.address = "Teststraat 1"; const saved = db.save(data); db.setCompletion(saved.building.revision, true); } finally { db.close(); }
+});
+after(() => rmSync(directory, { recursive: true, force: true }));
+function readyData() {
+  return { ...emptyFeasibility(), reviewed: true, baselineScope: "Shared heating, 2025", baselineKwh: 240000,
+    scenarios: ["Roof insulation", "Roof and wall insulation"].map((title, i) => ({ ...newScenario("option-" + i), title, measures: "Insulate the shared elements in scope.", componentIds: ["roof"], technicalStatus: "Needs specialist", technicalFinding: "Screened against the recorded roof condition.", specialistCheck: "Check moisture and roof build-up.", costLow: 20000 * (i + 1), costHigh: 30000 * (i + 1), savingsLow: 18000 * (i + 1), savingsHigh: 25000 * (i + 1) })),
+    selectedScenarioId: "option-1", decisionReason: "Larger expected energy benefit, with the technical checks kept open." };
+}
+function saveData(db, data) { const state = db.read(); return db.save(state.revision, state.buildingRevision, data); }
+function finish(db) { let state = db.read(); for (const step of stepIds) state = db.complete(state.revision, step, true); return state; }
+const request = (method, body, headers = {}) => new Request("http://localhost/api/feasibility", { method, headers, body: JSON.stringify(body) });
+
+test("the five steps persist real project inputs, ordered completion and an actual decision brief across reopen", () => {
+  let db = openFeasibilityDatabase();
+  assert.deepEqual(db.read().data, emptyFeasibility());
+  const saved = saveData(db, readyData());
+  assert.throws(() => db.complete(saved.revision, "2.1.3", true), /earlier/);
+  const completed = finish(db); assert.deepEqual(completed.completed, stepIds); db.close();
+  db = openFeasibilityDatabase();
+  try { assert.deepEqual(db.read(), completed); } finally { db.close(); }
+  const building = openAssessmentDatabase();
+  try {
+    const brief = decisionBriefText(building.read(), completed.data);
+    assert.match(brief, /Actual VvE/); assert.match(brief, /Roof and wall insulation/);
+    assert.match(brief, /40000–60000 EUR/); assert.match(brief, /No vote or approval/); assert.match(brief, /Check moisture/);
+    assert.equal(building.read().building.floorAreaM2, null);
+  } finally { building.close(); }
+});
+
+test("2.1.2 accepts one named scenario with scope but still rejects empty or incomplete scenarios", () => {
+  const db = openFeasibilityDatabase();
+  try {
+    const data = { ...emptyFeasibility(), reviewed: true };
+    let saved = saveData(db, data);
+    saved = db.complete(saved.revision, "2.1.1", true);
+    assert.throws(() => db.complete(saved.revision, "2.1.2", true), /at least one scenario/);
+    data.scenarios = [{ ...newScenario("only-scenario"), title: "Roof insulation" }];
+    saved = saveData(db, data);
+    assert.throws(() => db.complete(saved.revision, "2.1.2", true), /name and scope/);
+    data.scenarios[0].measures = "Insulate the shared roof while maintaining its covering.";
+    saved = saveData(db, data);
+    saved = db.complete(saved.revision, "2.1.2", true);
+    assert.deepEqual(saved.completed, ["2.1.1", "2.1.2"]);
+    assert.equal(db.read().data.scenarios.length, 1);
+  } finally { db.close(); }
+});
+
+test("sources are optional, unknown estimates are explained and a technically rejected scenario cannot be selected", () => {
+  const data = readyData();
+  data.scenarios[0].costLow = data.scenarios[0].costHigh = data.scenarios[0].savingsLow = data.scenarios[0].savingsHigh = null;
+  data.scenarios[0].estimateNote = "Awaiting an indicative quote and energy assessment.";
+  assert.deepEqual(feasibilityMissing(data, "2.1.4"), []);
+  data.scenarios[1].technicalStatus = "Not feasible";
+  assert.match(feasibilityMissing(data, "2.1.5")[0], /Choose a scenario/);
+  data.selectedScenarioId = "option-0";
+  assert.deepEqual(feasibilityMissing(data, "2.1.5"), []);
+  data.scenarios[0].specialistCheck = "";
+  assert.match(feasibilityMissing(data, "2.1.3")[0], /specialist check/);
+});
+
+test("changes reopen only dependent completions while retaining scenarios, estimates and decision notes", () => {
+  const db = openFeasibilityDatabase();
+  try {
+    saveData(db, readyData()); finish(db);
+    let data = db.read().data; data.scenarios[0].technicalFinding = "Updated technical finding.";
+    let result = saveData(db, data); assert.deepEqual(result.completed, ["2.1.1", "2.1.2"]);
+    assert.equal(result.data.selectedScenarioId, "option-1"); assert.equal(result.data.scenarios[1].costHigh, 60000);
+    finish(db); data = db.read().data; data.scenarios[0].costHigh = 35000;
+    result = saveData(db, data); assert.deepEqual(result.completed, stepIds.slice(0, 3));
+    finish(db); data = db.read().data; data.decisionReason = "Updated reason.";
+    result = saveData(db, data); assert.deepEqual(result.completed, stepIds.slice(0, 4));
+    assert.throws(() => db.save(result.revision - 1, result.buildingRevision, data), /another tab/);
+    result = db.complete(result.revision, "2.1.2", false); assert.deepEqual(result.completed, ["2.1.1"]);
+  } finally { db.close(); }
+});
+
+test("a changed 1.3 record requires a new review without deleting feasibility data", () => {
+  const db = openFeasibilityDatabase();
+  try {
+    saveData(db, readyData()); finish(db); const old = db.read();
+    const building = openAssessmentDatabase();
+    try { const data = building.read(); data.building.homes = 30; const saved = building.save(data); building.setCompletion(saved.building.revision, true); } finally { building.close(); }
+    let current = db.read(); assert.deepEqual(current.completed, []); assert.equal(current.data.reviewed, false); assert.equal(current.data.scenarios.length, 2);
+    assert.throws(() => db.save(old.revision, old.buildingRevision, old.data), /building record changed/);
+    assert.throws(() => db.complete(current.revision, "2.1.1", true), /confirm the review/);
+    current.data.reviewed = true; current = saveData(db, current.data);
+    assert.deepEqual(db.complete(current.revision, "2.1.1", true).completed, ["2.1.1"]);
+  } finally { db.close(); }
+});
+
+test("invalid ranges, duplicated IDs, removed links and client-injected completion never partially save", async () => {
+  const db = openFeasibilityDatabase();
+  try {
+    const original = saveData(db, readyData());
+    for (const change of [data => { data.scenarios[0].costHigh = 1; }, data => { data.scenarios[1].id = data.scenarios[0].id; }, data => { data.scenarios[0].componentIds = ["missing"]; }, data => { data.selectedScenarioId = "missing"; }]) {
+      const bad = structuredClone(original.data); change(bad);
+      assert.throws(() => db.save(original.revision, original.buildingRevision, bad)); assert.deepEqual(db.read(), original);
+    }
+    assert.equal((await PUT(request("PUT", { revision: original.revision, buildingRevision: original.buildingRevision, data: original.data, completed: stepIds }))).status, 400);
+    assert.equal((await PUT(request("PUT", { revision: original.revision, buildingRevision: original.buildingRevision, data: original.data }, { "sec-fetch-site": "cross-site" }))).status, 403);
+  } finally { db.close(); }
+});
+
+test("API saves, completion and live chat retrieval share the same study", async () => {
+  const original = await GET().json();
+  let response = await PUT(request("PUT", { revision: original.revision, buildingRevision: original.buildingRevision, data: readyData() }));
+  assert.equal(response.status, 200); let saved = await response.json();
+  response = await POST(request("POST", { revision: saved.revision, step: "2.1.1", complete: true })); assert.equal(response.status, 200); saved = await response.json();
+  assert.deepEqual(saved.completed, ["2.1.1"]);
+  const source = workspaceKnowledge("preferred scenario", "compact").find(row => row.id === "feasibility");
+  assert.ok(source); const context = JSON.parse(source.text); assert.equal(context.scenarioCount, 2); assert.equal(context.selectedScenarioId, "option-1");
+  const guidance = createTaskGuidance({ fetcher: async () => { throw Error("No invented model task for recorded feasibility state"); } });
+  for (const [view, expected] of [["feasibility-1", "No to-dos open"], ["feasibility-2", "Complete 2.1.2"]]) {
+    const result = await guidance(new Request("http://localhost/api/guidance", { method: "POST", body: JSON.stringify({ view, detail: "compact", completed: [], dirty: false }) }));
+    assert.match((await result.json()).todo, new RegExp(expected));
+  }
+});
+
+test("energy conversion comparisons do not infer missing values or confuse generation with savings", () => {
+  const data = readyData(); const before = structuredClone(data);
+  assert.equal(comparisonRows(data)[0].lowPercent, 7.5); assert.deepEqual(data, before);
+  data.scenarios[0].benefitType = "Energy generation";
+  assert.equal(comparisonRows(data)[0].lowPercent, null);
+  data.baselineKwh = 0; assert.equal(comparisonRows(data)[1].lowPercent, null);
+  data.scenarios = Array.from({ length: 20 }, (_, i) => ({ ...data.scenarios[0], id: "long-" + i, measures: "x".repeat(4000), technicalFinding: "y".repeat(4000), source: "z".repeat(4000) }));
+  const context = feasibilityContext(data); assert.equal(context.scenarioCount, 20); assert.ok(JSON.stringify(context).length <= 3000); assert.ok(feasibilityDataSchema.safeParse(readyData()).success);
+});
+
+test("all five real editor pages expose saved-data actions and preserve collapsed details in both views", async () => {
+  const db = openFeasibilityDatabase(); let record;
+  try { record = saveData(db, readyData()); } finally { db.close(); }
+  const building = openAssessmentDatabase(); let assessment;
+  try { assessment = building.read(); } finally { building.close(); }
+  const modules = uiModules({
+    [resolve("app/assessment-state.tsx")]: `export const useAssessment=()=>({record:${JSON.stringify(assessment)},dirty:false,assessmentComplete:true});`,
+    [resolve("app/feasibility-state.tsx")]: `const record=${JSON.stringify(record)}; export const useFeasibility=()=>({record,draft:record.data,completed:[],dirty:false,saving:false,loading:false,error:"",message:"",setDraft(){},save(){},complete(){},discard(){},reload(){}});`,
+  });
+  try {
+    const { Feasibility } = await modules.load("app/feasibility.tsx");
+    for (const detail of ["compact", "detailed"]) for (let index = 1; index <= 5; index++) {
+      const html = renderToStaticMarkup(h(Feasibility, { view: "feasibility-" + index, state: { detail, completed: [], delivery: "auto" } }));
+      assert.match(html, /Save feasibility data/); assert.match(html, new RegExp("Complete 2.1." + index));
+      assert.doesNotMatch(html, /Fictional example|VvE Den Hof|original fictional/);
+      assert.doesNotMatch(html, /<details[^>]*\sopen(?:[=>\s])/);
+      if (index >= 2) assert.match(html, /Roof insulation/);
+      if (index === 5) assert.match(html, /Download decision brief/);
+    }
+  } finally { modules.close(); }
+});
+
+test("a single category editor cannot pair foundations with a heating-type selection", async () => {
+  const building = newAssessment(); building.components[0].kind = "Heating";
+  const mapped = withComponentCategory(building.components[0], "structure"); assert.equal(mapped.kind, "Other"); assert.equal(mapped.group, "structure");
+  const path = resolve("app/assessment.tsx"); const source = readFileSync(path, "utf8").replace('useState<Tab>("Building")', 'useState<Tab>("Components")');
+  const modules = uiModules({ [path]: source, [resolve("app/assessment-state.tsx")]: `const data=${JSON.stringify(building)};export const useAssessment=()=>({record:data,draft:data,loading:false,saving:false,dirty:false,error:"",setDraft(){},save(){},discard(){},completeAssessment(){},reload(){}});` });
+  try {
+    const { BuildingAssessment } = await modules.load("app/assessment.tsx");
+    const html = renderToStaticMarkup(h(BuildingAssessment, { detail: "detailed" }));
+    assert.match(html, />Category</); assert.doesNotMatch(html, /Component type|<option[^>]*>Heating/);
+    assert.match(html, /Condition score \(1–6\)/); assert.doesNotMatch(html, /NEN 2767/);
+  } finally { modules.close(); }
+});

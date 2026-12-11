@@ -185,11 +185,12 @@ test("default English, clear Quick view and exact upload workflow are supplied o
     assert.match(prompt.messages[0].content, /implementation details out of ordinary answers/);
     assert.match(prompt.messages[0].content, /4.3 Use and evaluate/);
   }
-  assert.match(prompts[0].messages[0].content, /Clarity and a complete answer take priority over brevity/);
-  assert.match(prompts[0].messages[0].content, /briefly define unfamiliar terms/);
-  assert.match(prompts[0].messages[0].content, /include all necessary steps in order/);
-  assert.ok(prompts[0].options.num_predict >= 1024, "Quick view has room to finish an explanation");
+  assert.match(prompts[0].messages[0].content, /clear, complete sentences/);
+  assert.match(prompts[0].messages[0].content, /Do not remove essential information/);
+  assert.ok(prompts[0].options.num_predict <= 1024, "Quick view retains a finite generation budget");
   assert.ok(prompts[0].options.num_predict < prompts[1].options.num_predict);
+  assert.match(prompts[0].messages.at(-1).content, /Answer precise/);
+  assert.match(prompts[0].messages[0].content, /overriding the verbosity of earlier assistant messages/);
 });
 
 test("enabling web search automatically plans and executes the public query", async () => {
@@ -221,7 +222,7 @@ test("enabling web search automatically plans and executes the public query", as
   } finally { if (previous === undefined) delete process.env.OLLAMA_API_KEY; else process.env.OLLAMA_API_KEY = previous; }
 });
 
-test("Quick and Detailed view preserve complete explanations, later steps and Markdown", async () => {
+test("Quick and Detailed view preserve complete instructions and Markdown without post-generation cutting", async () => {
   const sections = [
     "A chat attachment lets us discuss a document; to update the building form, use the separate PDF import in step 1.3. You review the suggested changes before saving anything.\n\n",
     "1. Open **Project workflow > 1.3 Assess the building** and choose **Import building information from PDF**.\n2. Select your report and use **Analyze PDF** to prepare suggested values.\n",
@@ -240,7 +241,8 @@ test("Quick and Detailed view preserve complete explanations, later steps and Ma
     }) }));
     const events = [];
     for await (const event of jsonLines(response.body)) events.push(event);
-    assert.deepEqual(events.filter(event => event.type === "delta").map(event => event.text), sections);
+    const output = events.filter(event => event.type === "delta").map(event => event.text);
+    assert.deepEqual(output, sections);
     assert.equal(events.at(-1).type, "done");
     assert.equal(events.at(-1).truncated, false);
   }

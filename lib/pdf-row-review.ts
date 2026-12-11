@@ -1,3 +1,4 @@
+import { importRecordLimits } from "./record-limits.ts";
 import * as z from "zod";
 import { extractionIssues, ImportError } from "./mjop-common.ts";
 import { ExtractionValidationError, factFields, mjopExtractionSchema, parseMjopExtraction, type MjopExtraction, type ImportReview, type SkippedImportEntry } from "./mjop-schema.ts";
@@ -5,9 +6,9 @@ import { ExtractionValidationError, factFields, mjopExtractionSchema, parseMjopE
 const groups = ["facts", "components", "maintenance", "energy", "notes", "properties"] as const;
 type Group = typeof groups[number];
 const envelope = z.strictObject({
-  facts: z.array(z.unknown()).max(30), components: z.array(z.unknown()).max(100),
-  maintenance: z.array(z.unknown()).max(100), energy: z.array(z.unknown()).max(100),
-  notes: z.array(z.unknown()).max(100), properties: z.array(z.unknown()).max(100),
+  facts: z.array(z.unknown()).max(importRecordLimits.facts), components: z.array(z.unknown()).max(importRecordLimits.components),
+  maintenance: z.array(z.unknown()).max(importRecordLimits.maintenance), energy: z.array(z.unknown()).max(importRecordLimits.energy),
+  notes: z.array(z.unknown()).max(importRecordLimits.notes), properties: z.array(z.unknown()).max(importRecordLimits.properties),
   warnings: z.array(z.unknown()).max(30),
 });
 const empty = (): MjopExtraction => ({ facts: [], components: [], maintenance: [], energy: [], notes: [], properties: [], warnings: [] });

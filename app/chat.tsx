@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import {
-  chatContext, chatFileExtensions, chatStorageKey, emptyChat, isChatAttachment, jsonLines,
+  chatContext, chatFileExtensions, chatStorageKey, stepChatStorageKey, emptyChat, isChatAttachment, jsonLines,
   maxChatAttachments, maxChatFileBytes, maxChatUserChars, readChatState,
   type ChatAttachment, type ChatEvent, type ChatMessage,
 } from "../lib/chat-model";
@@ -16,11 +16,16 @@ import { focusAfterRender } from "./project-ui";
 type Configuration = { configured: boolean; model: string; message?: string; webConfigured?: boolean };
 const prompts = ["What do you know about our building?", "Explain my current step.", "Which information is still missing?"];
 
-export function VveChat({ hidden, view = "chat", detail = "compact", floating = false, focus = "", unsaved = false, onClose, questionRequest, currentTodo = "", draftSummary = "", onBusyChange }: {
+export function VveChat({ hidden, view = "chat", detail = "compact", floating = false, focus = "", unsaved = false, onClose, questionRequest, currentTodo = "", draftSummary = "", onBusyChange, inline = false, expanded = true, onExpand, mode = "workspace" }: {
+    mode?: "workspace" | "step";
+    inline?: boolean; expanded?: boolean; onExpand?: () => void;
     hidden: boolean; view?: string; detail?: "compact" | "detailed"; floating?: boolean;
     focus?: string; unsaved?: boolean; onClose?: () => void;
     questionRequest?: StepQuestion | null; currentTodo?: string; draftSummary?: string; onBusyChange?: (busy: boolean) => void;
   }) {
+  const storageKey = mode === "step" ? stepChatStorageKey(view) : chatStorageKey;
+  const idPrefix = mode === "step" ? "step-chat" : "chat";
+  const elementId = (suffix: string) => idPrefix + "-" + suffix;
   const [chat, setChat] = useState(emptyChat);
   const [loaded, setLoaded] = useState(false);
   const [configuration, setConfiguration] = useState<Configuration | null>(null);
@@ -47,31 +52,31 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
   const canRetry = last?.role === "assistant" && ["error", "stopped"].includes(last.status ?? "");
 
   useEffect(() => {
-    try { setChat(readChatState(localStorage.getItem(chatStorageKey))); } catch { setStorageError(true); }
+    try { setChat(readChatState(localStorage.getItem(storageKey))); } catch { setStorageError(true); }
     setLoaded(true);
     return () => { pending.current?.controller.abort(); fileRead.current?.abort(); };
   }, []);
   useEffect(() => {
     if (!loaded) return;
     const timer = setTimeout(() => {
-      try { localStorage.setItem(chatStorageKey, JSON.stringify(chat)); setStorageError(false); }
+      try { localStorage.setItem(storageKey, JSON.stringify(chat)); setStorageError(false); }
       catch { setStorageError(true); }
     }, 400);
     return () => clearTimeout(timer);
-  }, [chat, loaded]);
+  }, [chat, loaded, storageKey]);
   useEffect(() => {
     if (!hidden && followLatest.current && logRef.current) logRef.current.scrollTop = logRef.current.scrollHeight;
-  }, [chat, hidden, busy]);
+  }, [chat, hidden, busy, expanded]);
   useEffect(() => { if (!hidden && !configuration) void checkConfiguration(); }, [hidden, configuration]);
   useEffect(() => { onBusyChange?.(busy || reading); }, [busy, reading, onBusyChange]);
   useEffect(() => {
     if (!questionRequest || handledQuestion.current === questionRequest.id) return;
     if (receivedQuestion.current !== questionRequest.id) { receivedQuestion.current = questionRequest.id; setDraftText(questionRequest.text); }
-    if (!hidden && loaded && configuration?.configured && !busy && !reading) {
+    if (!hidden && loaded && configuration?.configured && !busy && !reading && (mode !== "step" || currentTodo)) {
       handledQuestion.current = questionRequest.id;
       void sendQuestion(questionRequest.text);
     }
-  }, [questionRequest, hidden, loaded, configuration?.configured, busy, reading]);
+  }, [questionRequest, hidden, loaded, configuration?.configured, busy, reading, currentTodo, mode]);
 
   async function checkConfiguration() {
     setChecking(true);
@@ -134,8 +139,9 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
   }
 
   async function sendQuestion(text: string, retry = false) {
+    onExpand?.();
     const question = text.trim();
-    if ((!question && !attachments.length && !retry) || pending.current || fileRead.current || !loaded || !configuration?.configured) return;
+    if ((!question && !attachments.length && !retry) || pending.current || fileRead.current || !loaded || !configuration?.configured || mode === "step" && !currentTodo) return;
     if (question.length > maxChatUserChars) {
       setError("Use a message of at most " + maxChatUserChars.toLocaleString("en-US") + " characters.");
       return;
@@ -161,7 +167,7 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
     }
     let completed = false;
     try {
-      const response = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages: context.messages, context: { view, detail, focus, unsaved, currentTodo, ...(unsaved ? { draftSummary } : {}) }, webSearch: webEnabled, prepareChanges: true }), signal: controller.signal });
+      const response = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages: context.messages, context: { mode, view, detail, focus, unsaved, currentTodo, ...(unsaved ? { draftSummary } : {}) }, webSearch: webEnabled, prepareChanges: true }), signal: controller.signal });
       if (!response.ok) { const result = await response.json(); throw new Error(result.error ?? "The chat request failed."); }
       if (!response.body) throw new Error("The response has no readable text stream.");
       for await (const raw of jsonLines(response.body, controller.signal)) {
@@ -195,23 +201,23 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
   }
 
 
-  return <section id="chat" className={"view vivi-chat" + (floating ? " vivi-floating" : "")} aria-labelledby="chat-title" hidden={hidden}
+  const content = <section id={idPrefix} translate="no" className={"view vivi-chat" + (floating ? " vivi-floating" : "") + (inline ? " vivi-inline" : "")} aria-labelledby={elementId("title")} hidden={hidden}
     onDragOver={event => { if (event.dataTransfer.types.includes("Files")) event.preventDefault(); }}
     onDrop={event => { if (event.dataTransfer.files.length) { event.preventDefault(); void uploadFiles(Array.from(event.dataTransfer.files)); } }}
     onKeyDown={event => { if (floating && event.key === "Escape") { onClose?.(); event.stopPropagation(); } }}>
     {floating && <div className="vivi-panel-toolbar"><a href="#chat">Open full chat</a><button type="button" className="quiet" onClick={onClose}>Close Mr VvE</button></div>}
-    <h1 id="chat-title" className={floating ? "floating-chat-title" : "sr-only"} tabIndex={-1}>Mr VvE</h1>
+    <h1 id={elementId("title")} className={floating ? "floating-chat-title" : "sr-only"} tabIndex={-1}>Mr VvE</h1>
     <div className="chat-layout">
-      <aside className="card chat-history" aria-labelledby="chat-history-title">
-        <div className="row"><h2 id="chat-history-title">Mr VvE</h2><button className="secondary" type="button" onClick={createThread} disabled={busy || reading || !loaded}>New chat</button></div>
-        <div id="chat-threads">{chat.threads.map(thread => <button key={thread.id} className="thread-button" type="button" title={thread.title} disabled={busy || reading} aria-current={thread.id === currentThread.id || undefined} onClick={() => { setChat(current => ({ ...current, active: thread.id })); setError(""); setNotice(""); followLatest.current = true; focusAfterRender("thread-title"); }}>{thread.title}</button>)}</div>
+      <aside className="card chat-history" aria-labelledby={elementId("history-title")}>
+        <div className="row"><h2 id={elementId("history-title")}>Mr VvE</h2><button className="secondary" type="button" onClick={createThread} disabled={busy || reading || !loaded}>New chat</button></div>
+        <div id={elementId("threads")}>{chat.threads.map(thread => <button key={thread.id} className="thread-button" type="button" title={thread.title} disabled={busy || reading} aria-current={thread.id === currentThread.id || undefined} onClick={() => { setChat(current => ({ ...current, active: thread.id })); setError(""); setNotice(""); followLatest.current = true; focusAfterRender(elementId("thread-title")); }}>{thread.title}</button>)}</div>
         {storageError && <p className="form-error" role="status">Chat history could not be saved in this browser. Keep this page open to retain this session.</p>}
-        <ChatMemory />
+        {!inline && <ChatMemory />}
       </aside>
-      <section className="card chat-conversation" aria-labelledby="thread-title">
+      <section className="card chat-conversation" aria-labelledby={elementId("thread-title")}>
         {!configuration?.configured && <div className="chat-connection"><span role="status">{checking ? "Connecting…" : configuration?.message || "Connecting…"}</span><button type="button" className="quiet" disabled={checking || busy} onClick={() => void checkConfiguration()}>Try again</button></div>}
-        <h2 id="thread-title" className="sr-only" tabIndex={-1}>{currentThread.title}</h2>
-        <div id="chat-log" ref={logRef} role="log" aria-label="Conversation" aria-live="off" onScroll={() => { const log = logRef.current; if (log) followLatest.current = log.scrollHeight - log.clientHeight - log.scrollTop < 60; }}>
+        <h2 id={elementId("thread-title")} className="sr-only" tabIndex={-1}>{currentThread.title}</h2>
+        <div id={elementId("log")} className="chat-log" hidden={inline && !expanded} ref={logRef} role="log" aria-label="Conversation" aria-live="off" onScroll={() => { const log = logRef.current; if (log) followLatest.current = log.scrollHeight - log.clientHeight - log.scrollTop < 60; }}>
           {currentThread.messages.length ? currentThread.messages.map(message => (
             <div key={message.id} className={"message " + (message.role === "user" ? "question" : "answer")}>
               <span className="message-author">{message.role === "user" ? "You" : "Mr VvE"}</span>
@@ -223,29 +229,31 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
                   {source.url && /^https?:\/\//i.test(source.url) ? <a href={source.url} target="_blank" rel="noopener noreferrer">{source.title}</a> : source.title}
                 </li>)}</ul>
               </details> : null}
-              {message.role === "assistant" && message.changeId && <ChatChanges id={message.changeId} busy={busy || reading} />}
+              {message.role === "assistant" && message.changeId && <ChatChanges id={message.changeId} busy={busy || reading} detail={detail} />}
               {message.status === "stopped" && <small>Response stopped</small>}
               {message.status === "error" && <small>Response incomplete</small>}
             </div>
           )) : <div className="chat-empty"><h3>How can I help with your VvE?</h3><p className="muted">Ask about this screen or your building.</p></div>}
         </div>
         <div className="chat-composer">
-          {!currentThread.messages.length && !attachments.length && <div className="suggestions" aria-label="Example questions">{prompts.map(prompt => <button key={prompt} className="secondary" type="button" disabled={busy || reading || !configuration?.configured || !loaded} onClick={() => void sendQuestion(prompt)}>{prompt}</button>)}</div>}
+          {!inline && !currentThread.messages.length && !attachments.length && <div className="suggestions" aria-label="Example questions">{prompts.map(prompt => <button key={prompt} className="secondary" type="button" disabled={busy || reading || !configuration?.configured || !loaded} onClick={() => void sendQuestion(prompt)}>{prompt}</button>)}</div>}
           {error && <p className="form-error chat-error" role="alert">{error}</p>}
-          <p className="muted chat-status" role="status" aria-live="polite">{reading ? "Reading attachment…" : busy ? "Preparing response…" : notice}</p>
+          {inline && storageError && <p className="form-error" role="status">This step conversation could not be saved in this browser. Keep the page open to retain it.</p>}
+          <p className="muted chat-status" role="status" aria-live="polite" hidden={!reading && !busy && !notice}><span>{reading ? "Reading attachment…" : busy ? "Preparing response…" : notice}</span></p>
           {!busy && !reading && canRetry && <button className="quiet" type="button" disabled={!configuration?.configured} onClick={() => void sendQuestion("", true)}>Retry answer</button>}
 
-          <form id="chat-form" onSubmit={submitQuestion}>
-            <label htmlFor="chat-input">Your message</label>
+          <form id={elementId("form")} className="chat-form" onSubmit={submitQuestion}>
+            <label htmlFor={elementId("input")}>Your message</label>
             {attachments.length > 0 && <ChatAttachments files={attachments} disabled={reading || busy} onRemove={index => setDraftFiles(current => ({ ...current, [currentThread.id]: (current[currentThread.id] ?? []).filter((_, i) => i !== index) }))} />}
+            <input ref={fileInputRef} type="file" accept={chatFileExtensions.join(",")} multiple hidden onChange={event => void attachFiles(event)} />
             <div className="chat-input">
-              <textarea id="chat-input" ref={inputRef} value={draftText} onChange={event => setDraftText(event.target.value)}
+              <textarea id={elementId("input")} ref={inputRef} value={draftText} onChange={event => setDraftText(event.target.value)}
                 onPaste={event => {
                   const images = Array.from(event.clipboardData.items).filter(item => item.kind === "file" && ["image/png", "image/jpeg", "image/webp"].includes(item.type)).map(item => item.getAsFile()).filter((file): file is File => Boolean(file));
                   if (images.length) { event.preventDefault(); void uploadFiles(images.map((file, i) => new File([file], "Screenshot-" + Date.now() + "-" + i + "." + (file.type === "image/jpeg" ? "jpg" : file.type === "image/webp" ? "webp" : "png"), { type: file.type }))); }
                 }}
                 required={!attachments.length} maxLength={maxChatUserChars} rows={2} autoComplete="off"
-                disabled={busy || !loaded} placeholder="Write a message…" aria-describedby="chat-composer-hint"
+                disabled={busy || !loaded} placeholder="Write a message…" aria-describedby={draftText.length > maxChatUserChars * 0.8 ? elementId("composer-hint") : undefined}
                 onKeyDown={event => {
                   if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
                     event.preventDefault();
@@ -253,24 +261,24 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
                   }
                 }}
               />
-              <div className="chat-send-controls">{busy ? <button className="secondary" type="button" onClick={() => pending.current?.controller.abort()}>Stop response</button>
-                : <button className="primary" type="submit" disabled={!loaded || reading || !configuration?.configured}>Send</button>}
+              <div className="chat-send-controls">
+                <div className="chat-action-buttons">
+                  <button className="secondary" type="button" disabled={!loaded || busy || reading || attachments.length >= maxChatAttachments} title="PDF, Word, Excel or screenshots. You can also paste screenshots. Up to 3 files of 25 MB." onClick={() => fileInputRef.current?.click()}>Attach files</button>
+                  {busy ? <button className="secondary" type="button" onClick={() => pending.current?.controller.abort()}>Stop response</button>
+                    : <button className="primary" type="submit" disabled={!loaded || reading || !configuration?.configured || mode === "step" && !currentTodo}>Send</button>}
+                </div>
                 <label className="chat-web-toggle" title={configuration?.webConfigured ? "Search Dutch VvE information." : "Web search is not configured."}>
                   <input type="checkbox" checked={webEnabled} onChange={event => setWebEnabled(event.target.checked)} disabled={busy || !configuration?.webConfigured} /> Search the web
                 </label>
               </div>
             </div>
-            <div className="chat-attachment-controls">
-              <input ref={fileInputRef} type="file" accept={chatFileExtensions.join(",")} multiple hidden onChange={event => void attachFiles(event)} />
-              <button className="secondary" type="button" disabled={!loaded || busy || reading || attachments.length >= maxChatAttachments} title="PDF, Word, Excel or screenshots. You can also paste screenshots. Up to 3 files of 25 MB." onClick={() => fileInputRef.current?.click()}>Attach files</button>
-              
-            </div>
-            <p className="muted composer-hint" id="chat-composer-hint">
-              {draftText.length > maxChatUserChars * 0.8 ? draftText.length.toLocaleString("en-US") + " / " + maxChatUserChars.toLocaleString("en-US") : "Shift + Enter for a new line"}
-            </p>
+            {draftText.length > maxChatUserChars * 0.8 && <p className="muted composer-hint" id={elementId("composer-hint")}>
+              {draftText.length.toLocaleString("en-US") + " / " + maxChatUserChars.toLocaleString("en-US")}
+            </p>}
           </form>
         </div>
       </section>
     </div>
   </section>;
+  return content;
 }

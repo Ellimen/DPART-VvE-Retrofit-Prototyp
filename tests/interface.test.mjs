@@ -7,6 +7,7 @@ import { listWindow } from "../lib/list-view.ts";
 import { newAssessment } from "../lib/assessment-model.ts";
 import { importCandidates, toggleImportCandidate, applyMjopImport } from "../lib/mjop-import.ts";
 import { uiModules } from "./helpers/render-ui.mjs";
+import { phases } from "../app/prototype.ts";
 const modules = uiModules(); after(() => modules.close());
 const { PdfProposals } = await modules.load("app/pdf-proposals.tsx");
 const { RecordList } = await modules.load("app/record-list.tsx");
@@ -31,14 +32,14 @@ test("search and pagination preserve every record and clamp pages after filterin
   assert.deepEqual(rows, original);
 });
 
-test("quick PDF review bounds the list, folds sources and keeps the total selected count visible", () => {
+test("PDF review shows every proposal, keeps quick mode concise and retains the selected count", () => {
   const data = preview(), quick = renderPreview(data), detailed = renderPreview(data, "detailed");
-  assert.equal((quick.match(/class="import-candidate/g) ?? []).length, 8);
-  assert.equal((detailed.match(/class="import-candidate/g) ?? []).length, 10);
-  assert.match(quick, /25 of 25 selected/); assert.match(quick, /Page 1 of 4/);
+  assert.equal((quick.match(/class="import-candidate/g) ?? []).length, 25);
+  assert.equal((detailed.match(/class="import-candidate/g) ?? []).length, 25);
+  assert.match(quick, /25 of 25 selected/); assert.doesNotMatch(quick, /list-pager|Page \d+ of/);
   assert.ok(!quick.includes('class="proposal-evidence" open'));
-  assert.match(detailed, /class="proposal-evidence" open=""/);
-  assert.match(quick, /1 document check/); assert.ok(!quick.includes('class="review-notice" open'));
+  assert.doesNotMatch(detailed, /class="proposal-evidence" open/);
+  assert.doesNotMatch(quick, /document check|skipped proposals|review-notice/); assert.match(detailed, /1 document check/); assert.ok(!quick.includes('class="review-notice" open'));
   assert.ok(!quick.includes("Start a new building"));
   assert.match(quick, /Apply 25 selected/); assert.match(quick, /Save building data afterwards/);
 });
@@ -55,20 +56,22 @@ test("selection survives category/page changes and applies only explicit replace
   assert.equal(draft.components.length, current.components.length); assert.equal(current.building.name, "VvE Den Hof");
 });
 
-test("quick review keeps conflict and skipped counts prominent, with no alternatives preselected", () => {
+test("Detailed review retains conflict and skipped notices, with no alternatives preselected", () => {
   const data = preview(0); data.extraction.facts = [1985, 1986].map(valueNumber => ({ field: "constructionYear", valueText: null, valueNumber, page: 1, quote: "Bouwjaar" }));
   data.review = { skippedEntryCount: 12, skippedEntries: Array.from({ length: 12 }, () => ({ section: 1, pages: [1,2], path: "facts[2]", field: "summary", stage: "schema", issues: [{ path: "facts[2].quote", code: "too_big", message: "The source quote exceeds 240 characters." }] })) };
-  const html = renderPreview(data);
+  const html = renderPreview(data, "detailed");
+  const quick = renderPreview(data);
+  assert.doesNotMatch(quick, /skipped proposals|Review alternatives|proposal-conflicts|document checks/);
   assert.match(html, /12 skipped proposals/); assert.match(html, /1 building field has/); assert.match(html, /Review alternatives/); assert.match(html, /0 of 2 selected/);
-  assert.equal((html.match(/source quote exceeds/g) ?? []).length, 5, "skipped details are paginated as well");
+  assert.equal((html.match(/source quote exceeds/g) ?? []).length, 12, "skipped details remain in one continuous list");
   assert.ok(!html.includes('type="checkbox" checked'));
 });
 
-test("large saved-record lists render bounded pages and keep detailed forms optional", () => {
+test("large saved-record lists show every record in either detail setting", () => {
   const rows = Array.from({ length: 100 }, (_, i) => ({ id: String(i), name: "Roof " + i }));
-  for (const [detailed, count] of [[false, 10], [true, 5]]) {
+  for (const [detailed, count] of [[false, 100], [true, 100]]) {
     const html = renderToStaticMarkup(h(RecordList, { rows, detailed, label: "Components", describe: r => r.name, children: r => h("article", { key: r.id }, r.name) }));
-    assert.equal((html.match(/<article>/g) ?? []).length, count); assert.match(html, /of 100/); assert.match(html, /Search Components/);
+    assert.equal((html.match(/<article>/g) ?? []).length, count); assert.doesNotMatch(html, /list-pager|Page \d+ of/); assert.match(html, /Search Components/);
   }
 });
 
@@ -77,12 +80,36 @@ test("workflow phases expose both numbered labels and icons alongside colour hoo
   for (let phase = 1; phase <= 4; phase++) { assert.match(html, new RegExp('data-phase="' + phase + '"')); assert.match(html, new RegExp('Phase ' + phase)); }
   assert.equal((html.match(/class="phase-label"/g) ?? []).length, 4);
   assert.match(html, /Onboarding/); assert.match(html, /Transaction/);
-  assert.equal((html.match(/class="workflow-task-link"/g) ?? []).length, 7);
+  assert.equal((html.match(/class="workflow-task-link"/g) ?? []).length, 2);
   for (const id of ["1.1", "1.2", "D1"]) assert.ok(html.includes('aria-label="' + id + ' completed"'));
   assert.equal((html.match(/class="workflow-completed"/g) ?? []).length, 3);
   assert.ok(!html.includes("Add or edit building data"));
-  for (const view of ["assessment", "feasibility", "feasibility-1", "feasibility-2", "feasibility-3", "feasibility-4", "feasibility-5"]) assert.ok(html.includes('class="workflow-task-link" href="#' + view + '"'));
-
+  for (const view of ["assessment", "feasibility"]) assert.ok(html.includes('class="workflow-task-link" href="#' + view + '"'));
+  assert.doesNotMatch(html, /workflow-substeps|href="#feasibility-[1-5]"/);
+  const phaseBodies = [...html.matchAll(/<article class="phase(?: active)?"[^>]*>([\s\S]*?)<\/article>/g)];
+  assert.equal(phaseBodies.length, phases.length);
+  for (const [index, [, body]] of phaseBodies.entries()) {
+    assert.equal((body.match(/flow-arrow workflow-step-connector/g) ?? []).length, phases[index].steps.length - 1);
+    let previous = -1;
+    for (const step of phases[index].steps) {
+      const position = body.indexOf('class="step-id">' + step.id + '</span>');
+      assert.ok(position > previous, step.id + " retains its workflow order"); previous = position;
+    }
+  }
+  assert.equal((html.match(/flow-arrow phase-connector/g) ?? []).length, phases.length - 1);
+  assert.match(html, /Owners&#x27; vote/);
+  assert.match(html, /Formal approval vote/);
+  assert.match(html, /Budget decision \/ approval vote if needed/);
+  assert.equal((html.match(/workflow-kind marker (decision|mixed|approval)/g) ?? []).length, 4);
+  assert.doesNotMatch(html, /Intermediate decision/);
+  assert.deepEqual(phases[1].steps.map(step => step.id), ["2.1", "D2", "2.2", "2.3", "D3", "2.4"]);
+  assert.deepEqual(phases[2].steps.map(step => step.id), ["3.1", "3.2", "3.3", "3.4"]);
+  assert.doesNotMatch(html, /data-workflow-step="C[12]"/);
+  for (const id of ["2.2", "3.4"]) {
+    const body = html.match(new RegExp('<li data-workflow-step="' + id.replace('.', '\\.') + '"[^>]*>([\\s\\S]*?)</li>'))[1];
+    assert.match(body, /workflow-kind marker conditional/);
+    assert.match(body, /If applicable/);
+  }
 });
 
 
@@ -96,10 +123,18 @@ test("assessment and saved review honour Quick view with real building data and 
     const detailed = renderToStaticMarkup(h(BuildingAssessment, { detail: "detailed" }));
     assert.match(quick, /data-phase="1"/); assert.match(quick, /id="building-record-tools"/); assert.match(quick, /Save building data/);
     assert.ok(!quick.includes('class="building-group" open'));
-    assert.equal((detailed.match(/class="building-group" open=""/g) ?? []).length, 2);
+    assert.equal((detailed.match(/class="building-group" open=""/g) ?? []).length, 0);
+    for (const html of [quick, detailed]) {
+      assert.doesNotMatch(html, /More building details/);
+      assert.doesNotMatch(html, /<details[^>]*\sopen(?:[=>\s])/);
+      assert.match(html, /import-disclosure-arrow/);
+    }
+    for (const html of [quick, detailed]) assert.match(html, /<details class="card mjop-import" aria-labelledby="mjop-import-title">/);
+    assert.doesNotMatch(quick, /Choose a PDF, review the extracted information/);
+    assert.match(detailed, /Choose a PDF, review the extracted information/);
     for (const html of [quick, detailed]) { assert.ok(!html.includes("Set up the local model")); assert.ok(!html.includes("ollama pull")); assert.ok(!html.includes("Start a new building")); }
-    const review = renderToStaticMarkup(h(BuildingReview, { detail: "compact" }));
-    assert.match(review, /Missing information and open checks/); assert.ok(!review.includes('class="reading-group" open'));
-    assert.match(review, /Components and installations/); assert.match(review, /records/);
+    const review = renderToStaticMarkup(h(BuildingReview, { detail: "compact", initialSection: "components", initialGroup: "all" }));
+    assert.match(review, /Information to check/); assert.ok(!review.includes('class="reading-group" open'));
+    assert.match(review, /Components and their maintenance/); assert.match(review, /Replace roof covering/); assert.doesNotMatch(review, /Source/);
   } finally { isolated.close(); }
 });

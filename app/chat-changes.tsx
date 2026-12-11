@@ -3,9 +3,15 @@
 import { useEffect, useState } from "react";
 import type { BuildingChangeReview } from "../lib/chat-changes-model";
 import { useAssessment } from "./assessment-state";
+import { RatedText } from "./rating-badges";
+import { useFeasibility } from "./feasibility-state";
 
-export function ChatChanges({ id, busy }: { id: string; busy: boolean }) {
-  const { record, dirty, loading, saving, saveChatChanges } = useAssessment();
+export function ChatChanges({ id, busy, detail = "compact" }: { id: string; busy: boolean; detail?: "compact" | "detailed" }) {
+  const building = useAssessment(), study = useFeasibility();
+  const feasibility = id.startsWith("study-change-");
+  const dirty = building.dirty || Boolean(feasibility && study?.dirty);
+  const loading = building.loading || Boolean(feasibility && (!study || study.loading));
+  const saving = building.saving || Boolean(feasibility && study?.saving);
   const [preview, setPreview] = useState<BuildingChangeReview | null>(null);
   const [checked, setChecked] = useState<number[]>([]);
   const [error, setError] = useState("");
@@ -24,27 +30,29 @@ export function ChatChanges({ id, busy }: { id: string; busy: boolean }) {
     void load(); return () => controller.abort();
   }, [id]);
   if (dismissed) return <p className="muted">Change preview dismissed. No values were saved.</p>;
-  if (preview?.status === "saved") return <p role="status">Building changes saved. <a href="#assessment">View building data</a></p>;
-  const stale = record && preview && record.building.revision !== preview.revision;
+  if (preview?.status === "saved") return <p role="status">{feasibility ? "Feasibility changes saved. " : "Building changes saved. "}<a href={feasibility ? "#" + (preview.view || "feasibility") : "#assessment"}>{feasibility ? "View feasibility data" : "View building data"}</a></p>;
+  const stale = preview && (feasibility ? study?.record?.revision !== preview.revision || building.record?.building.revision !== preview.buildingRevision : building.record?.building.revision !== preview.revision);
   async function save() {
     if (!preview) return;
     setError("");
-    try { await saveChatChanges(id, checked); setPreview({ ...preview, status: "saved" }); }
+    try { if (feasibility) { if (!study) throw new Error("The feasibility workspace is still loading."); await study.saveChatChanges(id, checked); } else await building.saveChatChanges(id, checked); setPreview({ ...preview, status: "saved" }); }
     catch (problem) { setError(problem instanceof Error ? problem.message : "Could not save these changes."); }
   }
-  return <section className="chat-changes" aria-label="Review building changes">
-    <h3>Review building changes</h3>
+  return <section className="chat-changes" aria-label={feasibility ? "Review feasibility changes" : "Review building changes"}>
+    <h3>{feasibility ? "Review feasibility changes" : "Review building changes"}</h3>
     {preview ? <>
       <p className="muted">Check the proposed values before saving.</p>
+      {feasibility && <p className="muted">AI draft based on saved information. Technical findings and estimates require verification.</p>}
       <fieldset disabled={busy || saving || Boolean(stale)}><legend className="sr-only">Changes to save</legend>
         {preview.changes.map((change, i) => <article className="chat-change" key={i}>
           <label><input type="checkbox" checked={checked.includes(i)} onChange={event => setChecked(current => event.target.checked ? [...current, i] : current.filter(value => value !== i))} /><strong>{change.label}</strong></label>
-          <div className="chat-change-values"><span><small>Current</small>{change.before}</span><span><small>Proposed</small>{change.after}</span></div>
-          <details><summary>Source: {change.source}</summary><blockquote>{change.quote}</blockquote></details>
+          <div className="chat-change-values"><span><small>Current</small><RatedText text={change.before} rating={change.rating} side="before" /></span><span><small>Proposed</small><RatedText text={change.after} rating={change.rating} side="after" /></span></div>
+          {detail === "detailed" && <details><summary>Source: {change.source}</summary><blockquote>{change.quote}</blockquote></details>}
         </article>)}
       </fieldset>
-      {dirty && <p role="status">Save or discard your edits in <a href="#assessment">1.3</a> before applying these changes.</p>}
-      {stale && <p role="status">Building data changed after this preview. Ask Mr VvE for a new preview.</p>}
+      {dirty && <p role="status">{feasibility ? "Save or discard your building and feasibility edits before applying these changes." : <>Save or discard your edits in <a href="#assessment">1.3</a> before applying these changes.</>}</p>}
+      {stale && <p role="status">{feasibility ? "Building or feasibility data" : "Building data"} changed after this preview. Ask Mr VvE for a new preview.</p>}
+      {feasibility && (stale || /changed after|another tab/i.test(error)) && <button type="button" className="secondary" disabled={dirty || saving || loading} onClick={() => { if (!dirty) void (async () => { await building.reload(); await study?.reload(false); })(); }}>Refresh saved data</button>}
       <div className="chat-change-actions"><button type="button" className="primary" disabled={busy || loading || saving || dirty || Boolean(stale) || !checked.length} onClick={() => void save()}>{saving ? "Saving…" : "Save selected changes"}</button><button type="button" className="quiet" disabled={saving} onClick={() => setDismissed(true)}>Dismiss</button></div>
     </> : !error && <p role="status">Loading proposed changes…</p>}
     {error && <p className="form-error" role="alert">{error}</p>}

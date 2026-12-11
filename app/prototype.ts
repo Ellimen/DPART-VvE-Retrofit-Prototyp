@@ -12,7 +12,7 @@ export const feasibilitySteps = [
     id: "2.1.1",
     view: "feasibility-1",
     title: "Review the building and energy advice",
-    description: "Review the building assessment, the existing MJOP or DMJOP, and any available energy advice. Identify missing or outdated information.",
+    description: "Review the building assessment, any available multi-year maintenance plan (MJOP), sustainable version (DMJOP) and energy advice. Identify missing or outdated information.",
   },
   {
     id: "2.1.2",
@@ -54,6 +54,16 @@ export function resolveView(hash: string): View {
   return feasibilitySteps.find((step) => step.view === view)?.view ?? "dashboard";
 }
 
+
+/** The dashboard follows the saved completion state, never skips onboarding. */
+export function nextWorkspaceStep(assessmentComplete: boolean, completed: StepId[]) {
+  if (!assessmentComplete) return {
+    id: "1.3", view: "assessment", title: "Assess the building",
+    description: "Finish and save the building details, then complete 1.3.",
+  } as const;
+  return nextStep(completed);
+}
+
 type WorkflowStep = {
   id: string;
   title: string;
@@ -76,7 +86,7 @@ export const phases: { title: string; steps: WorkflowStep[] }[] = [
         id: "1.2",
         completed: true,
         title: "Gather information",
-        description: "Collect building details, energy-use data, the deed of division and the maintenance plan. Look at the first renovation options.",
+        description: "Collect building details, energy-use data, the deed of division and any available multi-year maintenance plan (MJOP). Look at the first renovation options.",
       },
       {
         id: "D1",
@@ -107,13 +117,13 @@ export const phases: { title: string; steps: WorkflowStep[] }[] = [
         marker: "decision",
       },
       {
-        id: "C2",
+        id: "2.2",
         title: "Specialist assessments",
         description: "Complete any required assessments. Use the findings to update the preferred scenario and its cost estimate.",
         marker: "conditional",
       },
       {
-        id: "2.2",
+        id: "2.3",
         title: "Plan the finances",
         description: "Estimate the total cost and the cost for each household. Check how the costs affect savings and monthly owner payments.",
       },
@@ -124,7 +134,7 @@ export const phases: { title: string; steps: WorkflowStep[] }[] = [
         marker: "mixed",
       },
       {
-        id: "2.3",
+        id: "2.4",
         title: "Specify the plan",
         description: "List the work to be done and set the technical requirements. Prepare the proposal for the owners meeting.",
       },
@@ -149,8 +159,8 @@ export const phases: { title: string; steps: WorkflowStep[] }[] = [
         description: "Check if the VvE needs permits or changes to the deed of division. Apply for permits and arrange any legal steps you need.",
       },
       {
-        id: "C1",
-        title: "If applicable",
+        id: "3.4",
+        title: "Confirm additional approvals",
         description: "Get any required loan approval (3.2). If the project requires a change to the deed of division, follow the legal steps (3.3).",
         marker: "conditional",
       },
@@ -178,7 +188,7 @@ export const phases: { title: string; steps: WorkflowStep[] }[] = [
       {
         id: "4.3",
         title: "Use and evaluate",
-        description: "Check how the renovated building performs and ask residents for feedback. Update the long-term maintenance plan.",
+        description: "Check how the renovated building performs and ask residents for feedback. Update the multi-year maintenance plan (MJOP).",
       },
     ],
   },
@@ -213,5 +223,12 @@ export const initialProject: ProjectState = {
 
 export function nextStep(completed: StepId[]) {
   return feasibilitySteps.find((step) => !completed.includes(step.id));
+}
+
+export function nextWorkflowStep(assessmentComplete: boolean, completed: StepId[]) {
+  const studyComplete = assessmentComplete && feasibilitySteps.every(step => completed.includes(step.id));
+  return phases.flatMap(phase => phase.steps).find(step =>
+    step.id === "1.3" ? !assessmentComplete : step.id === "2.1" ? !studyComplete : !step.completed
+  );
 }
 

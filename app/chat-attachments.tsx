@@ -14,7 +14,7 @@ function AttachmentCard({ file, onPreview, onRemove, disabled }: { file: ChatAtt
   return <li className={"chat-file-card" + (image ? " has-image" : "")}>
     {image && !unavailable ? <button className="chat-image-button" type="button" aria-label={"Enlarge " + file.name} onClick={onPreview}><img src={image} alt={file.name} loading="lazy" onError={() => setUnavailable(true)} /></button>
       : <span className="chat-file-badge" aria-hidden="true">{extension}</span>}
-    <div className="chat-file-info"><strong title={file.name}>{name}</strong><span>{[extension, fileSize(file.bytes)].filter(Boolean).join(" · ")}{unavailable && " · Preview unavailable"}{file.truncated && " · Partial reading"}</span></div>
+    <div className="chat-file-info"><strong title={file.name}>{name}</strong><span>{[extension, fileSize(file.bytes)].filter(Boolean).join(" · ")}{unavailable && " · Preview unavailable"}{file.truncated && " · Partial reading"}</span>{!image && Number.isInteger(file.characters) && file.characters! >= 0 && <small>{file.characters!.toLocaleString("en-US")} text characters</small>}</div>
     {onRemove && <button className="chat-file-remove" type="button" aria-label={"Remove " + file.name} title="Remove attachment" disabled={disabled} onClick={onRemove}>×</button>}
   </li>;
 }

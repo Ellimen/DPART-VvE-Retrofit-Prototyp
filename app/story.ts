@@ -81,9 +81,9 @@ export const baselineDocuments = [
 ] as const;
 
 export const guidance: Record<StepId, string> = {
-  "2.1.1": "Read the building assessment, maintenance plan and energy advice. Check which findings are supported and what the board still needs to know.",
+  "2.1.1": "Read the building assessment, any available multi-year maintenance plan (MJOP) and energy advice. Check which findings are supported and what the board still needs to know.",
   "2.1.2": "Use the scheduled roof work to define three packages that differ in scope, cost and how much heat loss they could address.",
-  "2.1.3": "Record what appears feasible for each package and identify the specialist checks to take forward in C2, where needed after D2.",
+  "2.1.3": "Record what appears feasible for each package and identify the specialist checks to take forward in 2.2, where needed after D2.",
   "2.1.4": "Compare the additional investment and annual heating savings on the same baseline. Keep the estimates as ranges.",
   "2.1.5": "Summarise the options, the trade-offs and the open checks. State clearly what owners are being asked to decide at D2.",
 };

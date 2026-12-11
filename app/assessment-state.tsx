@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import type { Assessment } from "../lib/assessment-model";
+import type { Assessment, MjopAvailability } from "../lib/assessment-model";
 
 function useBuildingRecord() {
   const [record, setRecord] = useState<Assessment | null>(null);
@@ -12,6 +12,34 @@ function useBuildingRecord() {
   const [savedMessage, setSavedMessage] = useState("");
   const [assessmentComplete, setAssessmentComplete] = useState(false);
   const completionVersion = useRef(0);
+  const [mjopAvailability, setMjopAvailability] = useState<MjopAvailability | null>(null);
+  const [mjopLoading, setMjopLoading] = useState(true);
+  const [mjopSaving, setMjopSaving] = useState(false);
+  const [mjopError, setMjopError] = useState("");
+  useEffect(() => {
+    if (!record) return;
+    const controller = new AbortController();
+    setMjopLoading(true);
+    void fetch("/api/assessment/mjop", { cache: "no-store", signal: controller.signal }).then(async response => {
+      if (!response.ok) throw Error("Could not load your MJOP answer.");
+      const result = await response.json();
+      if (!controller.signal.aborted) { setMjopAvailability(result.answer); setMjopError(""); }
+    }).catch(() => { if (!controller.signal.aborted) setMjopError("Could not load your MJOP answer. Reload to try again."); })
+      .finally(() => { if (!controller.signal.aborted) setMjopLoading(false); });
+    return () => controller.abort();
+  }, [record?.building.revision]);
+
+  async function answerMjop(answer: MjopAvailability) {
+    setMjopSaving(true); setMjopError("");
+    try {
+      const response = await fetch("/api/assessment/mjop", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ answer }) });
+      const result = await response.json();
+      if (!response.ok) throw Error(result.error);
+      setMjopAvailability(result.answer);
+      return true;
+    } catch (problem) { setMjopError(problem instanceof Error ? problem.message : "Could not save your MJOP answer."); return false; }
+    finally { setMjopSaving(false); }
+  }
   const dirty = Boolean(draft && record && JSON.stringify(draft) !== JSON.stringify(record));
 
   const reload = useCallback(async () => {
@@ -88,7 +116,7 @@ function useBuildingRecord() {
     } catch (error) { setError(error instanceof Error ? error.message : "Could not complete 1.3."); }
     finally { setSaving(false); }
   }
-  return { record, draft, setDraft, loading, saving, error, savedMessage, dirty, reload, save, discard, saveChatChanges, assessmentComplete, completeAssessment };
+  return { mjopAvailability, mjopLoading, mjopSaving, mjopError, answerMjop, record, draft, setDraft, loading, saving, error, savedMessage, dirty, reload, save, discard, saveChatChanges, assessmentComplete, completeAssessment };
 }
 
 const AssessmentContext = createContext<ReturnType<typeof useBuildingRecord> | null>(null);

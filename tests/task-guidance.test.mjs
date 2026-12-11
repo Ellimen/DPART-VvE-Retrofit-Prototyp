@@ -27,19 +27,23 @@ test("guidance is generated from current saved data, task progress and explicitl
   const generated = await first.json(); assert.ok(generated.todo);
   await post(request()); assert.equal(calls.length, 1, "same-state cache avoids generating repeatedly");
   const db = openAssessmentDatabase(); const saved = db.read(); saved.building.name = "My VvE"; db.save(saved); db.close();
-  await post(request({ view: "feasibility-1", completed: ["2.1.1"] }));
+  const feasibility = await post(request({ view: "feasibility-1", completed: [] }));
+  assert.match((await feasibility.json()).todo, /Review the saved building information/);
   await post(request({ dirty: true, draftSummary: "Unsaved roof insulation changed to 120 mm." }));
   const contexts = calls.map(body => JSON.parse(body.messages[1].content));
   assert.equal(contexts[0].saved.building.name, "");
   assert.equal(contexts[1].saved.building.name, "My VvE");
-  assert.equal(contexts[1].currentStepMarkedComplete, true);
-  assert.match(contexts[2].unsavedDraft, /120 mm/);
-  assert.equal(contexts[2].unsavedChanges, true);
+  assert.equal(contexts[1].currentStepMarkedComplete, false);
+  assert.match(contexts[1].unsavedDraft, /120 mm/);
+  assert.equal(contexts[1].unsavedChanges, true);
   assert.match(calls[0].messages[0].content, /Netherlands/);
   assert.match(calls[0].messages[0].content, /clear English/);
   assert.equal(calls[0].think, false);
   assert.equal(contexts[0].step.id, "1.3");
-  assert.equal(contexts[1].step.id, "2.1.1");
+  assert.equal(contexts[1].step.id, "1.3");
+  assert.ok(!contexts[0].saved.completionChecks.some(check => check.id === "maintenance"));
+  assert.deepEqual(contexts[0].saved.completionChecks.find(check => check.id === "energy").missing, ["An energy consumption record"]);
+  assert.match(calls[0].messages[0].content, /All sources are optional/);
 });
 
 test("unavailable, incomplete and remote guidance produces an error instead of a static AI task", async () => {
@@ -52,11 +56,21 @@ test("unavailable, incomplete and remote guidance produces an error instead of a
   assert.equal((await post(new Request("http://localhost/api/guidance", { method: "POST", headers: { "sec-fetch-site": "cross-site" }, body: "{}" }))).status, 403);
 });
 
-test("the step helper renders the current to-do and a direct contextual question field", async () => {
+test("step guidance supplies one shared slot for the actual chat", async () => {
   const { TaskAssistantCard } = await modules.load("app/task-assistant.tsx");
-  const html = renderToStaticMarkup(h(TaskAssistantCard, { todo: "Check and save the roof insulation entry.", busy: false, error: "", manual: false, disabled: false, question: "Why is this needed?", onQuestion() {}, onSubmit() {}, onRefresh() {}, onOpen() {} }));
+  const html = renderToStaticMarkup(h(TaskAssistantCard, { todo: "Check and save the roof insulation entry.", busy: false, error: "", disabled: false, onRefresh() {}, expanded: false, onToggleConversation() {} }));
   assert.match(html, /Check and save the roof insulation entry/);
-  assert.match(html, /Ask Mr VvE about this step/);
-  assert.match(html, /Open chat/); assert.doesNotMatch(html, /Simulated AI/);
+  assert.match(html, /class="step-chat-slot"/);
+  assert.match(html, /class="assistant-disclosure"[^>]*aria-expanded="false"[^>]*aria-controls="step-chat-log"/);
+  assert.doesNotMatch(html, /step-question|task-assistant-question/); assert.doesNotMatch(html, /Simulated AI/);
   const db = openAssessmentDatabase(); try { assert.ok(draftTaskSummary(db.read()).length < 12001); } finally { db.close(); }
+});
+
+test("overview guidance accepts both screens and uses saved progress without inventing model tasks", async () => {
+  const post = createTaskGuidance({ fetcher: async () => { throw Error("No model call expected for overview progress"); } });
+  for (const view of ["workflow", "feasibility"]) {
+    const response = await post(request({ view }));
+    assert.equal(response.status, 200);
+    assert.match((await response.json()).todo, /1.3/);
+  }
 });

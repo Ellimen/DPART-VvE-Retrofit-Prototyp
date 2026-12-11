@@ -206,6 +206,7 @@ export async function uploadChatDocument(request: Request, options: LocalImportO
     }
     const bytes = await readChatBody(request, maxChatFileBytes);
     if (!bytes.length) throw new ImportError("Choose a non-empty document.", 400);
+    const byteLength = bytes.length;
 
     const image = (imageExtensions as readonly string[]).includes(extension);
     const extracted = image ? await readChatImage(name, bytes, request.signal, options)
@@ -213,7 +214,7 @@ export async function uploadChatDocument(request: Request, options: LocalImportO
         : extension === ".docx" ? wordSections(bytes) : workbookSections(bytes));
     request.signal.throwIfAborted();
     const documentId = storeDocument(name, extracted.text);
-    return Response.json({ ...extracted, text: extracted.text.slice(0, 2000), documentId, characters: extracted.text.length, bytes: bytes.length, ...(image ? storeChatImage(name, bytes) : {}) }, { headers });
+    return Response.json({ ...extracted, text: extracted.text.slice(0, 2000), documentId, characters: extracted.text.length, bytes: byteLength, ...(image ? storeChatImage(name, bytes) : {}) }, { headers });
   } catch (error) {
     if (request.signal.aborted) return Response.json({ error: "Reading the document was stopped." }, { status: 499, headers });
     if (error instanceof ChatBodyLimitError) return Response.json({ error: "Each document must be 25 MB or smaller." }, { status: 413, headers });

@@ -1,0 +1,226 @@
+/* One place for current-step guidance, open checks and the actual chat composer. */
+.step-chat-slot { min-width:0; }
+.task-assistant .vivi-inline { display:block; width:100%; min-height:0; margin:0; padding:0; flex:none; }
+.task-assistant .vivi-inline .chat-layout { display:block; min-height:0; }
+.task-assistant .vivi-inline .chat-history { display:none; }
+.task-assistant .vivi-inline .chat-conversation { display:block; height:auto; min-height:0; padding:0; border:0; background:transparent; box-shadow:none; }
+.task-assistant .vivi-inline .chat-log { min-height:120px; max-height:min(420px,45dvh); overflow:auto; padding:10px 0; margin:0; }
+.task-assistant .vivi-inline .chat-log[hidden] { display:none; }
+.task-assistant .vivi-inline .chat-composer { padding-top:0; }
+.task-assistant .vivi-inline .chat-empty { padding:12px 0; }
+.inline-chat-toolbar { display:flex; justify-content:flex-end; gap:12px; margin:5px 0 8px; font-size:12px; }
+.assistant-disclosure { flex:none; align-self:flex-start; margin-top:5px; padding:4px; background:transparent; color:var(--accent); border:0; border-radius:4px; cursor:pointer; }
+.assistant-disclosure .icon { width:18px; height:18px; transform:rotate(-90deg); }
+.assistant-disclosure[aria-expanded="true"] .icon { transform:rotate(0); }
+.inline-chat-toolbar button { font-size:12px; }
+.task-assistant .completion-actions { margin:8px 0; }
+.task-assistant .assessment-completion { margin:8px 0 12px; }
+.task-assistant .completion-actions li { padding:10px 12px; }
+.task-assistant .vivi-inline .chat-form > label { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0,0,0,0); }
+.task-assistant .vivi-inline .chat-status:empty { display:none; }
+.chat-action-buttons { display:flex; justify-content:flex-end; align-items:stretch; gap:8px; flex-wrap:wrap; }
+.chat-action-buttons > button { margin:0; }
+.chat-send-controls .chat-web-toggle { align-self:flex-end; }
+.mjop-import > summary { display:flex; align-items:center; gap:8px; cursor:pointer; list-style:none; }
+.mjop-import > summary > .import-disclosure-arrow { flex:none; width:18px; height:18px; transform:rotate(-90deg); }
+.mjop-import[open] > summary > .import-disclosure-arrow { transform:rotate(0); }
+.mjop-import > summary::-webkit-details-marker { display:none; }
+.mjop-import > summary .section-title { margin:0; }
+.mjop-import-content > p { max-width:85ch; }
+.field-hint { font-size:.8125rem; line-height:1.45; margin:5px 0 0; }
+.feasibility-overview { display:grid; gap:18px; padding-left:22px; }
+.feasibility-overview li > .muted { display:block; font-size:.875rem; margin-top:4px; }
+.feasibility-scenario { border:1px solid var(--line); border-radius:10px; margin:14px 0; overflow:hidden; }
+.feasibility-scenario > summary { display:flex; align-items:center; justify-content:space-between; gap:14px; padding:16px; cursor:pointer; list-style:none; background:var(--phase-soft,#edf4fa); }
+.feasibility-scenario > summary::-webkit-details-marker { display:none; }
+.feasibility-scenario > summary small { display:block; color:var(--muted); margin-top:4px; }
+.feasibility-scenario[open] > summary > .icon { transform:rotate(180deg); }
+.feasibility-scenario > .assessment-fields { padding:18px; }
+.component-checklist { border:1px solid var(--line); border-radius:8px; padding:14px; }
+.component-checklist label,.feasibility-confirm { display:flex; align-items:flex-start; gap:8px; margin:8px 0; }
+.component-checklist input,.feasibility-confirm input { flex:none; margin-top:5px; }
+.decision-brief-preview { white-space:pre-wrap; overflow-wrap:anywhere; padding:16px; font-family:inherit; font-size:.875rem; }
+.task-assistant { scroll-margin-top:110px; }
+.optional-fields { min-width:0; margin:8px 0; border-top:1px solid var(--line); }
+.optional-fields > summary { display:flex; align-items:center; gap:8px; padding:10px 0; cursor:pointer; font-size:.875rem; font-weight:600; color:var(--accent); list-style:none; }
+.optional-fields > summary::-webkit-details-marker { display:none; }
+.optional-fields > summary > .icon:last-child { margin-left:auto; width:16px; height:16px; }
+.optional-fields[open] > summary > .icon:last-child { transform:rotate(180deg); }
+.optional-fields > .assessment-fields { padding:8px 0 12px; }
+.proposal-heading-actions,.proposal-footer-actions { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+.proposal-footer-actions { justify-content:space-between; margin-top:18px; }
+.proposal-choice-hint { color:var(--muted); font-size:.8125rem; }
+.step-navigation { display:flex; justify-content:space-between; align-items:center; gap:16px; margin:0 0 18px; }
+.assessment-toolbar { position:static; }
+.proposal-alternatives { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); gap:12px; padding:12px; background:var(--phase-soft,#edf4fa); border-radius:10px; margin:10px 0; }
+.proposal-alternatives > .import-candidate { min-width:0; border:1px solid var(--line); border-radius:8px; background:white; padding:14px; }
+.proposal-alternatives .import-choice { flex-wrap:wrap; }
+.proposal-compact .proposal-value { display:block; overflow:visible; max-height:none; -webkit-line-clamp:unset; white-space:normal; }
+@media(max-width:600px) {
+  .vivi-chat .chat-input { flex-wrap:wrap; }
+  .vivi-chat .chat-input textarea { flex-basis:100%; }
+  .vivi-chat .chat-send-controls { width:100%; }
+  .step-navigation { flex-wrap:wrap; }
+  .step-navigation > * { flex:1; text-align:center; }
+  .proposal-alternatives { grid-template-columns:minmax(0,1fr); padding:8px; }
+  .task-assistant .vivi-inline .chat-log { max-height:50dvh; }
+}
+
+/* Keep step guidance compact; its conversation is separate from the main chat. */
+.task-assistant { padding:12px 14px; gap:10px; margin-bottom:18px; }
+.task-assistant-avatar { width:32px; height:37px; border-radius:9px; font-size:16px; }
+.task-assistant-avatar span { font-size:8px; }
+.task-assistant h2 { font-size:14px; }
+.task-assistant-todo { font-size:14px; line-height:1.45; margin:3px 0 8px; }
+.step-prompt-suggestions { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0; }
+.step-prompt-suggestions > button { padding:5px 9px; font-size:.75rem; line-height:1.35; text-align:left; }
+.task-assistant .vivi-inline .chat-input { display:grid; grid-template-columns:minmax(0,1fr) 112px; align-items:start; gap:8px; }
+.task-assistant .vivi-inline .chat-input textarea { box-sizing:border-box; width:100%; min-width:0; height:74px; min-height:74px; padding:9px 11px; font-size:14px; resize:vertical; border:1px solid var(--line); border-radius:9px; background:var(--paper); }
+.task-assistant .vivi-inline .chat-send-controls { display:grid; grid-template-rows:74px auto; width:112px; gap:4px; }
+.task-assistant .vivi-inline .chat-action-buttons { display:grid; grid-template-rows:repeat(2,minmax(0,1fr)); gap:4px; }
+.task-assistant .vivi-inline .chat-action-buttons > button { padding:4px 8px; min-height:0; line-height:1.15; font-size:12px; }
+.task-assistant .vivi-inline .chat-web-toggle { font-size:10px; font-weight:400; margin:0; justify-self:end; }
+.task-assistant .vivi-inline .message { font-size:14px; line-height:1.5; }
+.feasibility-grid.feasibility-single { display:block; }
+.step-about { margin:0 0 14px; font-size:.875rem; }
+.step-about > summary { cursor:pointer; color:var(--accent); }
+.step-explanation { display:grid; gap:10px; margin:14px 0 6px; font-size:.875rem; }
+.step-explanation dt { font-weight:700; }
+.step-explanation dd { margin:2px 0 0; color:var(--muted); line-height:1.5; max-width:95ch; }
+.building-summary .summary-section { border-top:1px solid var(--line); margin-top:20px; padding-top:16px; }
+.building-summary h3 { font-size:1.05rem; margin-bottom:8px; }
+.building-summary h3 small { font-size:.85rem; font-weight:400; }
+.summary-component { border:1px solid var(--line); border-radius:10px; padding:14px 16px; margin:12px 0; }
+.summary-component-heading { display:flex; gap:10px; align-items:flex-start; }
+.summary-component-heading .icon { flex:none; margin-top:3px; color:var(--accent); }
+.summary-component h4,.summary-component-heading p { margin:0 0 5px; }
+.summary-component h4 { font-size:.95rem; }
+.summary-maintenance { margin-top:10px; }
+.summary-maintenance h4 { font-size:.875rem; }
+.summary-maintenance > details,.summary-extra { margin:10px 0 0; font-size:.875rem; }
+.summary-maintenance summary,.summary-extra summary,.summary-source summary { cursor:pointer; }
+.summary-work { list-style:none; padding:0; margin:6px 0 12px; }
+.summary-work > li { display:grid; gap:3px; padding:7px 0; border-top:1px solid var(--line); font-size:.875rem; }
+.summary-work small,.summary-extra small { display:block; color:var(--muted); }
+.summary-checks { font-size:.875rem; margin:8px 0; padding:8px 10px; background:var(--phase-soft,#edf4fa); border-radius:7px; }
+.summary-checks ul { padding-left:18px; margin:3px 0 0; }
+.summary-energy { padding-left:18px; font-size:.875rem; }
+.summary-energy li { margin:8px 0; }
+.summary-energy span { display:block; }
+.summary-source { font-size:.8125rem; color:var(--muted); margin:7px 0; }
+.review-confirmation { margin-top:22px; border-top:1px solid var(--line); padding-top:18px; }
+.review-confirmation h3 { font-size:1rem; }
+@media(max-width:600px) { .task-assistant .vivi-inline .chat-input { grid-template-columns:minmax(0,1fr) 88px; } .task-assistant .vivi-inline .chat-send-controls { width:88px; } .task-assistant .vivi-inline .chat-web-toggle { font-size:9px; } }
+
+/* A compact study overview with saved outputs and a clear next action. */
+.feasibility-dashboard { display:grid; gap:18px; }
+.feasibility-progress-heading { display:flex; align-items:center; justify-content:space-between; gap:20px; }
+.feasibility-progress-heading h2 { margin:5px 0; font-size:clamp(1.2rem,2vw,1.6rem); }
+.feasibility-progress-heading p { margin:5px 0; }
+.feasibility-progress-heading .primary { flex:none; }
+.feasibility-progress-count { display:flex; justify-content:space-between; gap:16px; font-size:.875rem; margin:20px 0 8px; }
+.feasibility-progress progress { display:block; width:100%; height:9px; accent-color:var(--accent); border:0; border-radius:8px; overflow:hidden; background:var(--line); }
+.feasibility-progress progress::-webkit-progress-bar { background:var(--line); }
+.feasibility-progress progress::-webkit-progress-value { background:var(--accent); border-radius:8px; }
+.feasibility-stage-cards { display:grid; grid-template-columns:minmax(0,1fr); gap:34px; padding:0; margin:0; list-style:none; }
+.feasibility-stage-card { position:relative; margin:0; padding:20px; min-width:0; }
+.feasibility-stage-card.is-complete { border-top:3px solid var(--accent); padding-top:18px; }
+.feasibility-stage-status { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:12px; }
+.feasibility-stage-id { color:var(--accent); font-weight:750; font-size:.875rem; }
+.feasibility-stage-status .status { display:inline-flex; align-items:center; gap:5px; font-size:.75rem; background:var(--green); color:var(--accent); padding:4px 8px; border-radius:20px; }
+.feasibility-stage-status .icon { width:14px; height:14px; }
+.feasibility-stage-link { display:flex; align-items:flex-start; gap:10px; text-decoration:none; }
+.feasibility-stage-link h3 { font-size:1.05rem; line-height:1.45; margin:0; }
+.feasibility-stage-link > .icon { flex:none; color:var(--accent); margin-top:3px; }
+.feasibility-stage-link > span { margin-left:auto; }
+.feasibility-stage-output { font-size:.875rem; margin:12px 0 0; }
+.feasibility-stage-next { font-size:.8125rem; line-height:1.5; margin:8px 0 0; }
+.feasibility-stage-card .step-about { margin-bottom:0; font-size:.8125rem; }
+
+/* Arrows indicate sequence; navigation links remain inside the step cards. */
+.flow-arrow { display:flex; align-items:center; justify-content:center; color:#576b68; pointer-events:none; }
+.flow-arrow .icon { width:22px; height:26px; }
+.feasibility-step-connector { position:absolute; inset:auto 0 -31px; height:26px; }
+.phase-grid { gap:34px; }
+.workflow-phase { min-width:0; position:relative; }
+.workflow-phase > .phase { height:100%; }
+.phase-connector { position:absolute; top:42px; right:-31px; width:26px; height:26px; transform:rotate(-90deg); }
+.phase ol.workflow-steps { display:flex; flex-direction:column; gap:30px; padding:14px 10px; }
+.phase .workflow-steps > li { position:relative; margin:0; padding:0; border:0; }
+.phase .workflow-steps > li.workflow-next { padding:9px 8px; border:1px solid #d5dadf; border-radius:8px; background:#f0f2f4; }
+.workflow-step-connector { position:absolute; inset:auto 0 -28px; height:26px; }
+.phase .workflow-steps .workflow-description { padding:0 6px; }
+.workflow-task-link > .workflow-completed { margin-left:auto; }
+.workflow-completed { display:inline-flex; align-items:center; justify-content:center; width:18px; height:18px; color:var(--accent); flex:none; }
+.workflow-kind.marker { display:inline-flex; align-items:center; gap:5px; white-space:normal; margin-bottom:5px; font-size:.75rem; }
+.workflow-kind .icon,.workflow-legend .icon { width:16px; height:16px; }
+.workflow-legend .marker { display:inline-flex; align-items:center; gap:6px; }
+@media(max-width:1050px) {
+  .phase-grid { grid-template-columns:minmax(0,1fr); }
+  .phase-connector { top:auto; right:0; left:0; bottom:-31px; width:auto; transform:none; }
+  .workflow-phase > .phase { height:auto; }
+}
+
+/* The review uses the same category vocabulary as the 1.3 editor. */
+.building-review-layout { display:grid; grid-template-columns:210px minmax(0,1fr); align-items:start; gap:24px; margin-top:20px; }
+.summary-navigation { top:105px; }
+.summary-navigation > div > button { width:100%; }
+.summary-navigation .count-badge { margin-left:auto; }
+.summary-navigation .assessment-subgroups { margin-block:8px; }
+.summary-panel { min-width:0; }
+.summary-panel > .building-facts { margin-top:0; }
+.summary-panel > .summary-section:first-child { margin-top:0; padding-top:0; border-top:0; }
+.summary-record-counts { display:flex; flex-wrap:wrap; gap:10px; margin-top:18px; }
+.summary-record-counts button { font-size:.875rem; }
+details.summary-component { padding:0; overflow:hidden; }
+details.summary-component > summary { cursor:pointer; padding:16px; list-style:none; }
+details.summary-component > summary::-webkit-details-marker { display:none; }
+.summary-component-heading > .summary-component-title { min-width:0; flex:1; }
+.summary-component-title > strong,.summary-component-title > span { display:block; margin-bottom:5px; }
+.summary-component-title > strong { font-size:.95rem; }
+.summary-component-heading small { display:block; color:var(--muted); font-size:.75rem; }
+.summary-component-heading > .icon:last-child { width:17px; height:17px; transform:rotate(-90deg); }
+.summary-component[open] > summary { background:var(--phase-soft,#edf4fa); }
+.summary-component[open] > summary > .icon:last-child { transform:none; }
+.summary-component-body { padding:10px 16px 16px; }
+@media(max-width:900px) {
+  .building-review-layout { grid-template-columns:minmax(0,1fr); gap:16px; }
+  .summary-navigation { position:static; }
+  .summary-navigation > div { flex:1 1 160px; }
+  .summary-navigation > div:has(.assessment-subgroups) { flex-basis:100%; }
+  .summary-navigation .assessment-subgroups { display:grid; grid-template-columns:repeat(auto-fit,minmax(135px,1fr)); }
+}
+@media(max-width:650px) {
+  .feasibility-progress-heading { align-items:flex-start; flex-direction:column; }
+  .feasibility-stage-cards { grid-template-columns:minmax(0,1fr); }
+  .feasibility-stage-card { padding:16px; }
+  .feasibility-stage-card.is-complete { padding-top:14px; }
+}
+
+/* Traffic-light ratings keep the score and its meaning in one labelled unit. */
+.rating-tone-green { --rating-foreground:#166534; --rating-background:#eaf6ed; --rating-border:#a4cdb0; }
+.rating-tone-amber { --rating-foreground:#805300; --rating-background:#fff4d6; --rating-border:#d7bd75; }
+.rating-tone-red { --rating-foreground:#9b2c2c; --rating-background:#fdecea; --rating-border:#d7a09b; }
+.rating-tone-unknown { --rating-foreground:#596768; --rating-background:#eef1f1; --rating-border:#ccd4d4; }
+.rating-badge { display:inline-flex; align-items:center; gap:6px; max-width:100%; vertical-align:middle; padding:3px 8px; border:1px solid var(--rating-border); border-radius:7px; color:var(--rating-foreground); background-color:var(--rating-background); font-size:.8125rem; font-weight:650; line-height:1.45; }
+.rating-dot { display:inline-block; flex:none; width:7px; height:7px; border-radius:50%; background-color:currentColor; }
+.assessment-field .rating-select { color:var(--rating-foreground); background-color:var(--rating-background); border-color:var(--rating-border); border-left-width:4px; font-weight:650; }
+.rating-select option { color:var(--rating-foreground); background-color:var(--rating-background); }
+.rating-badge.rating-inline { padding:0; border:0; border-radius:0; background-color:transparent; font:inherit; font-weight:400; line-height:inherit; vertical-align:baseline; gap:5px; }
+.rating-badge[data-rating="condition"],.assessment-field .rating-select[data-rating="condition"] { font-weight:400; }
+.component-meta { margin-right:8px; }
+.component-work-summary { display:block; margin-top:7px; color:var(--ink); font-size:.8125rem; font-weight:600; }
+.summary-component-heading .component-work-summary { color:var(--ink); font-weight:400; }
+.summary-component-title > .summary-upcoming-work { display:flex; align-items:baseline; gap:8px; margin:5px 0 0; color:var(--ink); font-size:.8125rem; font-weight:400; }
+.summary-upcoming-label { flex:none; color:var(--muted); }
+.summary-upcoming-items { min-width:0; display:grid; gap:3px; }
+.summary-upcoming-item { display:flex; align-items:baseline; gap:7px; line-height:1.45; }
+.summary-upcoming-item > span:first-child { flex:none; color:var(--muted); font-variant-numeric:tabular-nums; }
+.summary-upcoming-item > span:last-child { min-width:0; overflow-wrap:anywhere; }
+.summary-component[open] .summary-upcoming-work { display:none; }
+.summary-component-header { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px 16px; }
+.building-summary .summary-component-header h3 { margin:0; flex:1; min-width:0; }
+.summary-component-tools { display:flex; flex:none; margin:0; }
+.summary-component-tools label { display:block; font-size:.8125rem; color:var(--muted); }
+.summary-component-tools select { width:auto; max-width:100%; min-height:36px; padding:6px 30px 6px 10px; border:1px solid var(--line); border-radius:7px; color:var(--ink); background-color:var(--paper,#fff); font:inherit; }
+@media(max-width:650px) { .summary-component-tools,.summary-component-tools label { width:100%; } }
