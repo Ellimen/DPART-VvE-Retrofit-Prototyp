@@ -22,7 +22,7 @@ export const feasibilityGuide: Record<StepId, { purpose: string; goal: string; n
   "2.1.4": {
     purpose: "Compare the likely investment and energy benefit on the same basis before choosing an option for further study.",
     goal: "An indicative comparison showing ranges, assumptions and unresolved estimates. Generation and savings remain distinct.",
-    needs: "The technically screened scenarios, indicative prices or advice, and a stated energy scope. The estimate editor shows recorded future maintenance for linked components from 1.3 as a cost reference. Check which work the scenario would actually replace at comparable timing and scope; amounts are not automatically deducted. Component links and maintenance sources remain optional. A known annual kWh baseline allows savings percentages; unknown figures may stay empty with an explanation.",
+    needs: "The technically screened scenarios, indicative prices or advice, and a stated energy scope. Record whether each amount is total investment or additional investment; align that basis before comparing options. The estimate editor shows recorded future maintenance for linked components from 1.3 as a cost reference. Check which work the scenario would actually replace at comparable timing and scope; amounts are not automatically deducted. Component links and maintenance sources remain optional. A known annual kWh baseline allows savings percentages; unknown figures may stay empty with an explanation.",
     finish: "State the energy scope and add ranges or explain missing estimates for each remaining option. Save the comparison, then complete 2.1.4 after the earlier steps.",
   },
   "2.1.5": {

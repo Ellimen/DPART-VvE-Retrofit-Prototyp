@@ -75,7 +75,7 @@ test("the actual 2.1.4 editor displays linked maintenance before the extra inves
   try {
     const { Feasibility } = await modules.load("app/feasibility.tsx");
     const html = renderToStaticMarkup(h(Feasibility, { view: "feasibility-4", state: { completed: [], detail: "compact", delivery: "auto" } }));
-    assert.ok(html.indexOf("Already planned maintenance") < html.indexOf("Additional investment"));
+    assert.ok(html.indexOf("Already planned maintenance") < html.indexOf("Investment — low (EUR)"));
     assert.match(html, /value="12000"/); assert.match(html, /value="18000"/);
     assert.match(html, /unassigned-maintenance-costs/);
     assert.doesNotMatch(html, /class="secondary upcoming-work-filter"/);

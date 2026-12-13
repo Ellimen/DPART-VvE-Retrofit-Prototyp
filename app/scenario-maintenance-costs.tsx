@@ -12,7 +12,7 @@ function MaintenanceFilter({ active, onToggle }: { active: boolean; onToggle: ()
   return <label className="maintenance-work-filter"><input type="checkbox" checked={active} onChange={onToggle} />Only upcoming work</label>;
 }
 
-export function ScenarioMaintenanceCosts({ building, componentIds, detailed, upcomingOnly = !detailed, onToggleUpcoming, fromYear = maintenanceReferenceYear() }: { building: Assessment | null; componentIds: string[]; detailed: boolean; upcomingOnly?: boolean; onToggleUpcoming?: () => void; fromYear?: number }) {
+export function ScenarioMaintenanceCosts({ building, componentIds, detailed, upcomingOnly = !detailed, onToggleUpcoming, costBasis = "Additional investment", fromYear = maintenanceReferenceYear() }: { building: Assessment | null; componentIds: string[]; detailed: boolean; upcomingOnly?: boolean; onToggleUpcoming?: () => void; costBasis?: string; fromYear?: number }) {
   if (!building) return <p className="field-wide muted" role="status">Loading planned maintenance costs from 1.3.</p>;
   const costs = scenarioMaintenanceCosts(building, componentIds, fromYear);
   const unassigned = building.maintenance.some(row => !row.componentId && (!upcomingOnly || row.year !== null && row.year >= fromYear));
@@ -32,7 +32,7 @@ export function ScenarioMaintenanceCosts({ building, componentIds, detailed, upc
     {costs.missingComponentIds.length > 0 && <p className="muted">{costs.missingComponentIds.length} linked {costs.missingComponentIds.length === 1 ? "component is" : "components are"} no longer recorded. Review the links in 2.1.2.</p>}
     {costs.count > 0 && <>
       {unassigned && <p className="muted"><a href="#unassigned-maintenance-costs">Whole-building and unassigned work</a> is shown separately and is not included in these component totals.</p>}
-      <p className="maintenance-cost-hint">Use this as a reference when estimating additional investment. Check which planned work this scenario would actually replace.</p>
+      <p className="maintenance-cost-hint">{costBasis === "Additional investment" ? "Use this as a reference when estimating additional investment. Check which planned work this scenario would actually replace." : "Compare planned maintenance with the scenario budget. These costs are not automatically deducted."}</p>
       {detailed && <p className="muted">Only recorded entries are shown, without projecting repeat cycles or adjusting prices. Maintenance totals are not automatically deducted from renovation estimates; timing and scope must match.</p>}
     </>}
   </section>;

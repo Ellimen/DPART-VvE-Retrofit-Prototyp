@@ -144,7 +144,7 @@ export function createChatHandlers(options: ChatOptions = {}) {
       let changeReview: Awaited<ReturnType<typeof proposeBuildingChanges>> = null;
       if (data.prepareChanges) {
         try { changeReview = useFeasibilityPlanner(data.messages, data.context?.view)
-          ? await proposeFeasibilityChanges(model, data.messages, data.context?.view ?? "feasibility", signal, options)
+          ? await proposeFeasibilityChanges(model, data.messages, data.context?.view ?? "feasibility", signal, { ...options, evidence: { retrieved, documentIds } })
           : await proposeBuildingChanges(model, data.messages, retrieved, signal, options); }
         catch {
           signal.throwIfAborted();

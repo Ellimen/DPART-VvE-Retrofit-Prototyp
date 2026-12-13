@@ -12,7 +12,7 @@ export function decisionBriefText(building: Assessment, data: FeasibilityData) {
     ...data.scenarios.flatMap(row => [
       `## ${row.title || "Unnamed scenario"}`, row.measures || "Scope not recorded.",
       `Technical status: ${row.technicalStatus}. ${row.technicalFinding}`,
-      `Additional investment: ${range(row.costLow, row.costHigh, "EUR")}. ${row.benefitType}: ${range(row.savingsLow, row.savingsHigh, "kWh/year")}.`,
+      `${row.costBasis ?? "Additional investment"}: ${range(row.costLow, row.costHigh, "EUR")}. ${row.benefitType}: ${range(row.savingsLow, row.savingsHigh, "kWh/year")}.`,
       `Open checks: ${row.specialistCheck || "None recorded"}. Estimate assumptions: ${row.estimateNote || "None recorded"}.`,
       ...(row.source ? [`Source: ${row.source}`] : []),
     ]),
