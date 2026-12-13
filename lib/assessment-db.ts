@@ -153,5 +153,23 @@ export function openAssessmentDatabase(path = process.env.VVE_DATABASE_PATH ?? j
       db.exec("COMMIT"); return complete;
     } catch (error) { db.exec("ROLLBACK"); throw error; }
   }
-  return { read, save, completion, setCompletion, mjopAvailability, setMjopAvailability, close: () => db.close() };
+  function resetDemo() {
+    db.exec("BEGIN IMMEDIATE");
+    try {
+      const empty = emptyAssessment();
+      // Old tabs must not be able to restore a pre-reset record with a stale save.
+      empty.building.revision = read().building.revision + 1;
+      empty.building.updatedAt = new Date().toISOString();
+      const exists = (table: string) => Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(table));
+      for (const table of ["feasibility_component_links", "feasibility_scenarios", "feasibility_completion", "chat_chunks", "chat_pdf_pages", "chat_pdf_documents", "chat_knowledge", "chat_images", "mjop_intake", "workflow_completion"]) {
+        if (exists(table)) db.exec(`DELETE FROM ${table}`);
+      }
+      if (exists("feasibility_projects")) db.exec(`UPDATE feasibility_projects SET revision=revision+1,
+        reviewed_revision=NULL, reviewed=0, review_notes='', baseline_scope='', baseline_kwh=NULL,
+        selected_scenario_id='', decision_reason='', decision_questions='', updated_at=''`);
+      writeRows(empty);
+      db.exec("COMMIT");
+    } catch (error) { db.exec("ROLLBACK"); throw error; }
+  }
+  return { read, save, completion, setCompletion, mjopAvailability, setMjopAvailability, resetDemo, close: () => db.close() };
 }

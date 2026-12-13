@@ -4,6 +4,10 @@ This prototype was developed as part of the DPART research project. It explores 
 
 The project workflow follows the four phases described in the T3 VvE renovation process. The workspace uses the actual saved building record and an editable feasibility study. No example scenarios, costs or energy estimates are inserted into a new project.
 
+## Demo reset
+
+At the bottom of Dashboard, expand **Demo tools** and choose **Reset demo**. A confirmation dialog lists the data to delete; Cancel changes nothing. Confirming deletes saved building information, feasibility scenarios and progress, MJOP intake, uploaded document text/pages, screenshot images and AI memories/change proposals. It also removes this browser's workspace/step chats and preferences, then reloads a blank dashboard. Other tabs in the same browser reload; stale building/feasibility saves are rejected. The server-side workspace is shared across this demo instance, so the confirmation explains that it affects all its users. Other browsers' locally stored conversations are separate. Application code, model configuration and unrelated browser storage are kept.
+
 ## What you can try
 
 Open **Project workflow → 1.3 Assess the building** to enter building details, components and installations, planned maintenance, energy consumption, notes and extra properties. Add a source reference to each item where available. Unknown numerical values stay empty rather than becoming zero. Multiple roofs or installations are separate component records. Components have one visible Category selection; technical types from older imports remain metadata, with incompatible types reset when the category is changed. Linked maintenance inherits its component category. The condition field shows the 1–6 score and short rating; the technical standard remains available through the question mark.

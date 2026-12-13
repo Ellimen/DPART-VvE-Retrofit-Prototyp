@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Assessment, MjopAvailability } from "../lib/assessment-model";
+import { isDemoResetReload } from "../lib/demo-browser";
 
 function useBuildingRecord() {
   const [record, setRecord] = useState<Assessment | null>(null);
@@ -68,7 +69,7 @@ function useBuildingRecord() {
   }, [record?.building.revision]);
   useEffect(() => {
     if (!dirty) return;
-    const beforeUnload = (event: BeforeUnloadEvent) => { event.preventDefault(); };
+    const beforeUnload = (event: BeforeUnloadEvent) => { if (!isDemoResetReload()) event.preventDefault(); };
     window.addEventListener("beforeunload", beforeUnload);
     return () => window.removeEventListener("beforeunload", beforeUnload);
   }, [dirty]);

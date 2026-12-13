@@ -1,0 +1,29 @@
+import { chatStorageKey } from "./chat-model.ts";
+
+export const projectStorageKey = "vve-den-hof-feasibility-v1";
+export const demoResetStorageKey = "vve-demo-reset-v1";
+export const demoResetStartEvent = "vve:demo-reset-start";
+let resetReload = false;
+export const isDemoResetReload = () => resetReload;
+export function reloadAfterDemoReset(location: Pick<Location, "hash" | "reload">) {
+  resetReload = true;
+  location.hash = "#dashboard";
+  location.reload();
+}
+
+export function clearDemoBrowserData(storage: Storage) {
+  const keys = Array.from({ length: storage.length }, (_, index) => storage.key(index));
+  for (const key of keys) if (key === projectStorageKey || key === chatStorageKey || key?.startsWith(chatStorageKey + "-step-")) storage.removeItem(key);
+}
+
+export async function resetDemoFromBrowser(fetcher: typeof fetch, storage: Storage) {
+  const response = await fetcher("/api/demo-reset", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ confirmation: "RESET" }) });
+  const result = await response.json();
+  if (!response.ok || result.reset !== true) throw new Error(result.error || "Could not reset the demo. Try again.");
+  try {
+    clearDemoBrowserData(storage);
+    storage.setItem(demoResetStorageKey, crypto.randomUUID());
+  } catch {
+    throw new Error("Saved demo data was deleted, but this browser's chats and settings could not be cleared. Allow browser storage and try Reset demo again.");
+  }
+}

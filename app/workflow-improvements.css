@@ -248,3 +248,9 @@ details.summary-component > summary::-webkit-details-marker { display:none; }
 .summary-component-header > h2 { margin:0; }
 .upcoming-work-filter { min-height:36px; padding:6px 10px; font-size:.8125rem; white-space:nowrap; }
 .upcoming-work-filter[aria-pressed="true"] { color:var(--accent); background:var(--green); border-color:var(--accent); }
+.demo-tools { margin-top:32px; color:var(--muted); font-size:.75rem; }
+.demo-tools > summary { width:fit-content; cursor:pointer; }
+.demo-tools > button { margin-top:10px; font-size:inherit; }
+.demo-reset-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:10px; margin-top:24px; }
+.demo-reset-actions .demo-delete { background:#9b2c2c; border-color:#9b2c2c; }
+.demo-reset-dialog [role="alert"] { color:#9b2c2c; }
