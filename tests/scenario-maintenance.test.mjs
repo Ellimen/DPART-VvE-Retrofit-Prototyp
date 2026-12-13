@@ -78,7 +78,9 @@ test("the actual 2.1.4 editor displays linked maintenance before the extra inves
     assert.ok(html.indexOf("Already planned maintenance") < html.indexOf("Additional investment"));
     assert.match(html, /value="12000"/); assert.match(html, /value="18000"/);
     assert.match(html, /unassigned-maintenance-costs/);
-    assert.match(html, /class="secondary upcoming-work-filter" aria-pressed="true"/);
+    assert.doesNotMatch(html, /class="secondary upcoming-work-filter"/);
+    assert.match(html, /class="maintenance-work-filter"><input type="checkbox" checked=""/);
+    assert.ok(html.indexOf("Only upcoming work") > html.indexOf("Already planned maintenance"));
     assert.deepEqual(data, before);
   } finally { modules.close(); }
 });
@@ -112,5 +114,45 @@ test("the upcoming filter overrides either view without changing future totals o
     const filtered = renderToStaticMarkup(h(ScenarioMaintenanceCosts, { building: undatedOnly, componentIds: ["roof"], detailed: false, upcomingOnly: true, fromYear: 2026 }));
     assert.doesNotMatch(filtered, /href="#unassigned-maintenance-costs"/);
     assert.deepEqual(building, before);
+  } finally { modules.close(); }
+});
+
+test("scenarios without upcoming work get one useful message instead of empty totals and controls", async () => {
+  const building = fixture();
+  building.maintenance = building.maintenance.filter(row => row.componentId === "roof" && (row.year === null || row.year < 2026));
+  const modules = uiModules();
+  try {
+    const { ScenarioMaintenanceCosts } = await modules.load("app/scenario-maintenance-costs.tsx");
+    const props = { building, componentIds: ["roof", "walls"], fromYear: 2026, onToggleUpcoming() {} };
+    const quick = renderToStaticMarkup(h(ScenarioMaintenanceCosts, { ...props, detailed: false }));
+    assert.match(quick, /No upcoming maintenance work or costs were found for the components linked to this scenario/);
+    assert.doesNotMatch(quick, /Known scheduled costs|0 scheduled|maintenance-cost-total|maintenance-work-filter|Only upcoming work|Use this as a reference|Unknown costs|Past roof plan|Undated roof work|maintenance-component-costs/);
+    const detailed = renderToStaticMarkup(h(ScenarioMaintenanceCosts, { ...props, detailed: true }));
+    assert.match(detailed, /No upcoming maintenance work or costs were found/);
+    assert.match(detailed, /Past roof plan/); assert.match(detailed, /Undated roof work/);
+    assert.doesNotMatch(detailed, /Known scheduled costs|0 scheduled|<details[^>]*\sopen(?:[=>\s])/);
+    const noLinks = renderToStaticMarkup(h(ScenarioMaintenanceCosts, { ...props, componentIds: [], detailed: false }));
+    assert.match(noLinks, /No recorded components linked/);
+    assert.doesNotMatch(noLinks, /No upcoming maintenance work or costs were found/);
+    building.maintenance = [];
+    const empty = renderToStaticMarkup(h(ScenarioMaintenanceCosts, { ...props, detailed: true }));
+    assert.doesNotMatch(empty, /maintenance-component-costs|maintenance-cost-total|maintenance-work-filter/);
+  } finally { modules.close(); }
+});
+
+test("future work with missing or zero costs is not confused with no upcoming work", async () => {
+  const building = fixture(), work = building.maintenance[0];
+  building.maintenance = [{ ...work, year: 2026, cost: null }];
+  const modules = uiModules();
+  try {
+    const { ScenarioMaintenanceCosts } = await modules.load("app/scenario-maintenance-costs.tsx");
+    const props = { building, componentIds: ["roof"], fromYear: 2026, detailed: false, onToggleUpcoming() {} };
+    const unknown = renderToStaticMarkup(h(ScenarioMaintenanceCosts, props));
+    assert.match(unknown, /Roof replacement/); assert.match(unknown, /1 without a recorded cost/);
+    assert.doesNotMatch(unknown, /No upcoming maintenance work or costs were found|maintenance-work-filter/);
+    building.maintenance[0].cost = 0;
+    const zero = renderToStaticMarkup(h(ScenarioMaintenanceCosts, props));
+    assert.match(zero, /Known scheduled costs/); assert.match(zero, /<strong>[^<]*0<\/strong>/);
+    assert.doesNotMatch(zero, /No upcoming maintenance work or costs were found|1 without a recorded cost/);
   } finally { modules.close(); }
 });

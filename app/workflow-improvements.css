@@ -40,6 +40,9 @@
 .maintenance-cost-heading,.maintenance-cost-total { display:flex; align-items:baseline; justify-content:space-between; gap:12px; flex-wrap:wrap; }
 .maintenance-cost-heading h3 { display:flex; align-items:center; gap:8px; margin:0; font-size:.95rem; }
 .maintenance-cost-heading > span { font-size:.75rem; }
+.maintenance-work-filter { display:inline-flex; align-items:center; gap:8px; min-height:40px; margin:0; cursor:pointer; font-size:.8125rem; font-weight:400; }
+.maintenance-work-filter input { flex:none; width:18px; height:18px; margin:0; accent-color:var(--accent); cursor:pointer; }
+.scenario-maintenance-costs .maintenance-empty { margin:10px 0 0; }
 .maintenance-cost-total { margin-top:12px; }
 .scenario-maintenance-costs .muted,.maintenance-cost-hint { font-size:.8125rem; line-height:1.5; }
 .maintenance-component-costs { margin-top:8px; border-top:1px solid var(--line); }
