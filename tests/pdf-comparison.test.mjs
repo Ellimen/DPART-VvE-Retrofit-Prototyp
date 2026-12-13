@@ -42,16 +42,16 @@ test("maintenance comparisons use the component association and agree with the A
   const result = applyMjopImport(a, preview, [candidate.id]); assert.deepEqual(result.maintenance, a.maintenance);
 });
 
-test("new and unchecked components change dependent comparisons to the actual Apply destination", () => {
+test("dependent comparisons include required components and never switch scope to whole-building", () => {
   const a = newAssessment(); a.maintenance = [{ id: "whole", componentId: "", action: "Replace roof", year: 2030, cost: 50, cycleYears: 1, source: "Whole building" }];
   const e = empty(); e.components = [component()]; e.maintenance = [work()]; const preview = p(e);
   for (const includeComponent of [false, true]) {
     const selected = includeComponent ? ["components-0", "maintenance-0"] : ["maintenance-0"];
     const candidate = importCandidates(a, preview, false, selected).find(r => r.section === "Maintenance");
     const result = applyMjopImport(a, preview, selected);
-    assert.equal(field(candidate, "Estimated cost").effect, includeComponent ? "Add value" : "Keep current");
-    assert.equal(field(candidate, "Applies to").proposed, includeComponent ? "Garage roof" : "Whole building");
-    assert.equal(result.maintenance.length, includeComponent ? 2 : 1);
+    assert.equal(field(candidate, "Estimated cost").effect, "Add value");
+    assert.equal(field(candidate, "Applies to").proposed, "Garage roof");
+    assert.equal(result.maintenance.length, 2);
   }
 });
 

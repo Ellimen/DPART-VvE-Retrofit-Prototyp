@@ -18,6 +18,7 @@ const nullableNumber = z.number().finite().min(0).max(1e12).nullable();
 const requiredText = (max: number) => z.string().min(1).max(max).regex(/^[\s\S]*\S[\s\S]*$/);
 const evidence = { page: z.number().int().min(1).max(maxPdfPages), quote: requiredText(240) };
 const componentKey = requiredText(80);
+const componentIdentity = z.strictObject({ name: requiredText(200), kind: z.enum(componentKinds), location: shortText });
 const modelDate = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/);
 const factSchema = z.strictObject({ field: z.enum(factFields), valueText: text.nullable(), valueNumber: nullableNumber, ...evidence });
 const factWithSourcesSchema = factSchema.extend({ sources: z.array(z.strictObject(evidence)).min(1).max(200).optional() });
@@ -32,6 +33,7 @@ export const mjopExtractionSchema = z.strictObject({
   })).max(importRecordLimits.components),
   maintenance: z.array(z.strictObject({
     componentKey: componentKey.nullable(), action: requiredText(300), year: z.number().int().min(1900).max(2300).nullable(),
+    componentIdentity: componentIdentity.nullable().optional(),
     cost: nullableNumber, costBasis: z.enum(["Including VAT", "Excluding VAT", "Unspecified"]), cycleYears: z.number().int().min(1).max(200).nullable(), ...evidence,
   })).max(importRecordLimits.maintenance),
   energy: z.array(z.strictObject({
@@ -48,6 +50,7 @@ export const mjopExtractionSchema = z.strictObject({
 // The runtime schema stays broad enough to diagnose older/nonconforming replies
 // and to normalize supported document/plan descriptions without losing evidence.
 export const mjopModelSchema = mjopExtractionSchema.extend({
+  maintenance: z.array(mjopExtractionSchema.shape.maintenance.element.extend({ componentIdentity: componentIdentity.nullable() })).max(importRecordLimits.maintenance),
   facts: z.array(z.union([
     factSchema.extend({ field: z.enum(textFactFields), valueText: requiredText(4000), valueNumber: z.null() }),
     factSchema.extend({ field: z.enum(["name", "city"]), valueText: requiredText(200), valueNumber: z.null() }),

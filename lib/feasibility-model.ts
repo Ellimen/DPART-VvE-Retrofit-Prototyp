@@ -5,12 +5,13 @@ import { feasibilitySteps, type StepId } from "../app/prototype.ts";
 const text = z.string().trim().max(4000);
 const id = z.string().min(1).max(100).regex(/^[\w-]+$/);
 const amount = z.number().finite().min(0).max(1e12).nullable();
+export const costBases = ["Additional investment", "Total investment", "Not specified"] as const;
 export const technicalStatuses = ["Not checked", "Feasible", "Needs specialist", "Not feasible"] as const;
 export const scenarioSchema = z.strictObject({
   id, title: z.string().trim().max(200), measures: text, componentIds: z.array(id).max(100),
   technicalStatus: z.enum(technicalStatuses), technicalFinding: text, specialistCheck: text,
   benefitType: z.enum(["Energy savings", "Energy generation"]),
-  costLow: amount, costHigh: amount, savingsLow: amount, savingsHigh: amount, estimateNote: text, source: text,
+  costBasis: z.enum(costBases).default("Additional investment"), costLow: amount, costHigh: amount, savingsLow: amount, savingsHigh: amount, estimateNote: text, source: text,
 }).superRefine((row, ctx) => {
   for (const [low, high] of [["costLow", "costHigh"], ["savingsLow", "savingsHigh"]] as const) {
     if (row[low] !== null && row[high] !== null && row[low]! > row[high]!) ctx.addIssue({ code: "custom", path: [high], message: "The high estimate must be at least the low estimate." });
@@ -32,7 +33,7 @@ export function emptyFeasibility(): FeasibilityData {
   return { reviewed: false, reviewNotes: "", scenarios: [], baselineScope: "", baselineKwh: null, selectedScenarioId: "", decisionReason: "", decisionQuestions: "" };
 }
 export function newScenario(id: string): RenovationScenario {
-  return { id, title: "", measures: "", componentIds: [], technicalStatus: "Not checked", technicalFinding: "", specialistCheck: "", benefitType: "Energy savings", costLow: null, costHigh: null, savingsLow: null, savingsHigh: null, estimateNote: "", source: "" };
+  return { id, title: "", measures: "", componentIds: [], technicalStatus: "Not checked", technicalFinding: "", specialistCheck: "", benefitType: "Energy savings", costBasis: "Additional investment", costLow: null, costHigh: null, savingsLow: null, savingsHigh: null, estimateNote: "", source: "" };
 }
 export function feasibilityMissing(data: FeasibilityData, step: StepId, assessment?: Assessment): string[] {
   const rows = data.scenarios;
@@ -79,7 +80,7 @@ export function firstChangedStep(before: FeasibilityData, after: FeasibilityData
     [data.reviewed, data.reviewNotes],
     data.scenarios.map(({ id, title, measures, componentIds }) => ({ id, title, measures, componentIds })),
     data.scenarios.map(({ id, technicalStatus, technicalFinding, specialistCheck }) => ({ id, technicalStatus, technicalFinding, specialistCheck })),
-    [data.baselineScope, data.baselineKwh, data.scenarios.map(({ id, benefitType, costLow, costHigh, savingsLow, savingsHigh, estimateNote, source }) => ({ id, benefitType, costLow, costHigh, savingsLow, savingsHigh, estimateNote, source }))],
+    [data.baselineScope, data.baselineKwh, data.scenarios.map(({ id, benefitType, costBasis, costLow, costHigh, savingsLow, savingsHigh, estimateNote, source }) => ({ id, benefitType, costBasis, costLow, costHigh, savingsLow, savingsHigh, estimateNote, source }))],
     [data.selectedScenarioId, data.decisionReason, data.decisionQuestions],
   ];
   const old = segments(before), next = segments(after);

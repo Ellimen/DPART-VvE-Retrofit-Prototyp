@@ -31,13 +31,47 @@ test("the summary keeps each component's work and unknowns together and hides so
     const detailed = renderToStaticMarkup(h(BuildingSummary, { detail: "detailed", year: 2026, initialSection: "components", initialGroup: "all" }));
     const articles = quick.split(/<(?:details|article) class="summary-component"[^>]*>/).slice(1);
     assert.equal(articles.length, 3);
-    assert.match(articles[0], /Past roof work/); assert.match(articles[0], /This year/); assert.doesNotMatch(articles[0], /Garden fence/);
-    assert.match(articles[1], /Garden fence/); assert.match(articles[1], /Condition score is unknown/); assert.match(articles[1], /Garden survey/);
+    assert.doesNotMatch(articles[0], /Past roof work|Past planned work/); assert.match(articles[0], /This year/); assert.doesNotMatch(articles[0], /Garden fence/);
+    assert.match(articles[1], /Garden fence/); assert.match(articles[1], /Condition score is unknown/); assert.doesNotMatch(articles[1], /Garden survey/);
     assert.match(articles[2], /General work/);
     assert.doesNotMatch(quick, /ROOF-SOURCE|GARDEN-SOURCE|Missing information and open checks|Review the saved record from|completed work/i);
     assert.match(detailed, /ROOF-SOURCE/); assert.match(detailed, /GARDEN-SOURCE/);
-    assert.match(detailed, /past year does not confirm/);
+    assert.match(detailed, /Past roof work|Past planned work/); assert.match(detailed, /Garden survey/);
+    assert.match(quick, /class="secondary upcoming-work-filter" aria-pressed="true"/);
+    assert.match(detailed, /class="secondary upcoming-work-filter" aria-pressed="false"/);
+    for (const html of [quick, detailed]) assert.doesNotMatch(html, /A past (?:planned )?year does not confirm/);
     assert.doesNotMatch(detailed, /<details[^>]*\sopen(?:[=>\s])/);
+  } finally { modules.close(); }
+});
+
+test("upcoming-only summary excludes past-only, undated-only and empty components", async () => {
+  const record = newAssessment(), base = record.components[0], work = record.maintenance[0];
+  record.components = [
+    { ...base, id: "current", name: "Current component" },
+    { ...base, id: "past", name: "Past-only component" },
+    { ...base, id: "undated", name: "Undated-only component" },
+    { ...base, id: "empty", name: "Empty component" },
+  ];
+  record.maintenance = [
+    { ...work, id: "current-work", componentId: "current", year: 2026, action: "Current-year work" },
+    { ...work, id: "past-work", componentId: "past", year: 2025, action: "Earlier work" },
+    { ...work, id: "undated-work", componentId: "undated", year: null, action: "Undated work" },
+  ];
+  const modules = uiModules({ [resolve("app/assessment-state.tsx")]: `export const useAssessment=()=>({record:${JSON.stringify(record)},loading:false,dirty:false,reload(){}});` });
+  try {
+    const { BuildingSummary } = await modules.load("app/building-summary.tsx");
+    const quick = renderToStaticMarkup(h(BuildingSummary, { detail: "compact", year: 2026, initialSection: "components", initialGroup: "all" }));
+    const detailed = renderToStaticMarkup(h(BuildingSummary, { detail: "detailed", year: 2026, initialSection: "components", initialGroup: "all" }));
+    assert.match(quick, /Current component/); assert.match(quick, /Current-year work/);
+    assert.doesNotMatch(quick, /Past-only component|Undated-only component|Empty component|Earlier work|Undated work/);
+    assert.match(detailed, /Past-only component/); assert.match(detailed, /Undated-only component/); assert.match(detailed, /Empty component/);
+    const emptyCategory = renderToStaticMarkup(h(BuildingSummary, { year: 2026, initialSection: "components", initialGroup: "grounds" }));
+    assert.match(emptyCategory, /No upcoming work in this category/);
+    const { UpcomingWorkFilter } = await modules.load("app/upcoming-work-filter.tsx");
+    let toggled = 0;
+    const button = UpcomingWorkFilter({ active: true, onToggle: () => { toggled++; } });
+    assert.equal(button.props.type, "button"); assert.equal(button.props["aria-pressed"], true);
+    button.props.onClick(); assert.equal(toggled, 1);
   } finally { modules.close(); }
 });
 

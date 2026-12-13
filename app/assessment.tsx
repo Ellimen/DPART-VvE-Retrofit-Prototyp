@@ -49,11 +49,14 @@ function Select<T extends string>({ label, value, options, onChange, onHelp }: {
 function DateField({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
   return <Field label={label}><input type="date" value={value} onChange={(e) => onChange(e.target.value)} /></Field>;
 }
-export function ComponentSelect({ value, components, onChange, onAsk }: { value: string; components: Component[]; onChange: (value: string) => void; onAsk?: AskFieldHelp }) {
+export function ComponentSelect({ value, components, onChange, onAsk, group }: { value: string; components: Component[]; onChange: (value: string) => void; onAsk?: AskFieldHelp; group?: BuildingGroup }) {
+  const [showAll, setShowAll] = useState(false);
   const component = components.find(row => row.id === value);
-  return <div><Field label="Applies to which component?" onHelp={onAsk ? () => onAsk(fieldHelpQuestion("component-link", "Current link: " + (component?.name || "Whole building") + ".")) : undefined}>
-    <select value={value} onChange={event => onChange(event.target.value)}><option value="">Whole building (no specific component)</option>{components.map(row => <option value={row.id} key={row.id}>{[row.name || "Unnamed component", row.location].filter(Boolean).join(" · ")}</option>)}</select>
-  </Field><p className="muted field-hint">From this building's components. Linked work follows the component's category.</p></div>;
+  const category = buildingGroups.find(row => row.id === group)?.label;
+  const choices = group && !showAll ? components.filter(row => row.id === value || componentGroup(row) === group) : components;
+  return <div><Field label="Applies to which component?" onHelp={onAsk ? () => onAsk(fieldHelpQuestion("component-link", "Current link: " + (component?.name || "Whole building / unassigned") + ".")) : undefined}>
+    <select value={value} onChange={event => onChange(event.target.value)}><option value="">Whole building / not linked to a component</option>{choices.map(row => <option value={row.id} key={row.id}>{[row.name || "Unnamed component", row.location].filter(Boolean).join(" · ")}</option>)}</select>
+  </Field>{group ? <div className="component-link-tools"><span className="muted">{showAll ? "All components" : category + " components"}{choices.length === 0 && " — none recorded"}</span><button type="button" className="quiet" aria-pressed={showAll} onClick={() => setShowAll(current => !current)}>{showAll ? "Show this category" : "Show all components"}</button></div> : <p className="muted field-hint">From this building's components. Linked work follows the component's category.</p>}</div>;
 }
 export function CategoryField({ value, automatic, onChange, disabled = false, onAsk }: { value?: BuildingGroup; automatic: BuildingGroup; onChange: (value: BuildingGroup | undefined) => void; disabled?: boolean; onAsk?: AskFieldHelp }) {
   const label = buildingGroups.find(group => group.id === automatic)!.label;
@@ -221,9 +224,9 @@ export function BuildingAssessment({ detail = "compact", assistant, onAskField }
               {detailed && <p className="muted section-help">Add a separate entry for each roof, façade section or installation. Removing a component keeps its related notes and maintenance under the whole building.</p>}
             </>}
             {tab === "Maintenance" && <>
-              <RecordList key={"maintenance-" + detail + maintenanceFilter} initialRowId={newEntryId ?? undefined} rows={maintenance} detailed={detailed} label="Maintenance" describe={(r) => [r.action,r.year,r.cost].join(" ")}>{(r) => <Entry id={"assessment-maintenance-" + r.id} key={r.id + detail} title={r.action || "New maintenance item"} summary={["Applies to: " + (draft.components.find(component => component.id === r.componentId)?.name || "Whole building"), r.year ?? "Year unknown", r.cost === null ? "Cost unknown" : euros.format(r.cost)].join(" · ")} icon={buildingGroupIcons[maintenanceGroup(r, draft.components)]} detailed={detailed} isNew={r.id === newEntryId} onRemove={() => remove("maintenance", r.id)}>
+              <RecordList key={"maintenance-" + detail + maintenanceFilter} initialRowId={newEntryId ?? undefined} rows={maintenance} detailed={detailed} label="Maintenance" describe={(r) => [r.action,r.year,r.cost].join(" ")}>{(r) => <Entry id={"assessment-maintenance-" + r.id} key={r.id + detail} title={r.action || "New maintenance item"} summary={["Applies to: " + (draft.components.find(component => component.id === r.componentId)?.name || "Whole building / unassigned"), r.year ?? "Year unknown", r.cost === null ? "Cost unknown" : euros.format(r.cost)].join(" · ")} icon={buildingGroupIcons[maintenanceGroup(r, draft.components)]} detailed={detailed} isNew={r.id === newEntryId} onRemove={() => remove("maintenance", r.id)}>
                 <Text label="Work to be done" value={r.action} required onChange={(action) => updateRow("maintenance", r.id, { action })} />
-                <ComponentSelect onAsk={onAskField} value={r.componentId} components={draft.components} onChange={(componentId) => updateRow("maintenance", r.id, { componentId })} />
+                <ComponentSelect onAsk={onAskField} value={r.componentId} components={draft.components} group={maintenanceGroup(r, draft.components)} onChange={(componentId) => updateRow("maintenance", r.id, { componentId })} />
                 {!r.componentId && <CategoryField value={r.group} automatic={maintenanceGroup({ ...r, group: undefined }, draft.components)} onChange={group => updateRow("maintenance", r.id, { group })} onAsk={onAskField} />}
                 <NumberField label="Planned year" value={r.year} min={1900} max={2300} integer onChange={(year) => updateRow("maintenance", r.id, { year })} />
                 <NumberField label="Estimated cost (€)" value={r.cost} onChange={(cost) => updateRow("maintenance", r.id, { cost })} />

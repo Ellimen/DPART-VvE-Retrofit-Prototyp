@@ -18,8 +18,9 @@ import { CompletionMark, FlowArrow } from "./workflow-visuals";
 import { EnergyLabelBadge } from "./rating-badges";
 import { energyLabelState } from "../lib/energy-label";
 import { Dialog, revealChat } from "./project-ui";
+import { DemoReset } from "./demo-reset";
+import { demoResetStorageKey, projectStorageKey, reloadAfterDemoReset } from "../lib/demo-browser";
 
-const projectStorageKey = "vve-den-hof-feasibility-v1";
 const navigation = [["dashboard", "Dashboard"], ["workflow", "Project workflow"], ["chat", "VvE chat"]] as const;
 const markerLabels = {
   decision: "Owners' vote",
@@ -81,6 +82,7 @@ export function Dashboard({ state }: { state: ProjectState }) {
           )}
         </section>
       </div>
+      <DemoReset />
     </section>
   );
 }
@@ -180,7 +182,13 @@ function WorkspaceContent() {
     }
 
     window.addEventListener("hashchange", navigate);
-    return () => window.removeEventListener("hashchange", navigate);
+    function resetFromAnotherTab(event: StorageEvent) {
+      if (event.key === demoResetStorageKey && event.newValue) {
+        reloadAfterDemoReset(window.location);
+      }
+    }
+    window.addEventListener("storage", resetFromAnotherTab);
+    return () => { window.removeEventListener("hashchange", navigate); window.removeEventListener("storage", resetFromAnotherTab); };
   }, []);
 
   useEffect(() => { if (view !== "chat") setLastTask(view); }, [view]);

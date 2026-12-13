@@ -64,9 +64,19 @@ test("PDF attachment preserves physical page numbers and reports a missing text 
   const pdf = await PDFDocument.create();
   pdf.addPage();
   pdf.addPage().drawText("Kosten: 24000 EUR");
+  pdf.addPage();
   const result = await uploadChatDocument(request("MJOP.pdf", await pdf.save()));
   assert.equal(result.status, 200);
-  assert.match((await result.json()).text, /^PDF page 2\nKosten: 24000 EUR/);
+  const uploaded = await result.json();
+  assert.match(uploaded.text, /^PDF page 2\nKosten: 24000 EUR/);
+  assert.equal(uploaded.pageCount, 3);
+  const stored = openKnowledge();
+  try {
+    assert.equal(stored.pdfPageCount(uploaded.documentId), 3);
+    assert.equal(stored.pdfPage(uploaded.documentId, 1), "");
+    assert.equal(stored.pdfPage(uploaded.documentId, 3), "");
+    assert.match(stored.pdfPage(uploaded.documentId, 2), /24000/);
+  } finally { stored.close(); }
 
   const blank = await PDFDocument.create();
   blank.addPage();

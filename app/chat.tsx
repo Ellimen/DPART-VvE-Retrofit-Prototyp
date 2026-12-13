@@ -12,6 +12,7 @@ import { ChatChanges } from "./chat-changes";
 import { ChatAttachments } from "./chat-attachments";
 import type { StepQuestion } from "./task-assistant";
 import { focusAfterRender } from "./project-ui";
+import { demoResetStartEvent } from "../lib/demo-browser";
 
 type Configuration = { configured: boolean; model: string; message?: string; webConfigured?: boolean };
 const prompts = ["What do you know about our building?", "Explain my current step.", "Which information is still missing?"];
@@ -54,7 +55,9 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
   useEffect(() => {
     try { setChat(readChatState(localStorage.getItem(storageKey))); } catch { setStorageError(true); }
     setLoaded(true);
-    return () => { pending.current?.controller.abort(); fileRead.current?.abort(); };
+    const stop = () => { pending.current?.controller.abort(); fileRead.current?.abort(); };
+    window.addEventListener(demoResetStartEvent, stop);
+    return () => { stop(); window.removeEventListener(demoResetStartEvent, stop); };
   }, []);
   useEffect(() => {
     if (!loaded) return;
@@ -167,7 +170,7 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
     }
     let completed = false;
     try {
-      const response = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages: context.messages, context: { mode, view, detail, focus, unsaved, currentTodo, ...(unsaved ? { draftSummary } : {}) }, webSearch: webEnabled, prepareChanges: true }), signal: controller.signal });
+      const response = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages: context.messages, documentIds: context.documentIds, context: { mode, view, detail, focus, unsaved, currentTodo, ...(unsaved ? { draftSummary } : {}) }, webSearch: webEnabled, prepareChanges: true }), signal: controller.signal });
       if (!response.ok) { const result = await response.json(); throw new Error(result.error ?? "The chat request failed."); }
       if (!response.body) throw new Error("The response has no readable text stream.");
       for await (const raw of jsonLines(response.body, controller.signal)) {

@@ -6,11 +6,12 @@ export const maxChatContextChars = 50000;
 export const maxChatMessages = 24;
 export const maxChatRequestBytes = 2 * 1024 * 1024;
 export const maxChatAttachments = 3;
+export const maxChatDocumentReferences = 100;
 export const maxChatFileBytes = 25 * 1024 * 1024;
 export const maxChatAttachmentNameChars = 180;
 export const maxChatAttachmentTextChars = 1000000;
 
-export type ChatAttachment = { name: string; text: string; truncated: boolean; documentId?: string; characters?: number; assetId?: string; mimeType?: string; bytes?: number };
+export type ChatAttachment = { name: string; text: string; truncated: boolean; documentId?: string; characters?: number; pageCount?: number; assetId?: string; mimeType?: string; bytes?: number };
 export const chatFileExtensions = [".pdf", ".docx", ".xlsx", ".png", ".jpg", ".jpeg", ".webp"] as const;
 
 // Keep the full message in storage and select relevant passages when its size
@@ -53,6 +54,7 @@ export function attachmentForRequest(file: ChatAttachment): ChatAttachment {
     text: file.text.slice(0, limit), truncated: file.truncated || file.text.length > limit,
     ...(documentId ? { documentId } : {}),
     ...(Number.isInteger(file.characters) && file.characters! >= 0 && file.characters! <= maxChatAttachmentTextChars ? { characters: file.characters } : {}),
+    ...(Number.isInteger(file.pageCount) && file.pageCount! >= 1 && file.pageCount! <= 300 ? { pageCount: file.pageCount } : {}),
     ...(Number.isInteger(file.bytes) && file.bytes! > 0 && file.bytes! <= maxChatFileBytes ? { bytes: file.bytes } : {}),
     ...(attachmentImageUrl(file) ? { assetId: file.assetId } : {}),
     ...(["image/png", "image/jpeg", "image/webp"].includes(file.mimeType ?? "") ? { mimeType: file.mimeType } : {}),
@@ -127,7 +129,21 @@ export function chatContext(history: ChatMessage[]) {
     messages.unshift(message);
     length += size;
   }
-  return { messages, shortened: shortened || messages.length < complete.length };
+  const documentIds = [...new Set(complete.flatMap(message => message.role === "user" ? message.attachments?.flatMap(file => /^doc-[a-f0-9]{64}$/.test(file.documentId ?? "") ? [file.documentId!] : []) ?? [] : []))].slice(-maxChatDocumentReferences);
+  return { messages, documentIds, shortened: shortened || messages.length < complete.length };
+}
+
+/** Reserve context for document content without changing the saved conversation. */
+export function boundedModelHistory(messages: { role: string; content: string }[], budget: number) {
+  const selected = messages.map(message => ({ ...message }));
+  let length = selected.reduce((sum, message) => sum + message.content.length, 0);
+  while (selected.length > 1 && length > budget) length -= selected.shift()!.content.length;
+  if (selected[0] && length > budget) {
+    const text = selected[0].content, marker = "\n[Middle of this long message omitted for this answer.]\n";
+    const remaining = Math.max(0, budget - marker.length), head = Math.floor(remaining / 3);
+    selected[0].content = text.slice(0, head) + marker + text.slice(-(remaining - head));
+  }
+  return selected;
 }
 
 // Shared by the browser and server, including split UTF-8/JSON chunks and a

@@ -7,6 +7,7 @@ import type { LocalImportOptions } from "./mjop-local.ts";
 import { imageExtensions, readChatImage } from "./chat-images.ts";
 import { storeChatImage } from "./chat-assets.ts";
 import { storeDocument } from "./chat-knowledge.ts";
+import type { PdfDocumentText } from "./chat-pdf-context.ts";
 import { ImportError } from "./mjop-common.ts";
 import { ChatBodyLimitError, readChatBody } from "./chat-body.ts";
 import {
@@ -164,13 +165,13 @@ function* workbookSections(bytes: Uint8Array) {
   }
 }
 
-async function pdfSections(bytes: Uint8Array, signal: AbortSignal) {
+async function pdfSections(bytes: Uint8Array, signal: AbortSignal): Promise<PdfDocumentText> {
   if (!Buffer.from(bytes.subarray(0, 1024)).includes(Buffer.from("%PDF-"))) throw new Error("Invalid PDF signature");
   const pdf = await PDFDocument.load(bytes, { updateMetadata: false });
   const count = pdf.getPageCount();
   if (!count || count > maxPdfPages) throw new ImportError("Use a PDF of up to " + maxPdfPages + " pages. Split longer PDFs before attaching them.", 413);
   const pages = await readLocalPdfText(bytes, count, signal, { page: 200000, total: maxChatAttachmentTextChars });
-  return pages.filter(page => page.text.trim()).map(page => "PDF page " + page.page + "\n" + page.text);
+  return { pageCount: count, pages };
 }
 
 function toExcerpt(name: string, sections: Iterable<string>): ChatAttachment {
@@ -209,12 +210,13 @@ export async function uploadChatDocument(request: Request, options: LocalImportO
     const byteLength = bytes.length;
 
     const image = (imageExtensions as readonly string[]).includes(extension);
+    const pdf = extension === ".pdf" ? await pdfSections(bytes, request.signal) : undefined;
     const extracted = image ? await readChatImage(name, bytes, request.signal, options)
-      : toExcerpt(name, extension === ".pdf" ? await pdfSections(bytes, request.signal)
+      : toExcerpt(name, pdf ? pdf.pages.filter(page => page.text.trim()).map(page => "PDF page " + page.page + "\n" + page.text)
         : extension === ".docx" ? wordSections(bytes) : workbookSections(bytes));
     request.signal.throwIfAborted();
-    const documentId = storeDocument(name, extracted.text);
-    return Response.json({ ...extracted, text: extracted.text.slice(0, 2000), documentId, characters: extracted.text.length, bytes: byteLength, ...(image ? storeChatImage(name, bytes) : {}) }, { headers });
+    const documentId = storeDocument(name, extracted.text, pdf);
+    return Response.json({ ...extracted, text: extracted.text.slice(0, 2000), documentId, characters: extracted.text.length, bytes: byteLength, ...(pdf ? { pageCount: pdf.pageCount } : {}), ...(image ? storeChatImage(name, bytes) : {}) }, { headers });
   } catch (error) {
     if (request.signal.aborted) return Response.json({ error: "Reading the document was stopped." }, { status: 499, headers });
     if (error instanceof ChatBodyLimitError) return Response.json({ error: "Each document must be 25 MB or smaller." }, { status: 413, headers });

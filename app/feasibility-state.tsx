@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { useAssessment } from "./assessment-state";
 import { feasibleCompleted, type FeasibilityData, type FeasibilityRecord } from "../lib/feasibility-model";
 import type { StepId } from "./prototype";
+import { isDemoResetReload } from "../lib/demo-browser";
 
 function useFeasibilityRecord() {
   const assessment = useAssessment();
@@ -35,7 +36,7 @@ function useFeasibilityRecord() {
   }, [assessment.record?.building.revision, assessment.assessmentComplete, reload]);
   useEffect(() => {
     if (!dirty) return;
-    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
+    const warn = (event: BeforeUnloadEvent) => { if (!isDemoResetReload()) event.preventDefault(); };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
