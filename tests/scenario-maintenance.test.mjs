@@ -48,7 +48,7 @@ test("maintenance references show planned years and amounts with folded componen
       assert.match(html, /Already planned maintenance/); assert.match(html, /51,500/);
       assert.match(html, /from 2026 onwards/); assert.match(html, /1 without a recorded cost/);
       assert.match(html, /1 undated and excluded/); assert.match(html, /2028/); assert.match(html, /2050/);
-      assert.match(html, /Roof replacement/); assert.match(html, /Undated roof work/);
+      assert.match(html, /Roof replacement/); assert.equal(html.includes("Undated roof work"), detailed);
       assert.equal(html.includes("Past planned entries"), detailed);
       assert.equal(html.includes("Past roof plan"), detailed);
       assert.doesNotMatch(html, /A past planned year does not confirm that work was performed or paid/);
@@ -78,6 +78,39 @@ test("the actual 2.1.4 editor displays linked maintenance before the extra inves
     assert.ok(html.indexOf("Already planned maintenance") < html.indexOf("Additional investment"));
     assert.match(html, /value="12000"/); assert.match(html, /value="18000"/);
     assert.match(html, /unassigned-maintenance-costs/);
+    assert.match(html, /class="secondary upcoming-work-filter" aria-pressed="true"/);
     assert.deepEqual(data, before);
+  } finally { modules.close(); }
+});
+
+test("the upcoming filter overrides either view without changing future totals or source visibility", async () => {
+  const building = fixture();
+  building.maintenance.push(
+    { ...building.maintenance[0], id: "old-general", action: "Past general plan", componentId: "", year: 2020 },
+    { ...building.maintenance[0], id: "undated-general", action: "Undated general plan", componentId: "", year: null },
+  );
+  const before = structuredClone(building);
+  const modules = uiModules();
+  try {
+    const { ScenarioMaintenanceCosts, UnassignedMaintenanceCosts } = await modules.load("app/scenario-maintenance-costs.tsx");
+    for (const detailed of [false, true]) for (const upcomingOnly of [false, true]) {
+      const props = { building, detailed, upcomingOnly, fromYear: 2026 };
+      const html = renderToStaticMarkup(h(ScenarioMaintenanceCosts, { ...props, componentIds: ["roof"] }));
+      assert.match(html, /51,500/);
+      assert.match(html, /Roof inspection/); assert.match(html, /Roof replacement/);
+      assert.equal(html.includes("Past roof plan"), !upcomingOnly);
+      assert.equal(html.includes("Undated roof work"), !upcomingOnly);
+      assert.equal(html.includes("SOURCE-PROOF"), detailed);
+      const unassigned = renderToStaticMarkup(h(UnassignedMaintenanceCosts, props));
+      assert.match(unassigned, /80,000/);
+      assert.equal(unassigned.includes("Past general plan"), !upcomingOnly);
+      assert.equal(unassigned.includes("Undated general plan"), !upcomingOnly);
+      assert.match(unassigned, new RegExp(`unassigned maintenance \\(${upcomingOnly ? 1 : 3}\\)`));
+    }
+    assert.deepEqual(building, before);
+    const undatedOnly = { ...building, maintenance: building.maintenance.filter(row => row.componentId || row.year === null) };
+    const filtered = renderToStaticMarkup(h(ScenarioMaintenanceCosts, { building: undatedOnly, componentIds: ["roof"], detailed: false, upcomingOnly: true, fromYear: 2026 }));
+    assert.doesNotMatch(filtered, /href="#unassigned-maintenance-costs"/);
+    assert.deepEqual(building, before);
   } finally { modules.close(); }
 });

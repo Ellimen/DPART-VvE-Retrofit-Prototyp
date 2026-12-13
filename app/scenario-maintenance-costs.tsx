@@ -8,20 +8,20 @@ function MaintenanceRows({ rows, detailed }: { rows: Maintenance[]; detailed: bo
   return <ul className="maintenance-cost-rows">{rows.map(row => <li key={row.id}><div><span>{row.action || "Unnamed maintenance work"}</span>{detailed && row.source && <details className="summary-source"><summary>Source</summary><p>{row.source}</p></details>}</div><span>{row.year ?? "Year unknown"}</span><span>{money(row.cost)}</span></li>)}</ul>;
 }
 
-export function ScenarioMaintenanceCosts({ building, componentIds, detailed, fromYear = maintenanceReferenceYear() }: { building: Assessment | null; componentIds: string[]; detailed: boolean; fromYear?: number }) {
+export function ScenarioMaintenanceCosts({ building, componentIds, detailed, upcomingOnly = !detailed, fromYear = maintenanceReferenceYear() }: { building: Assessment | null; componentIds: string[]; detailed: boolean; upcomingOnly?: boolean; fromYear?: number }) {
   if (!building) return <p className="field-wide muted" role="status">Loading planned maintenance costs from 1.3.</p>;
   const costs = scenarioMaintenanceCosts(building, componentIds, fromYear);
-  const unassigned = building.maintenance.some(row => !row.componentId && (row.year === null || row.year >= fromYear));
+  const unassigned = building.maintenance.some(row => !row.componentId && (!upcomingOnly || row.year !== null && row.year >= fromYear));
   return <section className="scenario-maintenance-costs field-wide" aria-label="Already planned maintenance for this scenario">
     <div className="maintenance-cost-heading"><h3><Icon name="tool" />Already planned maintenance</h3><span className="muted">Saved in 1.3</span></div>
     {!costs.components.length ? <p>No recorded components linked. <a href="#feasibility-2">Link components in 2.1.2</a> to see their planned maintenance costs.</p> : <>
       <div className="maintenance-cost-total"><span>Known scheduled costs from {fromYear} onwards</span><strong>{costs.count ? money(costs.knownCost) : "No dated future work recorded"}</strong></div>
       <p className="muted">{costs.count} scheduled {costs.count === 1 ? "item" : "items"}{costs.unknownCostCount ? `; ${costs.unknownCostCount} without a recorded cost` : ""}{costs.undated.length ? `; ${costs.undated.length} undated and excluded from this total` : ""}.</p>
-      {costs.components.map(group => <details className="maintenance-component-costs" key={group.component.id}><summary><span>{group.component.name || "Unnamed component"}{group.component.location && <small>{group.component.location}</small>}</span><span>{group.count ? money(group.knownCost) : "No dated future work recorded"}{group.unknownCostCount > 0 && <small>Unknown costs: {group.unknownCostCount}</small>}</span><Icon name="chevron" /></summary><div>
+      {costs.components.filter(group => !upcomingOnly || group.scheduled.length > 0).map(group => <details className="maintenance-component-costs" key={group.component.id}><summary><span>{group.component.name || "Unnamed component"}{group.component.location && <small>{group.component.location}</small>}</span><span>{group.count ? money(group.knownCost) : "No dated future work recorded"}{group.unknownCostCount > 0 && <small>Unknown costs: {group.unknownCostCount}</small>}</span><Icon name="chevron" /></summary><div>
         {group.scheduled.length > 0 && <MaintenanceRows rows={group.scheduled} detailed={detailed} />}
-        {group.undated.length > 0 && <div><h4>Year unknown - not included in the future total</h4><MaintenanceRows rows={group.undated} detailed={detailed} /></div>}
-        {detailed && group.past.length > 0 && <details className="maintenance-past"><summary>Past planned entries ({group.past.length})</summary><MaintenanceRows rows={group.past} detailed={detailed} /></details>}
-        {!group.scheduled.length && !group.undated.length && !group.past.length && <p>No maintenance recorded for this component.</p>}
+        {!upcomingOnly && group.undated.length > 0 && <div><h4>Year unknown - not included in the future total</h4><MaintenanceRows rows={group.undated} detailed={detailed} /></div>}
+        {!upcomingOnly && group.past.length > 0 && <details className="maintenance-past"><summary>Past planned entries ({group.past.length})</summary><MaintenanceRows rows={group.past} detailed={detailed} /></details>}
+        {!group.scheduled.length && (upcomingOnly || !group.undated.length && !group.past.length) && <p>{upcomingOnly ? "No current or upcoming work recorded." : "No maintenance recorded for this component."}</p>}
       </div></details>)}
     </>}
     {costs.missingComponentIds.length > 0 && <p className="muted">{costs.missingComponentIds.length} linked {costs.missingComponentIds.length === 1 ? "component is" : "components are"} no longer recorded. Review the links in 2.1.2.</p>}
@@ -31,13 +31,15 @@ export function ScenarioMaintenanceCosts({ building, componentIds, detailed, fro
   </section>;
 }
 
-export function UnassignedMaintenanceCosts({ building, detailed, fromYear = maintenanceReferenceYear() }: { building: Assessment | null; detailed: boolean; fromYear?: number }) {
+export function UnassignedMaintenanceCosts({ building, detailed, upcomingOnly = !detailed, fromYear = maintenanceReferenceYear() }: { building: Assessment | null; detailed: boolean; upcomingOnly?: boolean; fromYear?: number }) {
   if (!building) return null;
   const costs = plannedMaintenanceCosts(building.maintenance.filter(row => !row.componentId), fromYear);
-  if (!costs.scheduled.length && !costs.undated.length) return null;
-  return <details id="unassigned-maintenance-costs" className="unassigned-maintenance-costs"><summary>Whole-building / unassigned maintenance ({costs.scheduled.length + costs.undated.length})</summary>
+  const count = costs.scheduled.length + (upcomingOnly ? 0 : costs.undated.length + costs.past.length);
+  if (!count) return null;
+  return <details id="unassigned-maintenance-costs" className="unassigned-maintenance-costs"><summary>Whole-building / unassigned maintenance ({count})</summary>
     <p>These entries are not assigned to a scenario component and are excluded from its totals. <a href="#assessment">Review maintenance links in 1.3</a>.</p>
     {costs.scheduled.length > 0 && <><p>Known scheduled costs from {fromYear} onwards: {money(costs.knownCost)}{costs.unknownCostCount ? `; unknown costs: ${costs.unknownCostCount}` : ""}.</p><MaintenanceRows rows={costs.scheduled} detailed={detailed} /></>}
-    {costs.undated.length > 0 && <><h4>Year unknown - not included in the future total</h4><MaintenanceRows rows={costs.undated} detailed={detailed} /></>}
+    {!upcomingOnly && costs.undated.length > 0 && <><h4>Year unknown - not included in the future total</h4><MaintenanceRows rows={costs.undated} detailed={detailed} /></>}
+    {!upcomingOnly && costs.past.length > 0 && <details className="maintenance-past"><summary>Past planned entries ({costs.past.length})</summary><MaintenanceRows rows={costs.past} detailed={detailed} /></details>}
   </details>;
 }

@@ -241,7 +241,10 @@ details.summary-component > summary::-webkit-details-marker { display:none; }
 .summary-component[open] .summary-upcoming-work { display:none; }
 .summary-component-header { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px 16px; }
 .building-summary .summary-component-header h3 { margin:0; flex:1; min-width:0; }
-.summary-component-tools { display:flex; flex:none; margin:0; }
+.summary-component-tools { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0; }
 .summary-component-tools label { display:block; font-size:.8125rem; color:var(--muted); }
 .summary-component-tools select { width:auto; max-width:100%; min-height:36px; padding:6px 30px 6px 10px; border:1px solid var(--line); border-radius:7px; color:var(--ink); background-color:var(--paper,#fff); font:inherit; }
 @media(max-width:650px) { .summary-component-tools,.summary-component-tools label { width:100%; } }
+.summary-component-header > h2 { margin:0; }
+.upcoming-work-filter { min-height:36px; padding:6px 10px; font-size:.8125rem; white-space:nowrap; }
+.upcoming-work-filter[aria-pressed="true"] { color:var(--accent); background:var(--green); border-color:var(--accent); }

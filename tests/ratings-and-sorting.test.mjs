@@ -70,7 +70,7 @@ test("the review keeps one coloured condition unit and future work visible in it
     assert.match(toolbar, /Components and their maintenance/);
     assert.match(toolbar, /class="sr-only">Sort components/);
     const cards = html.split('<details class="summary-component">').slice(1);
-    assert.equal(cards.length, 5);
+    assert.equal(cards.length, 2, "Quick view defaults to components with dated upcoming work");
     assert.match(cards[0], /<strong>Beta<\/strong>/);
     const roof = cards.find(card => card.includes("FUTURE ROOF REPAIR"));
     const header = roof.slice(0, roof.indexOf("</summary>"));
