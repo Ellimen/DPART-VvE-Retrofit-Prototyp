@@ -1,3 +1,4 @@
+import { resolveMaintenanceComponents } from "./mjop-components.ts";
 import { importRecordLimits } from "./record-limits.ts";
 import { reviewExtractionRows } from "./pdf-row-review.ts";
 import { extractionInstructions, extractionIssues, ImportError } from "./mjop-common.ts";
@@ -115,6 +116,9 @@ export function createMjopImportHandlers(options: ServiceOptions = {}) {
           }
         } else throw new ImportError("The combined PDF sections did not pass validation. No building data was changed.", 422, { provider: "Ollama", model: result.model, stage: "merge", issues: extractionIssues(error) });
       }
+
+      try { extraction = parseMjopExtraction(resolveMaintenanceComponents(extraction), pageCount); }
+      catch (error) { throw new ImportError("The maintenance component links could not be validated. No data was imported.", 422, { provider: provider === "ollama" ? "Ollama" : "OpenAI", model: result.model, stage: "merge", issues: extractionIssues(error) }); }
 
       for (const conflict of buildingFactConflicts(extraction.facts)) {
         const warning = `Conflicting ${conflict.field} (${conflict.label}) values on PDF pages ${conflict.pages.join(", ")}. No alternative is preselected; review all values and sources.`;

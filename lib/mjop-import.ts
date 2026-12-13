@@ -3,7 +3,7 @@ import { parseAssessment, type Assessment } from "./assessment-model.ts";
 import { emptyBuildingRecord, factLabels, factSources, buildingFactConflicts, type ImportPreview, type BuildingFact, type FactSource } from "./mjop-schema.ts";
 
 export type FieldComparison = { rating?: RatingKind; label: string; current: string; proposed: string; effect: "Add value" | "Fill empty" | "Replace" | "Keep current" | "Unchanged" | "Not provided" | "Append source" };
-export type ImportCandidate = { rating?: RatingComparison; comparisons?: FieldComparison[]; outcome?: string; id: string; section: string; title: string; proposed: string; existing: string; page: number; quote: string; selected: boolean; field?: BuildingFact["field"]; conflict?: boolean; sources?: FactSource[] };
+export type ImportCandidate = { rating?: RatingComparison; comparisons?: FieldComparison[]; outcome?: string; id: string; dependsOn?: string; section: string; title: string; proposed: string; existing: string; page: number; quote: string; selected: boolean; field?: BuildingFact["field"]; conflict?: boolean; sources?: FactSource[] };
 const norm = (value: string) => value.trim().replace(/\s+/g, " ").toLowerCase();
 const display = (value: unknown) => value === null || value === "" || value === undefined ? "Not recorded" : String(value);
 const rowId = (preview: ImportPreview, group: string, index: number) => "mjop-" + preview.document.sha256.slice(0, 16) + "-" + group + "-" + index;
@@ -22,12 +22,13 @@ function factSourceChunks(preview: ImportPreview, fact: BuildingFact): string[] 
 
 export function toggleImportCandidate(checked: string[], candidates: ImportCandidate[], id: string, selected: boolean): string[] {
   const candidate = candidates.find((r) => r.id === id);
-  const remaining = checked.filter((current) => current !== id && !(selected && candidate?.field && candidates.some((r) => r.id === current && r.field === candidate.field)));
-  return selected ? [...remaining, id] : remaining;
+  const remaining = checked.filter((current) => current !== id && !(selected && candidate?.field && candidates.some((r) => r.id === current && r.field === candidate.field)) && !(!selected && candidates.some(r => r.id === current && r.dependsOn === id)));
+  return selected ? [...new Set([...remaining, id, ...(candidate?.dependsOn ? [candidate.dependsOn] : [])])] : remaining;
 }
 
 function componentMatch(a: Assessment, r: ImportPreview["extraction"]["components"][number]) {
-  return a.components.find((c) => c.kind === r.kind && norm(c.name) === norm(r.name) && norm(c.location) === norm(r.location));
+  const matches = a.components.filter((c) => (c.kind === r.kind || c.kind === "Other" || r.kind === "Other") && norm(c.name) === norm(r.name) && norm(c.location) === norm(r.location));
+  return matches.length === 1 ? matches[0] : undefined;
 }
 
 type ComparisonPolicy = "new" | "fill" | "keep" | "replace" | "append";
@@ -62,16 +63,19 @@ function propertyMatch(a: Assessment, preview: ImportPreview, index: number, com
   return a.properties.find(c => c.id === rowId(preview, "property", index) || matchesProperty(c, row) && c.componentId === componentId);
 }
 
-export function importCandidates(current: Assessment, preview: ImportPreview, fresh = false, checked?: readonly string[]): ImportCandidate[] {
+export function importCandidates(current: Assessment, preview: ImportPreview, fresh = false, _checked?: readonly string[]): ImportCandidate[] {
   const a = fresh ? emptyBuildingRecord(current) : current;
   const e = preview.extraction;
-  const selected = checked ? new Set(checked) : undefined;
-  // Match dependent records against the component association they will actually
-  // receive on Apply, including an unchecked component becoming whole-building.
+  // Selected dependent entries include their required new component, never an
+  // accidental change of scope to the whole building.
   const reference = (key: string | null) => {
     const index = e.components.findIndex(c => c.key === key);
     if (index < 0) return "";
-    return existingComponent(a, preview, index)?.id ?? ((selected?.has("components-" + index) ?? true) ? rowId(preview, "component", index) : "");
+    return existingComponent(a, preview, index)?.id ?? rowId(preview, "component", index);
+  };
+  const dependency = (key: string | null) => {
+    const index = e.components.findIndex(component => component.key === key);
+    return index >= 0 && !existingComponent(a, preview, index) ? "components-" + index : undefined;
   };
   const componentLabel = (id: string) => a.components.find(c => c.id === id)?.name ?? e.components.find((_, i) => rowId(preview, "component", i) === id)?.name ?? "Whole building";
   const conflicts = new Set(buildingFactConflicts(e.facts).map((r) => r.field));
@@ -83,13 +87,13 @@ export function importCandidates(current: Assessment, preview: ImportPreview, fr
     const existing = existingComponent(a, preview, i);
     result.push({ id: "components-" + i, section: "Components", title: r.name, rating: { kind: "condition", before: existing?.condition ?? null, after: r.condition }, proposed: [r.kind, r.location, r.areaM2 === null ? "Area unknown" : r.areaM2 + " m²", r.condition === null ? "Condition unknown" : "Condition " + r.condition, r.insulation, r.notes].filter(Boolean).join(" · "),
       existing: existing ? [existing.name, existing.kind, existing.location, existing.areaM2 === null ? "Area not recorded" : existing.areaM2 + " m²", existing.condition === null ? "Condition not recorded" : "Condition " + existing.condition, existing.insulation, existing.notes].filter(Boolean).join(" · ") : "No matching component recorded.",
-      outcome: existing ? "Fills empty fields only. Existing values stay; evidence status becomes To check." : "Adds a new component. Existing components stay unchanged. Matching requires the same type, name and location, or the same import record.",
+      outcome: existing ? "Fills empty fields only. Existing values stay; evidence status becomes To check." : "Adds a new component. Existing components stay unchanged. Matching uses name and location with compatible technical types, or the same import record.",
       comparisons: compare([["Name", existing?.name, r.name, existing ? "keep" : "new"], ["Type", existing?.kind, r.kind, existing ? "keep" : "new"], ["Location", existing?.location, r.location, existing ? "keep" : "new"], ["Area", quantity(existing?.areaM2 ?? null, "m²"), quantity(r.areaM2, "m²")], ["Condition", existing?.condition, r.condition], ["Insulation / installation", existing?.insulation, r.insulation], ["Notes", existing?.notes, r.notes], ["Evidence status", existing?.status, "To check", existing ? "replace" : "new"], ["Source reference", existing?.source, source(preview, r), !existing ? "new" : existing.source.includes(preview.document.filename + ", PDF p. " + r.page) ? "keep" : "append"]], existing ? "fill" : "new"),
       page: r.page, quote: r.quote, selected: !existing });
   });
   e.maintenance.forEach((r, i) => {
     const componentId = reference(r.componentKey), existing = maintenanceMatch(a, preview, i, componentId);
-    result.push({ id: "maintenance-" + i, section: "Maintenance", title: r.action, proposed: [componentLabel(componentId), r.year ?? "Year unknown", r.cost === null ? "Cost unknown" : "€" + r.cost + " · " + r.costBasis, r.cycleYears === null ? "" : "Cycle " + r.cycleYears + " years"].filter(Boolean).join(" · "),
+    result.push({ id: "maintenance-" + i, dependsOn: dependency(r.componentKey), section: "Maintenance", title: r.action, proposed: [componentLabel(componentId), r.year ?? "Year unknown", r.cost === null ? "Cost unknown" : "€" + r.cost + " · " + r.costBasis, r.cycleYears === null ? "" : "Cycle " + r.cycleYears + " years"].filter(Boolean).join(" · "),
       existing: existing ? [existing.action, componentLabel(existing.componentId), existing.year ?? "Year not recorded", existing.cost === null ? "Cost not recorded" : "€" + existing.cost, existing.cycleYears === null ? "" : "Cycle " + existing.cycleYears + " years"].filter(Boolean).join(" · ") : "No matching maintenance item recorded.",
       outcome: existing ? "Keeps the existing maintenance item, including its cost. Selecting this proposal does not replace it." : "Adds a new maintenance item. Existing items stay unchanged. Matching uses the action, year and component, or the same import record.",
       comparisons: compare([["Work", existing?.action, r.action], ["Applies to", existing ? componentLabel(existing.componentId) : undefined, componentLabel(componentId)], ["Planned year", existing?.year, r.year], ["Estimated cost", quantity(existing?.cost ?? null, "EUR"), quantity(r.cost, "EUR")], ["Repeat cycle", quantity(existing?.cycleYears ?? null, "years"), quantity(r.cycleYears, "years")], ["Source and cost basis", existing?.source, source(preview, r) + (r.cost === null ? "" : " · " + r.costBasis)]], existing ? "keep" : "new"), page: r.page, quote: r.quote, selected: !existing });
@@ -103,20 +107,23 @@ export function importCandidates(current: Assessment, preview: ImportPreview, fr
   });
   e.notes.forEach((r, i) => {
     const componentId = reference(r.componentKey), existing = noteMatch(a, preview, i, componentId);
-    result.push({ id: "notes-" + i, section: "Notes", title: "Building note", proposed: r.text, existing: existing ? existing.text + " · " + componentLabel(existing.componentId) : "No matching note recorded for this component.", outcome: existing ? "Keeps the matching note." : "Adds a new note.", comparisons: compare([["Note", existing?.text, r.text], ["Applies to", existing ? componentLabel(existing.componentId) : undefined, componentLabel(componentId)], ["Source reference", existing?.source, source(preview, r)]], existing ? "keep" : "new"), page: r.page, quote: r.quote, selected: !existing });
+    result.push({ id: "notes-" + i, dependsOn: dependency(r.componentKey), section: "Notes", title: "Building note", proposed: r.text, existing: existing ? existing.text + " · " + componentLabel(existing.componentId) : "No matching note recorded for this component.", outcome: existing ? "Keeps the matching note." : "Adds a new note.", comparisons: compare([["Note", existing?.text, r.text], ["Applies to", existing ? componentLabel(existing.componentId) : undefined, componentLabel(componentId)], ["Source reference", existing?.source, source(preview, r)]], existing ? "keep" : "new"), page: r.page, quote: r.quote, selected: !existing });
   });
   e.properties.forEach((r, i) => {
     const componentId = reference(r.componentKey), existing = propertyMatch(a, preview, i, componentId);
-    result.push({ id: "properties-" + i, section: "Extra properties", title: r.name, ...(isEnergyRatingName(r.name) ? { rating: { kind: "energy" as const, before: existing?.valueText ?? null, after: r.valueText } } : {}), proposed: display(r.valueNumber ?? r.valueText) + (r.unit ? " " + r.unit : ""), existing: existing ? existing.name + ": " + display(existing.valueNumber ?? existing.valueText) + (existing.unit ? " " + existing.unit : "") + " · " + componentLabel(existing.componentId) : "No matching property recorded for this component.", outcome: existing ? "Keeps the existing property value." : "Adds a new property.", comparisons: compare([["Property", existing?.name, r.name], ["Value", existing ? existing.valueNumber ?? existing.valueText : undefined, r.valueNumber ?? r.valueText], ["Unit", existing?.unit, r.unit], ["Applies to", existing ? componentLabel(existing.componentId) : undefined, componentLabel(componentId)], ["Source reference", existing?.source, source(preview, r)]], existing ? "keep" : "new"), page: r.page, quote: r.quote, selected: !existing });
+    result.push({ id: "properties-" + i, dependsOn: dependency(r.componentKey), section: "Extra properties", title: r.name, ...(isEnergyRatingName(r.name) ? { rating: { kind: "energy" as const, before: existing?.valueText ?? null, after: r.valueText } } : {}), proposed: display(r.valueNumber ?? r.valueText) + (r.unit ? " " + r.unit : ""), existing: existing ? existing.name + ": " + display(existing.valueNumber ?? existing.valueText) + (existing.unit ? " " + existing.unit : "") + " · " + componentLabel(existing.componentId) : "No matching property recorded for this component.", outcome: existing ? "Keeps the existing property value." : "Adds a new property.", comparisons: compare([["Property", existing?.name, r.name], ["Value", existing ? existing.valueNumber ?? existing.valueText : undefined, r.valueNumber ?? r.valueText], ["Unit", existing?.unit, r.unit], ["Applies to", existing ? componentLabel(existing.componentId) : undefined, componentLabel(componentId)], ["Source reference", existing?.source, source(preview, r)]], existing ? "keep" : "new"), page: r.page, quote: r.quote, selected: !existing });
   });
   for (const candidate of result) if (candidate.rating?.kind === "energy") candidate.comparisons?.forEach(field => { if (field.label === "Value") field.rating = "energy"; });
   return result;
 }
 
-// Merge only checked candidates. Missing PDF values never erase existing values.
+// Merge checked candidates and the new components required by their links.
+// Missing PDF values never erase existing values.
 export function applyMjopImport(current: Assessment, preview: ImportPreview, checked: readonly string[], fresh = false): Assessment {
   const a = fresh ? emptyBuildingRecord(current) : structuredClone(current);
+  const candidates = importCandidates(current, preview, fresh);
   const selected = new Set(checked);
+  for (const candidate of candidates) if (selected.has(candidate.id) && candidate.dependsOn) selected.add(candidate.dependsOn);
   const e = preview.extraction;
   const selectedFields = new Set<string>();
   e.facts.forEach((fact, i) => {

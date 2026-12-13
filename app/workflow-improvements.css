@@ -257,3 +257,5 @@ details.summary-component > summary::-webkit-details-marker { display:none; }
 .demo-reset-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:10px; margin-top:24px; }
 .demo-reset-actions .demo-delete { background:#9b2c2c; border-color:#9b2c2c; }
 .demo-reset-dialog [role="alert"] { color:#9b2c2c; }
+.component-link-tools { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; margin-top:6px; font-size:.8125rem; }
+.component-link-tools button { font:inherit; }

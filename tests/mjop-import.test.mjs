@@ -67,12 +67,14 @@ test("starting a new record clears unselected example values only in the new dra
   assert.equal(a.components.length, 3);
 });
 
-test("unselected components never create broken maintenance references", () => {
+test("selected dependent records include their required new component", () => {
   const a = newAssessment(), p = preview();
   const result = applyMjopImport(a, p, ["maintenance-0", "notes-0", "properties-0"]);
-  assert.equal(result.maintenance.at(-1).componentId, "");
-  assert.equal(result.notes.at(-1).componentId, "");
-  assert.equal(result.properties.at(-1).componentId, "");
+  const component = result.components.find(row => row.name === "Garage roof");
+  assert.ok(component);
+  assert.equal(result.maintenance.at(-1).componentId, component.id);
+  assert.equal(result.notes.at(-1).componentId, component.id);
+  assert.equal(result.properties.at(-1).componentId, component.id);
 });
 
 test("matching components preserve populated values and repeated imports avoid duplicate rows", () => {
