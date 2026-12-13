@@ -14,7 +14,7 @@ export function RecordList<T extends { id: string }>({ rows, detailed, label, de
   const search = query.trim().toLocaleLowerCase();
   const visible = search ? rows.filter(row => describe(row).toLocaleLowerCase().includes(search)) : rows;
   return <div className="record-list" ref={anchor} tabIndex={-1}>
-    {rows.length > 5 && <label className="list-search"><Icon name="search" /><span className="sr-only">Search {label}</span><input type="search" placeholder={"Search " + label.toLowerCase()} value={query} onChange={(e) => setQuery(e.target.value)} /></label>}
+    {(rows.length > 5 || query) && <div className="record-list-tools"><label className="list-search"><Icon name="search" /><span className="sr-only">Search {label}</span><input type="search" placeholder={"Search " + label.toLowerCase()} value={query} onChange={(e) => setQuery(e.target.value)} /></label><span className="filter-count" role="status">{visible.length} of {rows.length} entries</span>{query && <button className="quiet" type="button" onClick={() => setQuery("")}>Clear search</button>}</div>}
     {visible.map((row) => children(row, rows.findIndex((r) => r.id === row.id)))}
     {!!rows.length && !visible.length && <p>No matching entries. Clear the search to see all {rows.length}.</p>}
   </div>;

@@ -61,7 +61,7 @@ test("Yes shows task prompts in every guidance panel; No hides prompts without h
       assert.equal((paused.match(/disabled=""/g) ?? []).length, 2);
     }
     const workflow = renderToStaticMarkup(h(Workflow, { completed: [], assistant: h(TaskAssistant, { view: "workflow", state: { delivery: "auto", detail: "compact", completed: [] }, paused: false, onTodo() {}, onAsk() {} }) }));
-    assert.ok(workflow.indexOf('aria-label="Mr VvE step assistant"') < workflow.indexOf('class="phase-grid"'));
+    assert.ok(workflow.indexOf('aria-label="Mr VvE step assistant"') < workflow.indexOf('class="phase-grid focused-phase-grid"'));
   } finally { modules.close(); }
 });
 

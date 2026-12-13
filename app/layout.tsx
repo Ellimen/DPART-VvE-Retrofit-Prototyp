@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import "./globals.css";
 import "./workflow-improvements.css";
+import "./information-design.css";
 
 export const metadata: Metadata = {
   title: "Renovatie · VvE workspace",

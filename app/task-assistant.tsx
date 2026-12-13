@@ -51,7 +51,8 @@ export function TaskAssistant({ view, state, paused, onTodo, onAsk, children, co
   const payload = JSON.stringify({ view, detail: state.detail, completed: [...state.completed].sort(), dirty, ...(dirty ? { draftSummary: draftTaskSummary(draft) } : {}) });
   const key = payload + ":" + record?.building.revision + ":" + Boolean(assessmentComplete) + ":" + mjopAvailability;
   const todo = complete ? noOpenTasks : fixedTodo ?? (result?.key === key ? result.todo : "");
-  useEffect(() => { onTodo(todo); }, [todo, onTodo]);
+  const displayedTodo = overview ? todo.replace(/Choose Complete ([\d.]+) above to finish this step\./, "Open $1 and mark it as complete.") : todo;
+  useEffect(() => { onTodo(displayedTodo); }, [displayedTodo, onTodo]);
   useEffect(() => {
     if (!record || loading || waitingForStudy || mjopLoading || paused || complete || fixedTodo !== null) { setBusy(false); return; }
     if (result?.key === key && generated.current === refresh) { setBusy(false); return; }
@@ -69,5 +70,5 @@ export function TaskAssistant({ view, state, paused, onTodo, onAsk, children, co
     }, dirty ? 1400 : 300);
     return () => { clearTimeout(timer); controller.abort(); };
   }, [key, payload, loading, waitingForStudy, mjopLoading, paused, complete, fixedTodo, refresh]);
-  return <TaskAssistantCard todo={todo} busy={fixedTodo === null && busy} error={fixedTodo === null ? error : ""} complete={complete} settled={fixedTodo !== null} disabled={paused || loading || waitingForStudy} onRefresh={() => setRefresh(value => value + 1)} conversation={conversation} expanded={expanded} onToggleConversation={onToggleConversation}>{children}{state.delivery === "auto" && onAsk && <PromptSuggestions prompts={stepPrompts(view, { assessmentComplete, completed: state.completed, hasPreferredScenario: Boolean(feasibility?.draft?.scenarios.some(row => row.id === feasibility.draft?.selectedScenarioId)) })} disabled={paused || loading || waitingForStudy} onAsk={onAsk} />}</TaskAssistantCard>;
+  return <TaskAssistantCard todo={displayedTodo} busy={fixedTodo === null && busy} error={fixedTodo === null ? error : ""} complete={complete} settled={fixedTodo !== null} disabled={paused || loading || waitingForStudy} onRefresh={() => setRefresh(value => value + 1)} conversation={conversation} expanded={expanded} onToggleConversation={onToggleConversation}>{children}{state.delivery === "auto" && onAsk && <PromptSuggestions prompts={stepPrompts(view, { assessmentComplete, completed: state.completed, hasPreferredScenario: Boolean(feasibility?.draft?.scenarios.some(row => row.id === feasibility.draft?.selectedScenarioId)) })} disabled={paused || loading || waitingForStudy} onAsk={onAsk} />}</TaskAssistantCard>;
 }

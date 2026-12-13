@@ -10,15 +10,13 @@ import { AssessmentProvider, useAssessment } from "./assessment-state";
 import { FeasibilityProvider, useFeasibility } from "./feasibility-state";
 import { feasibilityContext } from "../lib/feasibility-model";
 import {
-  feasibilitySteps, initialProject, nextWorkspaceStep, nextWorkflowStep, phases, resolveView, workflowNotes,
+  feasibilitySteps, initialProject, nextWorkflowStep, phases, resolveView, workflowNotes,
   type ProjectState, type StepId, type View,
 } from "./prototype";
 import { Icon, phaseIcons } from "./icons";
 import { CompletionMark, FlowArrow } from "./workflow-visuals";
-import { EnergyLabelBadge } from "./rating-badges";
-import { energyLabelState } from "../lib/energy-label";
 import { Dialog, revealChat } from "./project-ui";
-import { DemoReset } from "./demo-reset";
+import { Dashboard } from "./project-dashboard";
 import { demoResetStorageKey, projectStorageKey, reloadAfterDemoReset } from "../lib/demo-browser";
 
 const navigation = [["dashboard", "Dashboard"], ["workflow", "Project workflow"], ["chat", "VvE chat"]] as const;
@@ -42,69 +40,38 @@ function readProject(): ProjectState {
   }
 }
 
-export function Dashboard({ state }: { state: ProjectState }) {
-  const { record, loading, assessmentComplete } = useAssessment();
-  const next = nextWorkspaceStep(assessmentComplete, state.completed);
-  const building = record?.building;
+export { Dashboard } from "./project-dashboard";
 
-  return (
-    <section id="dashboard" className="view" aria-labelledby="dashboard-title">
-      <p className="eyebrow">{[building?.name, building?.city].filter(Boolean).join(" · ") || "Your building"}</p>
-      <h1 id="dashboard-title" tabIndex={-1}>Dashboard</h1>
-      <div className="dashboard-project">
-        <article className="project-hero">
-          <div className="project-intro">
-            <span className="status demo">{building?.isExample === false ? "Building record" : "Fictional example"}</span>
-            <h2>Your building overview</h2>
-            <p>Building information and renovation progress in one place.</p>
-            <a className="primary" href="#workflow">Open project workflow</a>
-          </div>
-          <dl className="project-facts">
-            <div><dt>Homes</dt><dd>{building ? building.homes ?? "Unknown" : "Loading…"}</dd></div>
-            <div><dt>Building record</dt><dd>{record ? record.components.length + " components" : "Loading…"}</dd></div>
-            <div><dt>Recorded energy label</dt><dd>{record ? <EnergyLabelBadge value={energyLabelState(record).display} /> : "Loading…"}</dd></div>
-          </dl>
-        </article>
-        <section className="card dashboard-next" aria-labelledby="dashboard-next-title">
-          <div className="row">
-            <h2 id="dashboard-next-title">Next open step</h2>
-          </div>
-          {loading || !record ? <p role="status">Loading your next step…</p> : next ? (
-            <>
-              <h3>{next.id} · {next.title}</h3>
-              <p>{next.description}</p>
-              <a className="quiet" href={"#" + next.view}>Open step</a>
-            </>
-          ) : (
-            <>
-              <p>No open steps in the current workspace.</p>
-            </>
-          )}
-        </section>
-      </div>
-      <DemoReset />
-    </section>
-  );
-}
-
-export function Workflow({ completed, assistant }: { completed: StepId[]; assistant?: ReactNode }) {
+export function Workflow({ completed, assistant, detail = "compact" }: { completed: StepId[]; assistant?: ReactNode; detail?: "compact" | "detailed" }) {
   const { record, assessmentComplete } = useAssessment();
   const studyComplete = assessmentComplete && feasibilitySteps.every(item => completed.includes(item.id));
   const nextId = nextWorkflowStep(assessmentComplete, completed)?.id;
+  const currentPhase = Math.max(0, phases.findIndex(phase => phase.steps.some(step => step.id === nextId)));
+  const [selectedPhase, setSelectedPhase] = useState<number | null>(null);
+  const activePhase = selectedPhase ?? currentPhase;
+  const detailed = detail === "detailed";
+  const isComplete = (id: string, saved?: boolean) => id === "1.3" ? assessmentComplete : id === "2.1" ? studyComplete : Boolean(saved);
   return (
     <section id="workflow" className="view" aria-labelledby="workflow-title">
       <p className="eyebrow">{record?.building.name || "Your building"} · Retrofit project</p>
       <h1 id="workflow-title" tabIndex={-1}>Project workflow</h1>
+      <p className="workflow-intro">Your renovation, from the first idea to using the improved building.</p>
+      <nav className="phase-overview" aria-label="Renovation phases">
+        {phases.map((phase, index) => {
+          const done = phase.steps.every(step => isComplete(step.id, step.completed));
+          return <button type="button" className={"phase-summary" + (index === activePhase ? " selected" : "")} key={phase.title} aria-pressed={index === activePhase} aria-controls={"workflow-phase-" + index} onClick={() => setSelectedPhase(index)}><span className="phase-number"><Icon name={phaseIcons[index]} /></span><span><small>Phase {index + 1}</small><strong>{phase.title}</strong><span className={"phase-status " + (done ? "done" : index === currentPhase ? "current" : "planned")}>{done ? "Completed" : index === currentPhase ? "In progress" : "Upcoming"}</span></span></button>;
+        })}
+      </nav>
       {assistant}
       <ul className="workflow-legend" aria-label="Votes and optional steps">
         <li className="marker decision"><Icon name="vote" />{markerLabels.decision}</li>
         <li className="marker conditional">{markerLabels.conditional}</li>
         <li className="marker approval"><Icon name="vote" />{markerLabels.approval}</li>
       </ul>
-      <div className="phase-grid">
+      <div className="phase-grid focused-phase-grid">
         {phases.map(({ title, steps }, index) => (
-          <div className="workflow-phase" key={title}>
-            <article className={index === 1 ? "phase active" : "phase"} data-phase={index + 1}>
+          <div className="workflow-phase" key={title} id={"workflow-phase-" + index} hidden={index !== activePhase}>
+            <article className={index === currentPhase ? "phase active" : "phase"} data-phase={index + 1}>
               <div className="phase-head">
                 <div className="phase-label"><Icon name={phaseIcons[index]} /><p>Phase {index + 1}</p></div>
                 <h2>{title}</h2>
@@ -118,7 +85,8 @@ export function Workflow({ completed, assistant }: { completed: StepId[]; assist
                           <span className="step-id">{step.id}</span><span>{step.title}</span>
                           {(step.id === "1.3" ? assessmentComplete : studyComplete) && <CompletionMark />}
                         </a>
-                        <p className="workflow-description">{step.description}</p>
+                        <span className={"workflow-state " + (isComplete(step.id) ? "done" : step.id === nextId ? "current" : "planned")}>{isComplete(step.id) ? "Completed" : step.id === nextId ? "Next task" : "Upcoming"}</span>
+                        <details className="workflow-step-details" open={detailed} key={detail}><summary>What this step involves</summary><p className="workflow-description">{step.description}</p></details>
                       </>
                     ) : (
                       <>
@@ -128,7 +96,8 @@ export function Workflow({ completed, assistant }: { completed: StepId[]; assist
                             {step.marker !== "conditional" && <Icon name="vote" />}{markerLabels[step.marker]}
                           </span>}
                           <strong className="workflow-step-title"><span>{step.title}</span>{step.completed && <CompletionMark label={step.id + " completed"} />}</strong>
-                          <p className="workflow-description">{step.description}</p>
+                          <span className={"workflow-state " + (step.completed ? "done" : step.id === nextId ? "current" : "planned")}>{step.completed ? "Completed" : step.id === nextId ? "Next decision" : "Upcoming"}</span>
+                          <details className="workflow-step-details" open={detailed} key={detail}><summary>What this step involves</summary><p className="workflow-description">{step.description}</p></details>
                         </div>
                       </>
                     )}
@@ -141,11 +110,11 @@ export function Workflow({ completed, assistant }: { completed: StepId[]; assist
           </div>
         ))}
       </div>
-      <aside className="card workflow-notes" aria-label="Notes on the renovation process">
+      <details className="card workflow-background" open={detailed} key={detail}><summary>Background: funding, decisions and permissions</summary><aside className="workflow-notes" aria-label="Notes on the renovation process">
         {workflowNotes.map((note) => (
           <div key={note.title}><h2>{note.title}</h2><p>{note.text}</p></div>
         ))}
-      </aside>
+      </aside></details>
     </section>
   );
 }
@@ -209,12 +178,13 @@ function WorkspaceContent() {
   function openChat() { setChatOpen(true); revealChat(); }
   function openStepChat() { setStepChatOpen(true); revealChat("step-chat"); }
   function askQuestion(text: string) { setStepQuestion({ id: crypto.randomUUID(), text }); openStepChat(); }
-  const stepChat = <VveChat key={"step-chat-" + view} mode="step" inline expanded={stepChatOpen} onExpand={openStepChat} hidden={false} view={view} detail={state.detail} focus={chatFocus} unsaved={dirty || Boolean(feasibility?.dirty)} questionRequest={stepQuestion} currentTodo={currentTodo} draftSummary={dirty ? draftTaskSummary(draft) : feasibility?.dirty && feasibility.draft ? JSON.stringify({ feasibility: feasibilityContext(feasibility.draft), unsaved: true }) : ""} onBusyChange={setChatBusy} />;
+  const stepChat = <VveChat key={"step-chat-" + view} mode="step" inline expanded={stepChatOpen} onExpand={openStepChat} hidden={false} view={view} detail={state.detail} showSuggestions={state.delivery === "auto"} focus={chatFocus} unsaved={dirty || Boolean(feasibility?.dirty)} questionRequest={stepQuestion} currentTodo={currentTodo} draftSummary={dirty ? draftTaskSummary(draft) : feasibility?.dirty && feasibility.draft ? JSON.stringify({ feasibility: feasibilityContext(feasibility.draft), unsaved: true }) : ""} onBusyChange={setChatBusy} />;
   const renderAssistant = (children?: ReactNode) => <TaskAssistant key={"guidance-" + view} view={view} state={state} paused={chatBusy} onTodo={updateTodo} onAsk={askQuestion} conversation={stepChat} expanded={stepChatOpen} onToggleConversation={() => setStepChatOpen(current => !current)}>{children}</TaskAssistant>;
   const assistant = hasTaskAssistant ? renderAssistant() : undefined;
 
   return (
     <>
+      <a className="skip-link" href="#workspace-main" onClick={event => { event.preventDefault(); document.getElementById("workspace-main")?.focus(); }}>Skip to content</a>
       <header className="top">
         <div className="top-inner">
           <a className="brand" href="#dashboard">
@@ -227,7 +197,7 @@ function WorkspaceContent() {
             ))}
           </nav>
           <button className="secondary settings" type="button" aria-haspopup="dialog" onClick={() => settingsDialog.current?.showModal()}>
-            Settings
+            <Icon name="sliders" /> Settings
           </button>
         </div>
       </header>
@@ -235,7 +205,7 @@ function WorkspaceContent() {
         setChatOpen(current => !current);
         requestAnimationFrame(() => document.getElementById("chat-input")?.focus());
       }}>✦ Mr VvE</button>}
-      <main className={"shell detail-" + state.detail} onFocusCapture={event => {
+      <main id="workspace-main" tabIndex={-1} className={"shell detail-" + state.detail} onFocusCapture={event => {
         const target = event.target as HTMLElement;
         if (target.closest("#chat, #step-chat, .task-assistant")) return;
         if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) {
@@ -244,18 +214,20 @@ function WorkspaceContent() {
         }
       }}>
         {view === "dashboard" && <Dashboard state={state} />}
-        {view === "workflow" && <Workflow completed={state.completed} assistant={assistant} />}
+        {view === "workflow" && <Workflow completed={state.completed} assistant={assistant} detail={state.detail} />}
         {view === "assessment" && <BuildingAssessment detail={state.detail} assistant={renderAssistant} onAskField={text => { setChatFocus("Step 1.3 field help"); askQuestion(text); }} />}
         {view !== "dashboard" && view !== "workflow" && view !== "chat" && view !== "assessment" && (
           <Feasibility key={"page-" + view} view={view} state={state} assistant={assistant} />
         )}
-        <VveChat key="workspace-chat" hidden={hasTaskAssistant || view !== "chat" && !chatOpen} view={view === "chat" ? lastTask : view} detail={state.detail} floating={view !== "chat"} focus={chatFocus} unsaved={dirty || Boolean(feasibility?.dirty)} onClose={() => setChatOpen(false)} draftSummary={dirty ? draftTaskSummary(draft) : ""} />
+        <VveChat key="workspace-chat" hidden={hasTaskAssistant || view !== "chat" && !chatOpen} view={view === "chat" ? lastTask : view} detail={state.detail} showSuggestions={state.delivery === "auto"} floating={view !== "chat"} focus={chatFocus} unsaved={dirty || Boolean(feasibility?.dirty)} onClose={() => setChatOpen(false)} draftSummary={dirty ? draftTaskSummary(draft) : ""} />
       </main>
       <Dialog id="preferences" title="Settings" dialogRef={settingsDialog}>
+        <p>Choose how much information you see. You can always open details and ask for help.</p>
         <fieldset>
           <legend>Level of detail</legend>
           <label><input type="radio" name="detail" checked={state.detail === "compact"} onChange={() => setState((current) => ({ ...current, detail: "compact" }))} /> Quick view</label>
           <label><input type="radio" name="detail" checked={state.detail === "detailed"} onChange={() => setState((current) => ({ ...current, detail: "detailed" }))} /> Detailed view</label>
+          <p className="muted">Quick view shows the next task and key figures first. Detailed view also opens project context and step explanations.</p>
         </fieldset>
         <fieldset>
           <legend>Show AI prompt suggestions</legend>

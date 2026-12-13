@@ -1,5 +1,11 @@
 # DPART-VvE-Retrofit-Prototyp
 
+## Information design redesign
+
+Branch `redesign/information-overload` adds a renovation project dashboard with one next task, a compact four-phase overview, and a scenario comparison with matching criteria, visible filters and source references. Quick/Detailed settings, contextual question-mark help, manual editing and Ollama chat remain connected to the existing data and workflow. The prompt-suggestion setting also applies to the main chat.
+
+The design rationale, paper references in IEEE style, evidence limits and evaluation suggestions are documented in [Design decisions](docs/redesign-designentscheidungen.md). This branch changes presentation; detailed editing remains in 1.3 and 2.1, while the full renovation journey stays visible.
+
 This prototype was developed as part of the DPART research project. It explores how a digital workspace could help the board of a Dutch homeowners’ association (VvE) manage information and prepare a renovation decision.
 
 The project workflow follows the four phases described in the T3 VvE renovation process. The workspace uses the actual saved building record and an editable feasibility study. No example scenarios, costs or energy estimates are inserted into a new project.
