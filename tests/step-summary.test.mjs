@@ -31,12 +31,13 @@ test("the summary keeps each component's work and unknowns together and hides so
     const detailed = renderToStaticMarkup(h(BuildingSummary, { detail: "detailed", year: 2026, initialSection: "components", initialGroup: "all" }));
     const articles = quick.split(/<(?:details|article) class="summary-component"[^>]*>/).slice(1);
     assert.equal(articles.length, 3);
-    assert.match(articles[0], /Past roof work/); assert.match(articles[0], /This year/); assert.doesNotMatch(articles[0], /Garden fence/);
+    assert.doesNotMatch(articles[0], /Past roof work|Past planned work/); assert.match(articles[0], /This year/); assert.doesNotMatch(articles[0], /Garden fence/);
     assert.match(articles[1], /Garden fence/); assert.match(articles[1], /Condition score is unknown/); assert.match(articles[1], /Garden survey/);
     assert.match(articles[2], /General work/);
     assert.doesNotMatch(quick, /ROOF-SOURCE|GARDEN-SOURCE|Missing information and open checks|Review the saved record from|completed work/i);
     assert.match(detailed, /ROOF-SOURCE/); assert.match(detailed, /GARDEN-SOURCE/);
-    assert.match(detailed, /past year does not confirm/);
+    assert.match(detailed, /Past roof work|Past planned work/);
+    for (const html of [quick, detailed]) assert.doesNotMatch(html, /A past (?:planned )?year does not confirm/);
     assert.doesNotMatch(detailed, /<details[^>]*\sopen(?:[=>\s])/);
   } finally { modules.close(); }
 });

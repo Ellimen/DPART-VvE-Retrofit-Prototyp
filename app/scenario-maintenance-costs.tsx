@@ -20,7 +20,7 @@ export function ScenarioMaintenanceCosts({ building, componentIds, detailed, fro
       {costs.components.map(group => <details className="maintenance-component-costs" key={group.component.id}><summary><span>{group.component.name || "Unnamed component"}{group.component.location && <small>{group.component.location}</small>}</span><span>{group.count ? money(group.knownCost) : "No dated future work recorded"}{group.unknownCostCount > 0 && <small>Unknown costs: {group.unknownCostCount}</small>}</span><Icon name="chevron" /></summary><div>
         {group.scheduled.length > 0 && <MaintenanceRows rows={group.scheduled} detailed={detailed} />}
         {group.undated.length > 0 && <div><h4>Year unknown - not included in the future total</h4><MaintenanceRows rows={group.undated} detailed={detailed} /></div>}
-        {group.past.length > 0 && <details className="maintenance-past"><summary>Past planned entries ({group.past.length})</summary><p className="muted">A past planned year does not confirm that work was performed or paid.</p><MaintenanceRows rows={group.past} detailed={detailed} /></details>}
+        {detailed && group.past.length > 0 && <details className="maintenance-past"><summary>Past planned entries ({group.past.length})</summary><MaintenanceRows rows={group.past} detailed={detailed} /></details>}
         {!group.scheduled.length && !group.undated.length && !group.past.length && <p>No maintenance recorded for this component.</p>}
       </div></details>)}
     </>}

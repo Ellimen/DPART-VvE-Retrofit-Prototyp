@@ -49,7 +49,9 @@ test("maintenance references show planned years and amounts with folded componen
       assert.match(html, /from 2026 onwards/); assert.match(html, /1 without a recorded cost/);
       assert.match(html, /1 undated and excluded/); assert.match(html, /2028/); assert.match(html, /2050/);
       assert.match(html, /Roof replacement/); assert.match(html, /Undated roof work/);
-      assert.match(html, /Past planned entries/); assert.match(html, /does not confirm that work was performed or paid/);
+      assert.equal(html.includes("Past planned entries"), detailed);
+      assert.equal(html.includes("Past roof plan"), detailed);
+      assert.doesNotMatch(html, /A past planned year does not confirm that work was performed or paid/);
       assert.doesNotMatch(html, /Wall work|Whole-building work/);
       assert.doesNotMatch(html, /<details[^>]*\sopen(?:[=>\s])/);
       assert.equal(html.includes("SOURCE-PROOF"), detailed);
