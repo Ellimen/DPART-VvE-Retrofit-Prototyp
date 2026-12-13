@@ -8,9 +8,11 @@ import { feasibilitySteps, phases } from "../app/prototype.ts";
 import { fieldHelpGuides } from "./field-help.ts";
 import { openFeasibilityDatabase } from "./feasibility-db.ts";
 import { feasibilityContext } from "./feasibility-model.ts";
+import { boundedPdfSourceText, legacyPdfPage, pdfDocumentSources, requestedPdfPages, type PdfDocumentText } from "./chat-pdf-context.ts";
 
 export type KnowledgeSource = { id: string; title: string; text: string; kind: string };
 export const appGuide = [
+  { id: "app-pdf-pages", title: "PDF page questions and reading coverage", text: "New chat PDF attachments show the verified number of physical pages, including blank pages. The complete extracted text is retained and indexed, not only the upload preview. Up to 32,000 characters of short attached documents are supplied as complete stored text; larger files are searched across their full text for the latest question. Document references from older messages remain available in the same conversation after the recent-message window is shortened. Complete text-layer reading does not interpret images or drawings. Page-specific questions retrieve text for the requested physical page instead of substituting ranked passages from elsewhere. English page, German Seite and Dutch pagina requests are supported. The last retrieved excerpt is never evidence of a document's total page count. A blank or image-only page can exist without readable text; say that its text is unavailable instead of inventing contents or denying the page exists. Printed page labels can differ from physical PDF positions. Older uploads without verified page counts remain explicitly unknown; reattach the PDF to verify the total. If several documents were attached, use the most recent for this document unless the user names another. Reading an attachment changes no building data." },
   { id: "app-prompt-suggestions", title: "Step guidance and suggested prompts", text: "Mr VvE Step guidance appears on Project workflow, 1.3, the 2.1 overview and all five feasibility substeps, with a separate conversation for each page. Project workflow guidance follows the next unfinished process point; after completing the study it helps prepare D2 without claiming a vote occurred. Settings > Show AI prompt suggestions offers Yes and No. Yes shows two task-specific prompt buttons, including suggesting scenarios from saved 1.3 data, reviewing component links, drafting preliminary technical checks, comparing recorded estimates or drafting the reason for an already selected preferred scenario. Clicking a button opens the step conversation and sends the full suggested request with its current task context. No hides these buttons; automatic next-to-do guidance and manual chat remain available. Suggestions themselves do not run automatically or save fields. Draft field changes still require Save selected changes and cannot certify technical findings, mark a step complete or record a vote." },
   { id: "app-workflow", title: "Workflow sequence and votes", text: "Project workflow connects the steps inside each phase and the phases themselves with arrows. It shows 2.1 as one step; open 2.1 Study feasibility for its five vertically connected substeps. All completed workflow steps use the same green check icon. Only the next unfinished process entry is highlighted grey: 1.3 until completed, then 2.1 until all five substeps are complete, then D2. The 1.3 and 2.1 links have no permanent highlight. Specialist assessments are step 2.2, followed by Plan the finances 2.3 and Specify the plan 2.4. Confirm additional approvals is 3.4. Steps 2.2 and 3.4 retain If applicable; the old C1/C2 display IDs are no longer used. Owners' votes and formal approval votes have a ballot symbol and neutral labels; If applicable uses a neutral dashed label. These markers are separate from the four phase colours. D3 remains a budget decision with an approval vote if needed. A completed preparation step does not establish that an owners' vote has occurred." },
   { id: "app-ratings", title: "Condition, energy colours and review sorting", text: "A condition score and its description are one value, displayed together as Condition 4 (Moderate). Traffic-light colours are green for condition 1-2, amber for 3-4 and red for 5-6. Energy labels A with any supported plus suffix and B are green, C-D amber, E-G red. Unknown/unrecognised values are neutral grey; colour does not establish verification. In 2.1.1 Components, Sort components offers default saved order, oldest/newest maintenance year, worst/best condition and name A-Z/Z-A. Unknown dates and scores sort last. This changes presentation only. In 1.3 and 2.1.1, normal-weight condition text shares the category/location line; condition dropdown values also use normal weight. The sort dropdown sits beside Components and their maintenance. Collapsed component headings list the actual current/upcoming action names and years, not only a count. Expanded components show the full work list before open checks. Dates are recorded planned years; a past year alone does not establish that work was performed." },
@@ -38,16 +40,26 @@ export function openKnowledge(path = process.env.VVE_DATABASE_PATH ?? join(proce
     CREATE TABLE IF NOT EXISTS chat_knowledge (
       id TEXT PRIMARY KEY, title TEXT NOT NULL, text TEXT NOT NULL, kind TEXT NOT NULL, updated TEXT NOT NULL
     ) STRICT;
-    CREATE VIRTUAL TABLE IF NOT EXISTS chat_chunks USING fts5(id UNINDEXED, title, text, kind UNINDEXED, tokenize='unicode61 remove_diacritics 2');`);
+    CREATE VIRTUAL TABLE IF NOT EXISTS chat_chunks USING fts5(id UNINDEXED, title, text, kind UNINDEXED, tokenize='unicode61 remove_diacritics 2');
+    CREATE TABLE IF NOT EXISTS chat_pdf_documents (document_id TEXT PRIMARY KEY, page_count INTEGER NOT NULL CHECK(page_count BETWEEN 1 AND 300)) STRICT;
+    CREATE TABLE IF NOT EXISTS chat_pdf_pages (document_id TEXT NOT NULL, page INTEGER NOT NULL, text TEXT NOT NULL, PRIMARY KEY(document_id,page)) STRICT;`);
 
-  function put(id: string, title: string, text: string, kind: string) {
+  function put(id: string, title: string, text: string, kind: string, pdf?: PdfDocumentText) {
+    if (pdf && (kind !== "document" || !Number.isInteger(pdf.pageCount) || pdf.pageCount < 1 || pdf.pageCount > 300 || pdf.pages.length !== pdf.pageCount || pdf.pages.some((page, index) => page.page !== index + 1 || typeof page.text !== "string"))) throw new Error("Invalid PDF page coverage.");
     db.exec("BEGIN IMMEDIATE");
     try {
       db.prepare("DELETE FROM chat_chunks WHERE id = ?").run(id);
+      db.prepare("DELETE FROM chat_pdf_pages WHERE document_id = ?").run(id);
+      db.prepare("DELETE FROM chat_pdf_documents WHERE document_id = ?").run(id);
       db.prepare("INSERT INTO chat_knowledge VALUES (?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET title=excluded.title,text=excluded.text,kind=excluded.kind,updated=excluded.updated")
         .run(id, title, text, kind, new Date().toISOString());
       const insert = db.prepare("INSERT INTO chat_chunks(id,title,text,kind) VALUES (?,?,?,?)");
       if (kind !== "change") for (const chunk of textChunks(text)) insert.run(id, title, chunk, kind);
+      if (pdf) {
+        db.prepare("INSERT INTO chat_pdf_documents VALUES (?,?)").run(id, pdf.pageCount);
+        const insertPage = db.prepare("INSERT INTO chat_pdf_pages VALUES (?,?,?)");
+        for (const page of pdf.pages) insertPage.run(id, page.page, page.text);
+      }
       db.exec("COMMIT");
     } catch (error) { db.exec("ROLLBACK"); throw error; }
     return id;
@@ -57,30 +69,36 @@ export function openKnowledge(path = process.env.VVE_DATABASE_PATH ?? join(proce
     try {
       db.prepare("DELETE FROM chat_chunks WHERE id = ?").run(id);
       db.prepare("DELETE FROM chat_knowledge WHERE id = ?").run(id);
+      db.prepare("DELETE FROM chat_pdf_pages WHERE document_id = ?").run(id);
+      db.prepare("DELETE FROM chat_pdf_documents WHERE document_id = ?").run(id);
       db.exec("COMMIT");
     } catch (error) { db.exec("ROLLBACK"); throw error; }
   }
-  function search(query: string, limit = 12) {
+  function search(query: string, limit = 12, documentIds?: string[]) {
+    if (documentIds && !documentIds.length) return [];
     const expanded = query + " " + (/dach|dak/i.test(query) ? " roof " : "") + (/heiz|verwarm/i.test(query) ? " heating heat " : "")
       + (/fenster|raam/i.test(query) ? " glazing " : "") + (/kosten|kosten|finanz/i.test(query) ? " cost maintenance " : "");
     const words = [...new Set(expanded.toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) ?? [])].slice(0, 40);
     if (!words.length) return [];
     const match = words.map(word => '"' + word.replaceAll('"', '""') + '"').join(" OR ");
-    return db.prepare("SELECT id,title,text,kind FROM chat_chunks WHERE chat_chunks MATCH ? ORDER BY bm25(chat_chunks,0,3,1,0) LIMIT ?")
-      .all(match, limit) as KnowledgeSource[];
+    const scope = documentIds ? " AND kind='document' AND id IN (" + documentIds.map(() => "?").join(",") + ")" : "";
+    return db.prepare("SELECT id,title,text,kind FROM chat_chunks WHERE chat_chunks MATCH ?" + scope + " ORDER BY bm25(chat_chunks,0,3,1,0) LIMIT ?")
+      .all(match, ...(documentIds ?? []), limit) as KnowledgeSource[];
   }
   const list = () => db.prepare("SELECT id,title,kind,updated,length(text) AS characters FROM chat_knowledge WHERE kind IN ('memory','document') ORDER BY updated DESC").all();
   const get = (id: string) => db.prepare("SELECT id,title,text,kind FROM chat_knowledge WHERE id = ?").get(id) as KnowledgeSource | undefined;
-  return { put, remove, search, list, get, close: () => db.close() };
+  const pdfPageCount = (id: string) => (db.prepare("SELECT page_count FROM chat_pdf_documents WHERE document_id=?").get(id) as { page_count: number } | undefined)?.page_count ?? null;
+  const pdfPage = (id: string, page: number) => (db.prepare("SELECT text FROM chat_pdf_pages WHERE document_id=? AND page=?").get(id, page) as { text: string } | undefined)?.text;
+  return { put, remove, search, list, get, pdfPageCount, pdfPage, close: () => db.close() };
 }
 
-export function storeDocument(name: string, text: string) {
+export function storeDocument(name: string, text: string, pdf?: PdfDocumentText) {
   const knowledge = openKnowledge();
-  try { return knowledge.put("doc-" + createHash("sha256").update(name + "\0" + text).digest("hex"), name, text, "document"); }
+  try { return knowledge.put("doc-" + createHash("sha256").update(name + "\0" + text + (pdf ? "\0pdf:" + JSON.stringify(pdf) : "")).digest("hex"), name, text, "document", pdf); }
   finally { knowledge.close(); }
 }
 
-export function workspaceKnowledge(query: string, detail: "compact" | "detailed", documentIds: string[] = []) {
+export function workspaceKnowledge(query: string, detail: "compact" | "detailed", documentIds: string[] = [], documentQuery = query) {
   const database = openAssessmentDatabase();
   let record, mjopAvailability;
   try { record = database.read(); mjopAvailability = database.mjopAvailability(); } finally { database.close(); }
@@ -110,23 +128,49 @@ export function workspaceKnowledge(query: string, detail: "compact" | "detailed"
       const terms = [...new Set((query + " " + (/dach|dak/i.test(query) ? "roof" : "")).match(/[\p{L}\p{N}]{2,}/gu) ?? [])].slice(0, 40).map(t => '"' + t + '"').join(" OR ");
       const ranked = terms ? temporary.prepare("SELECT id,title,text,kind FROM live WHERE live MATCH ? ORDER BY rank LIMIT 10").all(terms) as KnowledgeSource[] : [];
       const selected = [live[0], live[1], ...ranked.filter(item => item.id !== "building" && item.id !== "feasibility")];
-      const retrieved = knowledge.search(query, detail === "detailed" ? 18 : 10);
-      for (const id of documentIds) {
+      const scoped = knowledge.search(documentQuery, detail === "detailed" ? 16 : 12, [...new Set(documentIds)].slice(-100));
+      const retrieved = [...scoped, ...knowledge.search(query, detail === "detailed" ? 18 : 10).filter(item => (!documentIds.length || item.kind !== "document" || documentIds.includes(item.id)) && !scoped.some(row => row.id === item.id && row.text === item.text))];
+      const byRecency = [...new Set([...documentIds].reverse())];
+      const named = byRecency.filter(id => { const name = knowledge.get(id)?.title; return name && documentQuery.toLowerCase().includes(name.toLowerCase()); });
+      const recentDocumentIds = [...named, ...byRecency.filter(id => !named.includes(id))].slice(0, 3);
+      const pdfSources: KnowledgeSource[] = [];
+      const fullDocuments: KnowledgeSource[] = [];
+      let documentCharacters = 0;
+      const requestedPages = requestedPdfPages(documentQuery);
+      for (const id of recentDocumentIds) {
         const doc = knowledge.get(id);
+        if (doc?.kind === "document" && !requestedPages.length && doc.text.length + 100 <= 32000 - documentCharacters) {
+          fullDocuments.push({ ...doc, id: doc.id + "-full-text", title: doc.title + " - complete stored text", text: "[Complete stored extracted text; images and drawings are not interpreted.]\n" + doc.text });
+          documentCharacters += fullDocuments.at(-1)!.text.length;
+        }
+        if (doc?.kind === "document" && /\.pdf$/i.test(doc.title)) {
+          const count = knowledge.pdfPageCount(id);
+          pdfSources.push(...pdfDocumentSources(doc, count, requestedPages, page => count === null ? legacyPdfPage(doc.text, page) : knowledge.pdfPage(id, page), byRecency.indexOf(id)));
+          if (fullDocuments.some(item => item.id === doc.id + "-full-text")) {
+            const info = pdfSources.find(item => item.id === doc.id + "-pdf-info")!;
+            info.text = JSON.stringify({ ...JSON.parse(info.text), coverage: "Complete stored extracted text supplied separately. Images and drawings are not interpreted.", fullExtractedTextIncluded: true });
+          }
+        }
         if (doc && !retrieved.some(item => item.id === id)) {
           const parts = textChunks(doc.text);
           const positions = [...new Set([0, Math.floor(parts.length / 2), parts.length - 1])];
           for (const position of positions) if (parts[position]) retrieved.push({ ...doc, text: parts[position] });
         }
       }
-      const attached = retrieved.filter(item => documentIds.includes(item.id));
+      const priority = (id: string) => recentDocumentIds.includes(id) ? recentDocumentIds.indexOf(id) : recentDocumentIds.length;
+      const attached = retrieved.filter(item => documentIds.includes(item.id)).sort((a, b) => priority(a.id) - priority(b.id));
       const other = retrieved.filter(item => !documentIds.includes(item.id));
-      const sources = [selected[0], inventorySource, selected[1], ...attached, ...selected.slice(2), ...other];
-      const budget = (detail === "detailed" ? 11000 : 8000) + inventorySource.text.length;
+      const orderedPdf = [...pdfSources.filter(item => item.id.endsWith("-pdf-info")), ...pdfSources.filter(item => !item.id.endsWith("-pdf-info"))];
+      const pdfSourceIds = new Set(pdfSources.map(item => item.id));
+      const fullSourceIds = new Set(fullDocuments.map(item => item.id));
+      const sources = [selected[0], inventorySource, ...orderedPdf, ...fullDocuments, selected[1], ...attached, ...selected.slice(2), ...other];
+      const budget = (detail === "detailed" ? 11000 : 8000) + inventorySource.text.length + documentCharacters;
       let used = 0;
       const bounded: KnowledgeSource[] = [];
       for (const source of sources) {
-        const text = source.text.slice(0, Math.min(source.id === "component-inventory" ? 9000 : 3500, budget - used));
+        const available = Math.min(fullSourceIds.has(source.id) ? source.text.length : source.id === "component-inventory" ? 9000 : 3500, budget - used);
+        const text = pdfSourceIds.has(source.id) ? boundedPdfSourceText(source.text, available) : source.text.slice(0, available);
+        if (text === null) continue;
         if (!text) break;
         bounded.push({ ...source, text }); used += text.length;
       }
