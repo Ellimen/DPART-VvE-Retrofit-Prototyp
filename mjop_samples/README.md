@@ -1,6 +1,6 @@
 # MJOP samples
 
-Example documents for testing the DPART VvE retrofit prototype. An **MJOP** (*Meerjarenonderhoudsplan*) is a long-term maintenance plan. It describes building components, their condition, planned maintenance and expected costs.
+Example documents for testing the DPART VvE retrofit prototype. An **MJOP** a long-term maintenance plan. It describes building components, their condition, planned maintenance and expected costs.
 
 The folder includes Dutch example reports, an English translation, and an AI-generated fictional case with a matching energy renovation plan. These documents are test material, not advice for a real building.
 
