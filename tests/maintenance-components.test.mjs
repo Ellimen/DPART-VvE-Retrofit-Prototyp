@@ -63,16 +63,15 @@ test("selection includes required components and deselecting a component also de
   assert.equal(imported.components.length, 1); assert.equal(imported.maintenance.length, 1);
 });
 
-test("both PDF providers return linked proposals for elements named only in maintenance", async () => {
+test("local PDF import returns linked proposals for elements named only in maintenance", async () => {
   const data = { ...empty(), maintenance: [work("Passenger lift"), work("Central boiler", "Heating"), work("Garden paving")] };
   const pdf = await PDFDocument.create(); pdf.addPage().drawText(data.maintenance.map(row => row.quote).join("\n"), { x: 30, y: 700, size: 12 });
-  for (const provider of ["ollama", "openai"]) {
-    const handlers = createMjopImportHandlers({ provider, apiKey: "test", fetcher: async (url, init) => {
+  {
+    const handlers = createMjopImportHandlers({ fetcher: async (url, init) => {
       if (url.endsWith("/api/show")) return Response.json({ details: { format: "gguf" }, capabilities: ["completion"], model_info: { "qwen3.context_length": 40960 } });
       const request = JSON.parse(init.body);
-      const instructions = provider === "openai" ? request.instructions : request.messages[0].content;
+      const instructions = request.messages[0].content;
       assert.match(instructions, /not a heating-only rule/); assert.match(instructions, /componentIdentity/);
-      if (provider === "openai") return Response.json({ status: "completed", output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify(data) }] }] });
       return Response.json({ done: true, done_reason: "stop", message: { content: JSON.stringify(data) } });
     } });
     const body = new FormData(); body.append("file", new File([await pdf.save()], "plan.pdf", { type: "application/pdf" }));

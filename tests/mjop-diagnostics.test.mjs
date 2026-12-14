@@ -94,7 +94,7 @@ test("terminal self-test uses local Ollama only and prints a summary without sav
   try {
     const child = spawn(process.execPath, ["--experimental-strip-types", "scripts/diagnose-mjop.mjs", "--self-test"], {
       cwd: new URL("../", import.meta.url),
-      env: { ...process.env, MJOP_PROVIDER: "openai", OPENAI_API_KEY: "PRIVATE_KEY", OLLAMA_BASE_URL: "http://127.0.0.1:" + mock.address().port, OLLAMA_MJOP_MODEL: "qwen3:14b" },
+      env: { ...process.env, OLLAMA_BASE_URL: "http://127.0.0.1:" + mock.address().port, OLLAMA_MJOP_MODEL: "qwen3:14b" },
       stdio: ["ignore", "pipe", "pipe"],
     });
     let output = "", errors = "";
@@ -106,7 +106,6 @@ test("terminal self-test uses local Ollama only and prints a summary without sav
     assert.equal(summary.provider, "Ollama");
     assert.equal(summary.counts.facts, 2);
     assert.ok(!output.includes("VvE Test"));
-    assert.ok(!output.includes("PRIVATE_KEY"));
     assert.ok(!output.includes('"extraction"'));
   } finally { mock.closeAllConnections(); mock.close(); }
 });

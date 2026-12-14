@@ -62,10 +62,10 @@ test("Ollama is the default and readiness checks only model metadata without clo
   assert.equal(calls.length, 1);
 });
 
-test("missing Ollama or model gives actionable setup messages and never falls back to OpenAI", async () => {
+test("missing Ollama or model gives actionable setup messages and only contacts the local service", async () => {
   for (const missingModel of [false, true]) {
     let calls = 0;
-    const handlers = createMjopImportHandlers({ apiKey: "unused-openai-secret", fetcher: async (url) => {
+    const handlers = createMjopImportHandlers({ fetcher: async (url) => {
       calls++; assert.ok(url.endsWith("/api/show"));
       if (missingModel) return Response.json({ error: "private error" }, { status: 404 });
       throw new Error("connection refused private error");
@@ -111,7 +111,7 @@ test("local analysis extracts text in batches, reconciles component keys and ret
     assert.equal(body.format.additionalProperties, false);
     assert.equal(body.options.num_ctx, 16384);
     assert.ok(!options.body.includes("base64"));
-    assert.ok(!options.body.includes("unused-openai-secret"));
+    assert.equal(options.headers.Authorization, undefined);
     const batch = section(body);
     const data = empty();
     if (batch.some((p) => p.page === 1)) {

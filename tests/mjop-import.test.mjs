@@ -105,47 +105,48 @@ test("schema rejects unsupported fields, invented page numbers, wrong types and 
   for (const change of changes) { const data = extraction(); change(data); assert.throws(() => parseMjopExtraction(data, 2)); }
 });
 
+const modelInfo = { details: { format: "gguf" }, capabilities: ["completion", "thinking"], model_info: { "qwen3.context_length": 40960 } };
 async function pdfBytes(pageCount = 2) {
   const pdf = await PDFDocument.create();
-  for (let i = 0; i < pageCount; i++) pdf.addPage().drawText("MJOP example page " + (i + 1));
+  const rows = Object.values(extraction()).flat().filter(row => typeof row === "object" && row.quote);
+  for (let i = 0; i < pageCount; i++) pdf.addPage().drawText("MJOP example page " + (i + 1) + "\n" + rows.filter(row => row.page === i + 1).map(row => row.quote).join("\n"), { x: 30, y: 700, size: 12 });
   return pdf.save();
 }
 function upload(bytes, filename = "example.pdf", headers = {}) {
   const form = new FormData(); form.append("file", new File([bytes], filename, { type: "application/pdf" }));
   return new Request("http://localhost/api/mjop-import", { method: "POST", body: form, headers });
 }
-function response(data, status = "completed") {
-  return Response.json({ status, output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify(data) }] }] });
-}
+const response = data => Response.json({ done: true, done_reason: "stop", message: { content: JSON.stringify(data) } });
 
-test("PDF analysis sends a schema and inline PDF, and returns a validated preview without saving", async () => {
+test("PDF analysis sends a schema and page text to local Ollama and returns a preview without saving", async () => {
   let calls = 0;
-  const handlers = createMjopImportHandlers({ provider: "openai", apiKey: "test-secret", model: "test-model", fetcher: async (url, options) => {
+  const handlers = createMjopImportHandlers({ model: "test-model", fetcher: async (url, options) => {
+    assert.ok(url.startsWith("http://127.0.0.1:11434/"));
+    assert.equal(options.headers.Authorization, undefined);
+    if (url.endsWith("/api/show")) return Response.json(modelInfo);
     calls++;
-    assert.equal(url, "https://api.openai.com/v1/responses");
-    assert.equal(options.headers.Authorization, "Bearer test-secret");
     const body = JSON.parse(options.body);
-    assert.equal(body.store, false);
-    assert.equal(body.text.format.strict, true);
-    assert.equal(body.text.format.schema.additionalProperties, false);
-    assert.ok(body.input[0].content[0].file_data.startsWith("data:application/pdf;base64,"));
+    assert.equal(body.format.additionalProperties, false);
+    assert.equal(body.stream, false);
+    assert.equal(body.think, false);
+    assert.match(body.messages[1].content, /VvE Example/);
+    assert.ok(!options.body.includes("base64"));
     return response(extraction());
   } });
   const config = await (await handlers.GET()).json();
-  assert.equal(config.configured, true);
-  assert.ok(!JSON.stringify(config).includes("test-secret"));
+  assert.equal(config.configured, true); assert.equal(config.provider, "Ollama");
   const result = await handlers.POST(upload(await pdfBytes()));
   assert.equal(result.status, 200);
   const data = await result.json();
   assert.equal(data.document.pageCount, 2);
   assert.match(data.document.sha256, /^[a-f0-9]{64}$/);
   assert.equal(data.extraction.components[0].areaM2, 80);
-  assert.equal(data.model, "test-model");
+  assert.equal(data.model, "test-model"); assert.equal(data.provider, "Ollama");
   assert.equal(calls, 1);
 });
 
 test("invalid documents, excessive size/pages and cross-site requests never call the model", async () => {
-  const handlers = createMjopImportHandlers({ provider: "openai", apiKey: "test", fetcher: async () => { throw new Error("must not call"); } });
+  const handlers = createMjopImportHandlers({ fetcher: async () => { throw new Error("must not call"); } });
   assert.equal((await handlers.POST(upload(new Uint8Array([1, 2]), "bad.txt"))).status, 400);
   assert.equal((await handlers.POST(upload(new Uint8Array([1, 2])))).status, 400);
   assert.equal((await handlers.POST(upload(new Uint8Array()))).status, 413);
@@ -154,21 +155,27 @@ test("invalid documents, excessive size/pages and cross-site requests never call
   assert.equal((await handlers.POST(upload(await pdfBytes(), "example.pdf", { "sec-fetch-site": "cross-site" }))).status, 403);
 });
 
-test("missing API credentials are reported without accepting a paid request", async () => {
-  const handlers = createMjopImportHandlers({ provider: "openai", apiKey: "", fetcher: async () => { throw new Error("must not call"); } });
-  assert.equal((await (await handlers.GET()).json()).configured, false);
-  assert.equal((await handlers.POST(upload(await pdfBytes()))).status, 503);
+test("an unavailable local model returns setup guidance without starting extraction", async () => {
+  const handlers = createMjopImportHandlers({ fetcher: async url => {
+    assert.ok(url.endsWith("/api/show"));
+    return Response.json({ error: "private server detail" }, { status: 404 });
+  } });
+  const config = await (await handlers.GET()).json();
+  assert.equal(config.configured, false); assert.match(config.message, /ollama pull/);
+  const result = await handlers.POST(upload(await pdfBytes()));
+  assert.equal(result.status, 503); assert.ok(!(await result.text()).includes("private server detail"));
 });
 
-test("invalid proposal is omitted while malformed or incomplete cloud responses fail", async () => {
+test("invalid proposals are omitted while malformed or incomplete local responses fail", async () => {
   const bytes = await pdfBytes();
-  for (const value of ["bad JSON", "bad schema", "bad page", "partial", "refusal"]) {
-    const handlers = createMjopImportHandlers({ provider: "openai", apiKey: "test", fetcher: async () => {
-      if (value === "bad JSON") return Response.json({ status: "completed", output: [{ type: "message", content: [{ type: "output_text", text: "not JSON" }] }] });
+  for (const value of ["bad JSON", "bad schema", "bad page", "partial", "missing content"]) {
+    const handlers = createMjopImportHandlers({ fetcher: async url => {
+      if (url.endsWith("/api/show")) return Response.json(modelInfo);
+      if (value === "bad JSON") return Response.json({ done: true, message: { content: "not JSON" } });
       if (value === "bad schema") return response({ arbitrary: "data" });
       if (value === "bad page") { const data = extraction(); data.facts[0].page = 3; return response(data); }
-      if (value === "refusal") return Response.json({ status: "completed", output: [{ type: "message", content: [{ type: "refusal" }] }] });
-      return response(extraction(), "incomplete");
+      if (value === "missing content") return Response.json({ done: true, message: {} });
+      return Response.json({ done: true, done_reason: "length", message: { content: JSON.stringify(extraction()) } });
     } });
     const result = await handlers.POST(upload(bytes));
     if (value === "bad page") { assert.equal(result.status, 200); const data = await result.json(); assert.equal(data.review.skippedEntryCount, 1); assert.ok(!data.extraction.facts.some(r => r.field === "name")); }
@@ -176,28 +183,28 @@ test("invalid proposal is omitted while malformed or incomplete cloud responses 
   }
 });
 
-test("provider failures do not expose secrets and the next request can retry", async () => {
+test("local service failures do not expose internal details and the next request can retry", async () => {
   let calls = 0;
-  const handlers = createMjopImportHandlers({ provider: "openai", apiKey: "test-secret", fetcher: async () => { calls++; return Response.json({ error: "private test-secret" }, { status: 401 }); } });
+  const handlers = createMjopImportHandlers({ fetcher: async url => {
+    if (url.endsWith("/api/show")) return Response.json(modelInfo);
+    calls++; return Response.json({ error: "private internal detail" }, { status: 401 });
+  } });
   const bytes = await pdfBytes();
   const first = await handlers.POST(upload(bytes));
-  assert.equal(first.status, 502);
-  assert.ok(!(await first.text()).includes("test-secret"));
-  assert.equal((await handlers.POST(upload(bytes))).status, 502);
-  assert.equal(calls, 2);
+  assert.equal(first.status, 502); assert.ok(!(await first.text()).includes("private internal detail"));
+  assert.equal((await handlers.POST(upload(bytes))).status, 502); assert.equal(calls, 2);
 });
 
 test("simultaneous imports are rejected instead of starting duplicate model requests", async () => {
-  let release;
-  const pending = new Promise((resolve) => { release = resolve; });
-  let started;
-  const waiting = new Promise((resolve) => { started = resolve; });
-  const handlers = createMjopImportHandlers({ provider: "openai", apiKey: "test", fetcher: async () => { started(); await pending; return response(extraction()); } });
-  const bytes = await pdfBytes();
-  const first = handlers.POST(upload(bytes));
+  let release, started;
+  const pending = new Promise(resolve => { release = resolve; });
+  const waiting = new Promise(resolve => { started = resolve; });
+  const handlers = createMjopImportHandlers({ fetcher: async url => {
+    if (url.endsWith("/api/show")) return Response.json(modelInfo);
+    started(); await pending; return response(extraction());
+  } });
+  const bytes = await pdfBytes(), first = handlers.POST(upload(bytes));
   await waiting;
-  const second = await handlers.POST(upload(bytes));
-  assert.equal(second.status, 429);
-  release();
-  assert.equal((await first).status, 200);
+  assert.equal((await handlers.POST(upload(bytes))).status, 429);
+  release(); assert.equal((await first).status, 200);
 });

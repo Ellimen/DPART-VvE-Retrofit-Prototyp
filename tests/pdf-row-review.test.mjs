@@ -115,7 +115,7 @@ test("terminal distinguishes usable results with skipped proposals from a comple
   });
   server.listen(0, "127.0.0.1"); await once(server, "listening");
   try {
-    const child = spawn(process.execPath, ["--experimental-strip-types", "scripts/diagnose-mjop.mjs", "--self-test"], { cwd: new URL("../", import.meta.url), env: { ...process.env, MJOP_PROVIDER: "ollama", OLLAMA_BASE_URL: "http://127.0.0.1:" + server.address().port, OLLAMA_MJOP_MODEL: "qwen3:14b" }, stdio: ["ignore", "pipe", "pipe"] });
+    const child = spawn(process.execPath, ["--experimental-strip-types", "scripts/diagnose-mjop.mjs", "--self-test"], { cwd: new URL("../", import.meta.url), env: { ...process.env, OLLAMA_BASE_URL: "http://127.0.0.1:" + server.address().port, OLLAMA_MJOP_MODEL: "qwen3:14b" }, stdio: ["ignore", "pipe", "pipe"] });
     let output = "", errors = ""; child.stdout.on("data", v => output += v); child.stderr.on("data", v => errors += v);
     const [code] = await once(child, "exit"); assert.equal(code, 0, output + errors);
     const report = JSON.parse(output.slice(output.indexOf("{")));
