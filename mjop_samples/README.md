@@ -19,10 +19,3 @@ The folder includes Dutch example reports, an English translation, and an AI-gen
 
 1. In **1.3 Assess the building**, import an MJOP and review the extracted building details, components and maintenance items before saving.
 2. In **2.1 Study feasibility**, use the saved information to explore renovation options. For a connected example, use the Parkhof Bloei MJOP together with its scenario plan.
-3. Check extracted values against the document and page reference. Pay attention to dates, cost assumptions, missing information and the difference between planned, ongoing and completed work.
-
-The Parkhof Bloei pair supports a consistent fictional test case. The other reports provide different layouts and levels of detail for import testing. Do not combine them as records of the same building.
-
-## Sources and reuse
-
-External reports retain their original authorship and reuse conditions. Their inclusion does not grant permission to redistribute or adapt them. The English translation is not a separate inspection report. All Parkhof Bloei findings, costs and energy results are fictional.
