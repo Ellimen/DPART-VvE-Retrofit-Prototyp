@@ -1,0 +1,49 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import { buildingGroups, componentGroup, type GroupFilter } from "../lib/assessment-groups";
+import type { Component } from "../lib/assessment-model";
+import type { RenovationScenario } from "../lib/feasibility-model";
+import { Icon } from "./icons";
+
+export function ScenarioComponents({ scenario, components, buildingRevision, buildingDirty = false, onChange }: { scenario: RenovationScenario; components: Component[]; buildingRevision: number; buildingDirty?: boolean; onChange: (ids: string[]) => void }) {
+  const [query, setQuery] = useState(""), [group, setGroup] = useState<GroupFilter>("all"), [busy, setBusy] = useState(false), [message, setMessage] = useState(""), [error, setError] = useState("");
+  const [matches, setMatches] = useState<{ id: string; reason: string }[]>([]);
+  const pending = useRef<AbortController | null>(null);
+  const selected = useRef(scenario.componentIds);
+  selected.current = scenario.componentIds;
+  useEffect(() => {
+    pending.current?.abort(); pending.current = null; setBusy(false); setMessage(""); setMatches([]); setError("");
+    return () => { pending.current?.abort(); pending.current = null; };
+  }, [scenario.id, scenario.title, scenario.measures, buildingRevision]);
+  const chosen = components.filter(row => scenario.componentIds.includes(row.id));
+  const visible = components.filter(row => (group === "all" || componentGroup(row) === group) && [row.name, row.location, row.kind].join(" ").toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
+  async function findMatches() {
+    pending.current?.abort();
+    const controller = new AbortController(); pending.current = controller;
+    setBusy(true); setError(""); setMessage(""); setMatches([]);
+    try {
+      const response = await fetch("/api/feasibility/components", { method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal, body: JSON.stringify({ title: scenario.title, measures: scenario.measures, buildingRevision }) });
+      const result = await response.json();
+      if (!response.ok) throw Error(result.error || "Component matching failed.");
+      if (pending.current !== controller || controller.signal.aborted) return;
+      const verified = (result.matches as { id: string; reason: string }[]).filter(row => components.some(component => component.id === row.id));
+      setMatches(verified); setMessage(result.message);
+      if (verified.length) onChange([...new Set([...selected.current, ...verified.map(row => row.id)])]);
+    } catch (error) {
+      if (!controller.signal.aborted && pending.current === controller) setError(error instanceof Error ? error.message : "Component matching failed.");
+    } finally { if (pending.current === controller) { pending.current = null; setBusy(false); } }
+  }
+  return <fieldset className="field-wide scenario-component-picker">
+    <legend>Building components in scope (optional)</legend>
+    <div className="component-match-actions"><button type="button" className="secondary" disabled={busy || buildingDirty || !scenario.measures.trim() || !components.length} onClick={() => void findMatches()}>{busy ? "Finding components…" : "Ask AI to find matching components"}</button>{busy && <button type="button" className="quiet" onClick={() => { pending.current?.abort(); pending.current = null; setBusy(false); }}>Cancel</button>}</div>
+    <p className="muted field-hint">{buildingDirty ? "Save the building changes in 1.3 before matching." : "Describe the measures and scope clearly so AI can choose accurately. Review its selection before saving."}</p>
+    {message && <p className="component-match-status" role="status">{message}</p>}{error && <p className="form-error" role="alert">{error}</p>}
+    <details className="component-picker-disclosure"><summary><Icon name="chevron" /><span>Choose components</span><span className="count-badge">{chosen.length} selected / {components.length}</span></summary>
+      {!!chosen.length && <p className="muted component-selection-summary">{chosen.map(row => row.name || "Unnamed component").join(" · ")}</p>}
+      <div className="component-picker-filters"><label>Search components<input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="Name, location or type" /></label><label>Category<select value={group} onChange={event => setGroup(event.target.value as GroupFilter)}><option value="all">All categories</option>{buildingGroups.map(item => <option key={item.id} value={item.id}>{item.label} ({components.filter(row => componentGroup(row) === item.id).length})</option>)}</select></label></div>
+      <div className="component-picker-list">{visible.map(component => <label key={component.id}><input type="checkbox" checked={scenario.componentIds.includes(component.id)} onChange={event => onChange(event.target.checked ? [...scenario.componentIds, component.id] : scenario.componentIds.filter(id => id !== component.id))} /><span>{component.name || "Unnamed component"}<small className="muted">{[buildingGroups.find(group => group.id === componentGroup(component))?.label, component.location].filter(Boolean).join(" · ")}</small></span></label>)}{!visible.length && <p className="muted">{components.length ? "No components match this filter." : "No components recorded in 1.3."}</p>}</div>
+    </details>
+    {matches.length > 0 && <details className="component-match-reasons"><summary>Why these components?</summary><ul>{matches.map(row => <li key={row.id}><strong>{components.find(component => component.id === row.id)?.name}</strong>: {row.reason}</li>)}</ul></details>}
+    {scenario.componentIds.filter(id => !components.some(component => component.id === id)).map(id => <button key={id} type="button" className="quiet action-danger" onClick={() => onChange(scenario.componentIds.filter(item => item !== id))}>Remove link to deleted component</button>)}
+  </fieldset>;
+}

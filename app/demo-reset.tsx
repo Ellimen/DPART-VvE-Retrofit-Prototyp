@@ -20,7 +20,7 @@ export function DemoReset() {
     }
   }
   return <>
-    <details className="demo-tools"><summary>Demo tools</summary><button type="button" className="quiet" aria-haspopup="dialog" onClick={() => { setError(""); dialog.current?.showModal(); }}>Reset demo</button></details>
+    <details className="demo-tools"><summary>Demo tools</summary><button type="button" className="quiet action-danger" aria-haspopup="dialog" onClick={() => { setError(""); dialog.current?.showModal(); }}>Reset demo</button></details>
     <dialog ref={dialog} className="demo-reset-dialog" aria-labelledby="demo-reset-title" aria-describedby="demo-reset-description" onCancel={event => { if (busy) event.preventDefault(); }}>
       <form onSubmit={event => void reset(event)}>
         <h2 id="demo-reset-title">Reset the demo?</h2>
@@ -28,7 +28,7 @@ export function DemoReset() {
         <p className="muted">The saved demo workspace is shared: this resets its data for everyone using this instance. Chats in other browsers are stored separately.</p>
         {error && <p role="alert">{error}</p>}
         {busy && <p role="status">Resetting demo data…</p>}
-        <div className="demo-reset-actions"><button type="button" className="secondary" disabled={busy} onClick={() => dialog.current?.close()}>Cancel</button><button type="submit" className="primary demo-delete" disabled={busy}>{busy ? "Resetting…" : "Delete demo data"}</button></div>
+        <div className="demo-reset-actions"><button type="button" className="secondary" disabled={busy} onClick={() => dialog.current?.close()}>Cancel</button><button type="submit" className="primary demo-delete action-danger" disabled={busy}>{busy ? "Resetting…" : "Delete demo data"}</button></div>
       </form>
     </dialog>
   </>;

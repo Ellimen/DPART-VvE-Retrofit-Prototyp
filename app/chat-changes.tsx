@@ -42,6 +42,8 @@ export function ChatChanges({ id, busy, detail = "compact" }: { id: string; busy
     <h3>{feasibility ? "Review feasibility changes" : "Review building changes"}</h3>
     {preview ? <>
       <p className="muted">Check the proposed values before saving.</p>
+      {preview.importCoverage && <p role="status">{preview.importCoverage.total} of {preview.importCoverage.total} source options accounted for ({preview.importCoverage.options.join(", ")}) · {preview.importCoverage.added} new · {preview.importCoverage.existing} already recorded.</p>}
+      {preview.importNotice && <p role="status">{preview.importNotice}</p>}
       {feasibility && <p className="muted">AI draft based on saved information. Technical findings and estimates require verification.</p>}
       <fieldset disabled={busy || saving || Boolean(stale)}><legend className="sr-only">Changes to save</legend>
         {preview.changes.map((change, i) => <article className="chat-change" key={i}>
@@ -53,7 +55,7 @@ export function ChatChanges({ id, busy, detail = "compact" }: { id: string; busy
       {dirty && <p role="status">{feasibility ? "Save or discard your building and feasibility edits before applying these changes." : <>Save or discard your edits in <a href="#assessment">1.3</a> before applying these changes.</>}</p>}
       {stale && <p role="status">{feasibility ? "Building or feasibility data" : "Building data"} changed after this preview. Ask Mr VvE for a new preview.</p>}
       {feasibility && (stale || /changed after|another tab/i.test(error)) && <button type="button" className="secondary" disabled={dirty || saving || loading} onClick={() => { if (!dirty) void (async () => { await building.reload(); await study?.reload(false); })(); }}>Refresh saved data</button>}
-      <div className="chat-change-actions"><button type="button" className="primary" disabled={busy || loading || saving || dirty || Boolean(stale) || !checked.length} onClick={() => void save()}>{saving ? "Saving…" : "Save selected changes"}</button><button type="button" className="quiet" disabled={saving} onClick={() => setDismissed(true)}>Dismiss</button></div>
+      <div className="chat-change-actions"><button type="button" className="primary action-save" disabled={busy || loading || saving || dirty || Boolean(stale) || !checked.length} onClick={() => void save()}>{saving ? "Saving…" : "Save selected changes"}</button><button type="button" className="quiet action-danger" disabled={saving} onClick={() => setDismissed(true)}>Dismiss</button></div>
     </> : !error && <p role="status">Loading proposed changes…</p>}
     {error && <p className="form-error" role="alert">{error}</p>}
   </section>;

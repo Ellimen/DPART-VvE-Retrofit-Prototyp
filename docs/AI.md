@@ -66,7 +66,11 @@ The smaller models are candidates for testing, not validated replacements. Check
 
 ### Context and memory
 
-The code requests **32,768 tokens** for text chat and change planning, and **16,384 tokens** for PDF import and image reading. These are application settings, not the models' advertised maximums. Quick view shortens answers but does not reduce these context allocations.
+The code requests **32,768 tokens** for text chat and change planning, and **16,384 tokens** for PDF import, image reading and scenario-component matching. These are application settings, not the models' advertised maximums. Quick view shortens answers but does not reduce these context allocations.
+
+The component-matching button uses the scenario's current draft description and the saved building inventory. Large inventories are checked in batches. Suggestions add to the draft selection and require the normal feasibility save; existing links are retained. The model can ask for more detail or return no match.
+
+Scenario imports check explicit option labels, including maintenance baselines such as S0, across the complete stored text. Missing requested options trigger one correction attempt, followed by an explicit failure if still missing. Existing options are counted separately to avoid duplicate imports. The preview shows the coverage. If a document has no countable option labels, the preview asks the user to compare the proposed scenarios with the original. This check covers extracted text; it cannot recover unreadable image contents or verify the model's interpretation.
 
 The app sends `num_ctx` in each model request. Changing Ollama's global context setting alone does not override those requests. Reducing the app's context would require adjusting request budgets and checking retrieval/import behaviour together.
 
