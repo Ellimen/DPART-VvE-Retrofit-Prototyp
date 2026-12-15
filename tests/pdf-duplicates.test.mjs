@@ -85,15 +85,16 @@ test('local duplicate/conflict analysis succeeds in one attempt with all source 
 test('terminal reports conflicting field names and pages without leaking their values', {timeout:10000},async()=>{
  const server=createServer(async(req,res)=>{for await(const _ of req){}res.setHeader('content-type','application/json');if(req.url==='/api/show'){res.end(JSON.stringify(info));return;}const d=empty();d.facts=[{field:'name',valueText:'VvE Test',valueNumber:null,page:1,quote:'VvE Test'},year(1985),{field:'summary',valueText:'PRIVATE_FIRST',valueNumber:null,page:1,quote:'VvE Test'},{field:'summary',valueText:'PRIVATE_SECOND',valueNumber:null,page:2,quote:'Dak hoofdgebouw'}];res.end(JSON.stringify({done:true,done_reason:'stop',message:{content:JSON.stringify(d)}}));});
  server.listen(0,'127.0.0.1');await once(server,'listening');
- try{const child=spawn(process.execPath,['--experimental-strip-types','scripts/diagnose-mjop.mjs','--self-test'],{cwd:new URL('../',import.meta.url),env:{...process.env,MJOP_PROVIDER:'ollama',OLLAMA_BASE_URL:'http://127.0.0.1:'+server.address().port,OLLAMA_MJOP_MODEL:'qwen3:14b'},stdio:['ignore','pipe','pipe']});let output='',errors='';child.stdout.on('data',v=>output+=v);child.stderr.on('data',v=>errors+=v);const [code]=await once(child,'exit');assert.equal(code,0,output+errors);const report=JSON.parse(output.slice(output.indexOf('{')));assert.equal(report.status,'review_required');assert.equal(report.conflictingFields[0].field,'summary');assert.deepEqual(report.conflictingFields[0].pages,[1,2]);assert.ok(!output.includes('PRIVATE'));}finally{server.closeAllConnections();server.close();}
+ try{const child=spawn(process.execPath,['--experimental-strip-types','scripts/diagnose-mjop.mjs','--self-test'],{cwd:new URL('../',import.meta.url),env:{...process.env,OLLAMA_BASE_URL:'http://127.0.0.1:'+server.address().port,OLLAMA_MJOP_MODEL:'qwen3:14b'},stdio:['ignore','pipe','pipe']});let output='',errors='';child.stdout.on('data',v=>output+=v);child.stderr.on('data',v=>errors+=v);const [code]=await once(child,'exit');assert.equal(code,0,output+errors);const report=JSON.parse(output.slice(output.indexOf('{')));assert.equal(report.status,'review_required');assert.equal(report.conflictingFields[0].field,'summary');assert.deepEqual(report.conflictingFields[0].pages,[1,2]);assert.ok(!output.includes('PRIVATE'));}finally{server.closeAllConnections();server.close();}
 });
 
 
-test('optional cloud path shares duplicate review without adding runtime source metadata to the model contract',async()=>{
+test('local import shares duplicate review without adding runtime source metadata to the model contract',async()=>{
  const raw=empty();raw.facts=[year(1985),year(1985,2),year(1986,2)];
- const handlers=createMjopImportHandlers({provider:'openai',apiKey:'test-key',fetcher:async(_url,options)=>{
-  const body=JSON.parse(options.body);assert.ok(!JSON.stringify(body.text.format.schema).includes('"sources"'));
-  return Response.json({status:'completed',output:[{type:'message',content:[{type:'output_text',text:JSON.stringify(raw)}]}]});
+ const handlers=createMjopImportHandlers({fetcher:async(url,options)=>{
+  if(url.endsWith('/api/show'))return Response.json({details:{format:'gguf'},capabilities:['completion'],model_info:{'qwen3.context_length':40960}});
+  const body=JSON.parse(options.body);assert.ok(!JSON.stringify(body.format).includes('"sources"'));
+  return Response.json({done:true,done_reason:'stop',message:{content:JSON.stringify(raw)}});
  }});
  const response=await handlers.POST(await upload(['Bouwjaar 1985','Bouwjaar 1985 en Bouwjaar 1986']));
  assert.equal(response.status,200);const data=await response.json();assert.equal(data.extraction.facts.length,2);

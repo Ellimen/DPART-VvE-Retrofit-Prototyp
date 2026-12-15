@@ -63,6 +63,9 @@ test("building checks and uniquely named components retain the existing guidance
 
 test("BuildingReview keeps repeated-name components and their checks separate in both detail modes", async () => {
   const record = paintingRecord(["North facade", "North facade", "South facade"]);
+  // Quick view filters for upcoming work. Keep each component visible so this
+  // test checks duplicate names rather than an unrelated maintenance filter.
+  record.maintenance = record.components.map(row => ({ ...record.maintenance[0], id: "work-" + row.id, componentId: row.id, year: 2090 }));
   const modules = uiModules({
     [resolve("app/assessment-state.tsx")]: `const record = ${JSON.stringify(record)};
       export function useAssessment() { return { record, loading: false, error: "", dirty: false, reload() {} }; }`,

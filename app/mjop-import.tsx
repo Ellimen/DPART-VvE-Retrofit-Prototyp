@@ -100,8 +100,7 @@ export function MjopImport({ onApplied, detail = "compact" }: { onApplied: () =>
     <summary><Icon name="chevron" className="import-disclosure-arrow" /><h2 id="mjop-import-title" className="section-title"><Icon name="upload" />Import building information from PDF</h2></summary>
     <div className="mjop-import-content">
     {detailed && <p>Choose a PDF, review the extracted information, then add your selection to this building.</p>}
-    {detailed && <p className="muted">{configuration?.provider === "OpenAI" ? "The PDF is sent to OpenAI for analysis. API usage costs apply." : "Analysis uses the local model on the app’s computer. Scanned pages need searchable text (OCR)."} Keep the original PDF to check sources. Only applied and saved values become part of the building record.</p>}
-    {!detailed && configuration?.provider === "OpenAI" && <p className="muted">This sends the PDF to OpenAI. API usage costs apply.</p>}
+    {detailed && <p className="muted">Analysis uses the local model on the app's computer. Scanned pages need searchable text (OCR). Keep the original PDF to check sources. Only applied and saved values become part of the building record.</p>}
     {!configuration && !configError && <p role="status">Checking import availability…</p>}
     {configError && <p role="alert">{configError} <button type="button" className="quiet" onClick={() => void checkConfiguration()}>Retry</button></p>}
     {configuration && !configuration.configured && <p role="alert">PDF analysis is currently unavailable. <button type="button" className="quiet" disabled={busy} onClick={() => void checkConfiguration()}>Try again</button></p>}
