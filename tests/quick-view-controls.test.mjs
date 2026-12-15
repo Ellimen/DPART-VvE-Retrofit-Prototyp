@@ -55,14 +55,16 @@ test("optional inputs stay closed without losing their current values", () => {
   assert.doesNotMatch(quick, / open/); assert.match(quick, /value="Recorded insulation"/);
 });
 
-test("step navigation follows the heading and assessment actions appear only above the chat", async () => {
+test("parent navigation and assessment actions share one toolbar above the chat", async () => {
   const data = newAssessment(); data.building.address = "Teststraat 1"; data.building.floorAreaM2 = 1500;
   const isolated = uiModules({ [resolve("app/assessment-state.tsx")]: `const data=${JSON.stringify(data)};export function useAssessment(){return {record:data,draft:data,loading:false,saving:false,error:"",dirty:false,mjopAvailability:"no",setDraft(){},save(){},reload(){},discard(){},completeAssessment(){}};}` });
   try {
     const { BuildingAssessment } = await isolated.load("app/assessment.tsx");
     const html = renderToStaticMarkup(h(BuildingAssessment, { detail: "compact", assistant: h("div", { id: "chat-anchor" }, "Mr VvE") }));
-    const navigation = html.indexOf('class="step-navigation"'), heading = html.indexOf('class="view-heading"'), top = html.indexOf('id="building-record-tools"'), chat = html.indexOf('id="chat-anchor"'), form = html.indexOf('id="building-assessment-form"');
-    assert.ok(heading >= 0 && heading < navigation && navigation < top && top < chat && chat < form);
+    const heading = html.indexOf('class="view-heading"'), top = html.indexOf('id="building-record-tools"'), chat = html.indexOf('id="chat-anchor"'), form = html.indexOf('id="building-assessment-form"');
+    assert.ok(heading >= 0 && heading < top && top < chat && chat < form);
+    assert.match(html, /class="secondary task-back" href="#workflow"/);
+    assert.doesNotMatch(html, /class="step-navigation"|class="breadcrumb"/);
     assert.doesNotMatch(html, /building-record-tools-bottom/);
     assert.equal((html.match(/>Save building data<\/button>/g) ?? []).length, 1);
     assert.equal((html.match(/>Complete 1.3<\/button>/g) ?? []).length, 1);

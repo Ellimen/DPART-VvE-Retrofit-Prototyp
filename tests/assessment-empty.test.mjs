@@ -32,7 +32,7 @@ test("only the exact untouched legacy example is removed; saved and directly edi
   db = openAssessmentDatabase(); assert.equal(db.read().building.name, "My real VvE"); assert.equal(db.read().components.length, 3); db.close();
 });
 
-test("completion requires saved essentials, persists, can reopen and is invalidated by edits", async () => {
+test("completion requires saved essentials and locks edits until explicit Reopen", async () => {
   const request = (revision, complete) => new Request("http://localhost/api/assessment/completion", { method: "POST", body: JSON.stringify({ revision, complete }) });
   assert.equal((await POST(request(0, true))).status, 400);
   let db = openAssessmentDatabase(); const full = newAssessment(); full.building.address = "Teststraat 1";
@@ -41,7 +41,16 @@ test("completion requires saved essentials, persists, can reopen and is invalida
   assert.equal((await POST(request(0, true))).status, 409);
   assert.equal((await POST(request(saved.building.revision, true))).status, 200);
   assert.equal(GET().status, 200); assert.equal((await GET().json()).complete, true);
-  db = openAssessmentDatabase(); assert.equal(db.completion(), true); const changed = db.read(); changed.building.homes = 25; db.save(changed); assert.equal(db.completion(), false); db.close();
+  db = openAssessmentDatabase();
+  try {
+    assert.equal(db.completion(), true);
+    const original = db.read(), changed = structuredClone(original); changed.building.homes = 25;
+    assert.throws(() => db.save(changed), /Reopen 1\.3/);
+    assert.throws(() => db.setMjopAvailability("yes"), /Reopen 1\.3/);
+    assert.deepEqual(db.read(), original); assert.equal(db.completion(), true);
+    db.setCompletion(saved.building.revision, false);
+    db.save(changed); assert.equal(db.completion(), false);
+  } finally { db.close(); }
   assert.equal((await POST(request(saved.building.revision + 1, true))).status, 200);
   assert.equal((await POST(request(saved.building.revision + 1, false))).status, 200);
   assert.equal((await GET().json()).complete, false);

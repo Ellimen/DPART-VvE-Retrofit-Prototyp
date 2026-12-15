@@ -14,7 +14,7 @@ test("the overview presents five actionable status cards, saved outputs and fold
     const data = { ...emptyFeasibility(), reviewed: true, scenarios: [{ ...newScenario("roof"), title: "Roof insulation", measures: "Insulate the main roof." }], selectedScenarioId: "roof" };
     const completed = ["2.1.1", "2.1.2", "2.1.3", "2.1.4", "2.1.5"];
     for (const detailed of [false, true]) {
-      const html = renderToStaticMarkup(h(FeasibilityOverview, { data, building: newAssessment(), completed, detailed, dirty: false }));
+      const html = renderToStaticMarkup(h(FeasibilityOverview, { data, building: newAssessment(), assessmentComplete: true, completed, detailed, dirty: false }));
       assert.equal((html.match(/class="card feasibility-stage-card is-complete"/g) ?? []).length, 5);
       assert.equal((html.match(/class="flow-arrow feasibility-step-connector" aria-hidden="true"/g) ?? []).length, 4);
       const stages = [...html.matchAll(/<li class="card feasibility-stage-card[^>]*>([\s\S]*?)<\/li>/g)];
@@ -28,9 +28,18 @@ test("the overview presents five actionable status cards, saved outputs and fold
       assert.equal((html.match(/What you need/g) ?? []).length, detailed ? 5 : 0);
       assert.doesNotMatch(html, /<details[^>]*\sopen(?:[=>\s])/);
     }
-    const partial = renderToStaticMarkup(h(FeasibilityOverview, { data, building: newAssessment(), completed: ["2.1.1"], detailed: false, dirty: false }));
+    const partial = renderToStaticMarkup(h(FeasibilityOverview, { data, building: newAssessment(), assessmentComplete: true, completed: ["2.1.1"], detailed: false, dirty: false }));
     assert.match(partial, /href="#feasibility-2">Continue with 2.1.2/);
     assert.match(partial, /1 of 5 steps completed/);
+    assert.equal((partial.match(/feasibility-stage-card is-current/g) ?? []).length, 1);
+    assert.match(partial, /aria-current="step" href="#feasibility-2"/);
+    assert.equal((partial.match(/class="status"><svg[\s\S]*?<\/svg>Completed<\/span>/g) ?? []).length, 1);
+    assert.equal((partial.match(/>Current task</g) ?? []).length, 1);
+    const reopened = renderToStaticMarkup(h(FeasibilityOverview, { data, building: newAssessment(), assessmentComplete: false, completed, detailed: false, dirty: false }));
+    assert.doesNotMatch(reopened, /Current task|aria-current="step"|is-current|is-complete|Ready for the scenario decision/);
+    assert.equal((reopened.match(/Waiting for 1.3/g) ?? []).length, 5);
+    assert.match(reopened, /href="#assessment">Return to 1.3/);
+    assert.match(reopened, /0 of 5 steps completed/);
   } finally { modules.close(); }
 });
 

@@ -74,7 +74,8 @@ test("Ollama receives full uploaded PDF, Word, Excel and image content and prepa
       for (const row of rows) assert.ok(source.text.includes(row), "all scenario/cost rows reach the planner");
       assert.equal(source.complete, true); assert.equal(source.image, extension === "png");
       assert.match(request.messages[0].content, /Word documents, Excel worksheets and images/);
-      return reply(additions(source.id));
+      const passage = source.text.match(/\[(p\d+)\]/)[1];
+      return reply(additions(source.id).map(op => ({ ...op, evidence: op.evidence.map(proof => ({ field: proof.field, passage })) })));
     } });
     assert.equal(preview.changes.length, 4); assert.deepEqual(study(), before);
     assert.match(preview.changes[1].after, /175200/); assert.match(preview.changes[1].after, /Total investment/);

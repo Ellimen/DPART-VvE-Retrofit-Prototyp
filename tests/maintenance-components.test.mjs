@@ -83,17 +83,17 @@ test("local PDF import returns linked proposals for elements named only in maint
   }
 });
 
-test("maintenance selectors show relevant category components and keep the current link visible", async () => {
+test("maintenance selectors show component categories as groups with one radio selection", async () => {
   const base = { name: "", kind: "Other", location: "", areaM2: null, condition: null, insulation: "", source: "", notes: "", status: "To check" };
   const components = [{ ...base, id: "lift", name: "Passenger lift", group: "installations" }, { ...base, id: "boiler", name: "Central boiler", kind: "Heating" }, { ...base, id: "roof", name: "Roof covering", kind: "Roof" }];
   const modules = uiModules();
   try {
     const { ComponentSelect } = await modules.load("app/assessment.tsx");
-    const html = renderToStaticMarkup(h(ComponentSelect, { components, value: "", group: "installations", onChange() {} }));
-    assert.match(html, /Passenger lift/); assert.match(html, /Central boiler/); assert.doesNotMatch(html, /Roof covering/);
-    assert.match(html, /Installations components/); assert.match(html, /Show all components/);
-    const current = renderToStaticMarkup(h(ComponentSelect, { components, value: "roof", group: "installations", onChange() {} }));
-    assert.match(current, /value="roof" selected=""/);
+    const html = renderToStaticMarkup(h(ComponentSelect, { components, value: "", onChange() {} }));
+    assert.match(html, /Passenger lift/); assert.match(html, /Central boiler/); assert.match(html, /Roof covering/);
+    assert.match(html, /component-link-category/); assert.doesNotMatch(html, /<select|Show all components/);
+    const current = renderToStaticMarkup(h(ComponentSelect, { components, value: "roof", onChange() {} }));
+    assert.match(current, /type="radio"[^>]*checked="" value="roof"/);
     const all = renderToStaticMarkup(h(ComponentSelect, { components, value: "", onChange() {} }));
     assert.match(all, /Roof covering/); assert.match(all, /Passenger lift/);
   } finally { modules.close(); }

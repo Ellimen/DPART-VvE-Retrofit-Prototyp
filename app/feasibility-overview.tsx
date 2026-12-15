@@ -10,9 +10,10 @@ export function StepExplanation({ id }: { id: StepId }) {
   const guide = feasibilityGuide[id];
   return <dl className="step-explanation"><div><dt>Purpose</dt><dd>{guide.purpose}</dd></div><div><dt>Goal</dt><dd>{guide.goal}</dd></div><div><dt>What you need</dt><dd>{guide.needs}</dd></div><div><dt>How to finish</dt><dd>{guide.finish}</dd></div></dl>;
 }
-export function FeasibilityOverview({ data, building, completed, detailed, dirty }: { data: FeasibilityData; building: Assessment | null; completed: StepId[]; detailed: boolean; dirty: boolean }) {
+export function FeasibilityOverview({ data, building, completed: savedCompleted, detailed, dirty, assessmentComplete }: { data: FeasibilityData; building: Assessment | null; completed: StepId[]; detailed: boolean; dirty: boolean; assessmentComplete: boolean }) {
+  const completed = assessmentComplete ? savedCompleted : [];
   const preferred = data.scenarios.find(row => row.id === data.selectedScenarioId);
-  const next = feasibilitySteps.find(item => !completed.includes(item.id));
+  const next = assessmentComplete ? feasibilitySteps.find(item => !completed.includes(item.id)) : undefined;
   const outputs = [
     `${building?.components.length ?? 0} components · ${building?.maintenance.length ?? 0} maintenance items`,
     `${data.scenarios.length} scenarios defined`,
@@ -21,16 +22,16 @@ export function FeasibilityOverview({ data, building, completed, detailed, dirty
     preferred ? `Preferred: ${preferred.title}` : "No preferred scenario selected",
   ];
   return <div className="feasibility-dashboard">
-    <section className="card feasibility-progress"><div className="feasibility-progress-heading"><div><p className="eyebrow">YOUR FEASIBILITY STUDY</p><h2>{completed.length === 5 && !dirty ? "Ready for the scenario decision" : "Build your renovation comparison"}</h2><p className="muted">{building?.building.name || "Your building"}</p></div><a className="primary" href={"#" + (next?.view ?? "feasibility-5")}>{next ? "Continue with " + next.id : "Review decision brief"}<span aria-hidden="true"> →</span></a></div>
+    <section className="card feasibility-progress"><div className="feasibility-progress-heading"><div><p className="eyebrow">YOUR FEASIBILITY STUDY</p><h2>{!assessmentComplete ? "Complete the building assessment first" : completed.length === 5 && !dirty ? "Ready for the scenario decision" : "Build your renovation comparison"}</h2><p className="muted">{building?.building.name || "Your building"}</p></div><a className="primary" href={"#" + (!assessmentComplete ? "assessment" : next?.view ?? "feasibility-5")}>{!assessmentComplete ? "Return to 1.3" : next ? "Continue with " + next.id : "Review decision brief"}<span aria-hidden="true"> →</span></a></div>
       <div className="feasibility-progress-count"><strong>{completed.length} of 5 steps completed</strong><span>{data.scenarios.length} scenarios</span></div><progress max={5} value={completed.length} aria-label="Feasibility study completion" />
       {dirty && <p role="status" className="muted">Unsaved feasibility edits are retained. Open a step to save or discard them.</p>}
     </section>
-    <ol className="feasibility-stage-cards" aria-label="Feasibility study steps">{feasibilitySteps.map((item, index) => {
-      const done = completed.includes(item.id), missing = feasibilityMissing(data, item.id, building ?? undefined);
-      return <li className={"card feasibility-stage-card" + (done ? " is-complete" : "")} key={item.id}>
-        <div className="feasibility-stage-status"><span className="feasibility-stage-id">{item.id}</span><span className="status">{done ? <><Icon name="check" />Completed</> : missing.length ? "To do" : "Ready to complete"}</span></div>
-        <a className="feasibility-stage-link" href={"#" + item.view}><Icon name={icons[index]} /><h3>{item.title}</h3><span aria-hidden="true">→</span></a>
-        <p className="feasibility-stage-output">{outputs[index]}</p>{!done && <p className="muted feasibility-stage-next">{missing[0] || "Save your data and complete this step."}</p>}
+    <ol className="feasibility-stage-cards" aria-label="Feasibility study steps" tabIndex={0}>{feasibilitySteps.map((item, index) => {
+      const done = completed.includes(item.id), current = next?.id === item.id, missing = feasibilityMissing(data, item.id, building ?? undefined);
+      return <li className={"card feasibility-stage-card" + (done ? " is-complete" : current ? " is-current" : "")} key={item.id}>
+        <div className="feasibility-stage-status"><span className="feasibility-stage-id">{item.id}</span><span className="status">{!assessmentComplete ? "Waiting for 1.3" : done ? <><Icon name="check" />Completed</> : current ? "Current task" : "Not started"}</span></div>
+        <a className="feasibility-stage-link" aria-current={current ? "step" : undefined} href={"#" + item.view}><Icon name={icons[index]} /><h3>{item.title}</h3><span aria-hidden="true">→</span></a>
+        <p className="feasibility-stage-output">{outputs[index]}</p>{current && <p className="muted feasibility-stage-next">{missing[0] || "Save your data and complete this step."}</p>}
         {detailed && <details className="step-about"><summary>Purpose and requirements</summary><StepExplanation id={item.id} /></details>}
         {index < feasibilitySteps.length - 1 && <FlowArrow className="feasibility-step-connector" />}
       </li>;

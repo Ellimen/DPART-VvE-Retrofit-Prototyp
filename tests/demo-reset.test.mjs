@@ -34,7 +34,7 @@ test("confirmed reset clears every demo data store and invalidates pre-reset sav
   const building = openAssessmentDatabase(), study = openFeasibilityDatabase(), knowledge = openKnowledge();
   try {
     const data = newAssessment(); data.building.name = "Reset VvE"; data.building.address = "Teststraat 1";
-    const saved = building.save(data); building.setCompletion(saved.building.revision, true); building.setMjopAvailability("yes");
+    const saved = building.save(data); building.setMjopAvailability("yes"); building.setCompletion(saved.building.revision, true);
     let studyRecord = study.read();
     studyRecord = study.save(studyRecord.revision, saved.building.revision, { ...emptyFeasibility(), reviewed: true, scenarios: [{ ...newScenario("roof-option"), title: "Roof insulation", measures: "Insulate the shared roof.", componentIds: ["roof"] }] });
     studyRecord = study.complete(studyRecord.revision, "2.1.1", true);

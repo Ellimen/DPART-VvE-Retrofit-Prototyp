@@ -31,6 +31,7 @@ function useBuildingRecord() {
   }, [record?.building.revision]);
 
   async function answerMjop(answer: MjopAvailability) {
+    if (assessmentComplete) { setMjopError("Reopen 1.3 before changing its MJOP answer."); return false; }
     setMjopSaving(true); setMjopError("");
     try {
       const response = await fetch("/api/assessment/mjop", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ answer }) });
@@ -76,6 +77,7 @@ function useBuildingRecord() {
 
   async function save() {
     if (!draft || saving) return;
+    if (assessmentComplete) { setError("Reopen 1.3 before editing the completed building assessment."); return; }
     setSaving(true);
     setError("");
     setSavedMessage("");
@@ -92,6 +94,7 @@ function useBuildingRecord() {
 
   function discard() { setDraft(record); setError(""); setSavedMessage(""); }
   async function saveChatChanges(id: string, selected: number[]) {
+    if (assessmentComplete) throw new Error("Reopen 1.3 before applying building changes from chat.");
     if (dirty || saving || loading) throw new Error("Save or discard your unsaved building edits before applying chat changes.");
     setSaving(true);
     try {

@@ -7,6 +7,7 @@ import { newAssessment } from "../lib/assessment-model.ts";
 import { emptyFeasibility, newScenario } from "../lib/feasibility-model.ts";
 import { maintenanceCostTotals, scenarioMaintenanceCosts } from "../lib/scenario-maintenance.ts";
 import { uiModules } from "./helpers/render-ui.mjs";
+import { readBuildingReviewTarget } from "../lib/building-review-navigation.ts";
 
 function fixture() {
   const building = newAssessment();
@@ -46,6 +47,7 @@ test("maintenance references show planned years and amounts with folded componen
     for (const detailed of [false, true]) {
       const html = renderToStaticMarkup(h(ScenarioMaintenanceCosts, { building: fixture(), componentIds: ["roof"], fromYear: 2026, detailed }));
       assert.match(html, /Already planned maintenance/); assert.match(html, /51,500/);
+      assert.match(html, /<details class="scenario-maintenance-costs field-wide"[^>]*>/);
       assert.match(html, /from 2026 onwards/); assert.match(html, /1 without a recorded cost/);
       assert.match(html, /1 undated and excluded/); assert.match(html, /2028/); assert.match(html, /2050/);
       assert.match(html, /Roof replacement/); assert.equal(html.includes("Undated roof work"), detailed);
@@ -55,9 +57,15 @@ test("maintenance references show planned years and amounts with folded componen
       assert.doesNotMatch(html, /Wall work|Whole-building work/);
       assert.doesNotMatch(html, /<details[^>]*\sopen(?:[=>\s])/);
       assert.equal(html.includes("SOURCE-PROOF"), detailed);
+      const links = [...html.matchAll(/class="maintenance-record-link" href="([^"]+)"/g)].map(match => readBuildingReviewTarget(match[1].replaceAll("&amp;", "&")));
+      assert.equal(links.length, detailed ? 6 : 4);
+      assert.ok(links.every(target => target?.componentId === "roof"));
+      assert.ok(links.some(target => target.maintenanceId === "Roof replacement"));
       const unassigned = renderToStaticMarkup(h(UnassignedMaintenanceCosts, { building: fixture(), fromYear: 2026, detailed }));
       assert.match(unassigned, /Whole-building work/); assert.match(unassigned, /80,000/);
       assert.doesNotMatch(unassigned, /Roof replacement|Wall work/);
+      const wholeLink = unassigned.match(/class="maintenance-record-link" href="([^"]+)"/)[1];
+      assert.deepEqual(readBuildingReviewTarget(wholeLink.replaceAll("&amp;", "&")), { componentId: "", maintenanceId: "Whole-building work" });
     }
     const none = renderToStaticMarkup(h(ScenarioMaintenanceCosts, { building: fixture(), componentIds: [], fromYear: 2026, detailed: false }));
     assert.match(none, /No recorded components linked/); assert.match(none, /href="#feasibility-2"/);

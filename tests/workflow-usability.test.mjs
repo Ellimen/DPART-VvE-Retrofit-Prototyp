@@ -31,7 +31,7 @@ test("explicit categories survive saving and reopening, and linked maintenance i
     assert.equal(componentGroup(db.read().components[0]), "grounds");
     assert.equal(maintenanceGroup(db.read().maintenance[0], db.read().components), "grounds");
     const standalone = { ...db.read().maintenance[0], componentId: "" };
-    assert.equal(maintenanceGroup(standalone, []), "interior");
+    assert.equal(maintenanceGroup(standalone, []), "other");
     record.components[0].group = "not-a-category";
     assert.throws(() => parseAssessment(record), /category/);
   } finally { db.close(); }
@@ -46,13 +46,13 @@ test("existing databases acquire category columns without changing their buildin
   try { assert.deepEqual(db.read(), saved); } finally { db.close(); }
 });
 
-test("creating records inside any category keeps them in that filter before a name is entered", () => {
+test("new components inherit their category while new whole-building maintenance starts in Other", () => {
   for (const group of ["roof", "exterior", "interior", "installations", "structure", "grounds", "other"]) {
     const part = newComponentInGroup(group, "new-part"), work = newMaintenanceInGroup(group, "new-work");
     assert.equal(componentGroup(part), group);
-    assert.equal(maintenanceGroup(work, []), group);
+    assert.equal(maintenanceGroup(work, []), "other");
     assert.equal(filterByGroup([part], group, componentGroup)[0].id, "new-part");
-    assert.equal(filterByGroup([work], group, row => maintenanceGroup(row, []))[0].id, "new-work");
+    assert.equal(filterByGroup([work], "other", row => maintenanceGroup(row, []))[0].id, "new-work");
   }
 });
 
@@ -109,7 +109,7 @@ test("category and component-link fields expose Grounds and the origin of the co
   assert.match(link, /From this building&#x27;s components/); assert.match(link, /Ask Mr VvE/);
 });
 
-test("the save toolbar precedes the shared chat, with separate forms and step navigation", async () => {
+test("the parent Back action shares the save toolbar above the separate chat form", async () => {
   const record = completeRecord();
   const isolated = uiModules({ [resolve("app/assessment-state.tsx")]: `const data=${JSON.stringify(record)};export function useAssessment(){return {record:data,draft:data,loading:false,saving:false,error:"",dirty:false,mjopAvailability:"no",setDraft(){},save(){},reload(){},discard(){},completeAssessment(){}};}` });
   try {
@@ -122,7 +122,8 @@ test("the save toolbar precedes the shared chat, with separate forms and step na
     assert.ok(html.indexOf("</form>") < form, "the chat form ends before the assessment form begins");
     assert.doesNotMatch(html, /Review in 2.1.1|task-assistant-question|Ready to complete/);
     assert.match(html, /form="building-assessment-form"/);
-    assert.match(html, /Previous.*1.2/); assert.match(html, /href="#feasibility"/);
+    assert.match(html, /class="secondary task-back" href="#workflow"/);
+    assert.doesNotMatch(html, /step-navigation|Previous.*1\.2|class="breadcrumb"/);
   } finally { isolated.close(); }
 });
 

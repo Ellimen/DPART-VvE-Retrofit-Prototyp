@@ -1,4 +1,5 @@
 import { chatStorageKey } from "./chat-model.ts";
+import { themeStorageKey } from "./theme.ts";
 
 export const projectStorageKey = "vve-den-hof-feasibility-v1";
 export const demoResetStorageKey = "vve-demo-reset-v1";
@@ -13,7 +14,7 @@ export function reloadAfterDemoReset(location: Pick<Location, "hash" | "reload">
 
 export function clearDemoBrowserData(storage: Storage) {
   const keys = Array.from({ length: storage.length }, (_, index) => storage.key(index));
-  for (const key of keys) if (key === projectStorageKey || key === chatStorageKey || key?.startsWith(chatStorageKey + "-step-")) storage.removeItem(key);
+  for (const key of keys) if (key === projectStorageKey || key === themeStorageKey || key === chatStorageKey || key?.startsWith(chatStorageKey + "-step-")) storage.removeItem(key);
 }
 
 export async function resetDemoFromBrowser(fetcher: typeof fetch, storage: Storage) {

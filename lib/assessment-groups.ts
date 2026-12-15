@@ -13,6 +13,10 @@ export const buildingGroups = [
 export type BuildingGroup = typeof buildingGroups[number]["id"];
 export type GroupFilter = "all" | BuildingGroup;
 
+export function groupedComponents(components: Component[]) {
+  return buildingGroups.map(group => ({ ...group, components: components.filter(component => componentGroup(component) === group.id) })).filter(group => group.components.length > 0);
+}
+
 const normalize = (value: string) => value.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
 const patterns: [BuildingGroup, RegExp][] = [
   ["roof", /\b(roof\w*|dak\w*|dach\w*|gutter\w*|dakgoot\w*|dakgoten|schoorsteen\w*|chimney\w*)\b/],
@@ -42,7 +46,13 @@ export function componentGroup(component: Component): BuildingGroup {
 export function maintenanceGroup(item: Maintenance, components: Component[]): BuildingGroup {
   const component = components.find(row => row.id === item.componentId);
   // The actual component link takes precedence over words in the work description.
-  return component ? componentGroup(component) : item.group ?? fromText(item.action) ?? "other";
+  return component ? componentGroup(component) : "other";
+}
+
+/** Direct component selection also keeps the visible category in sync. */
+export function withMaintenanceComponent(item: Maintenance, componentId: string, components: Component[]): Maintenance {
+  const component = components.find(row => row.id === componentId);
+  return { ...item, componentId, group: component ? componentGroup(component) : "other" };
 }
 
 export const groupExamples: Record<BuildingGroup, string> = {
@@ -68,8 +78,8 @@ export function withComponentCategory(component: Component, group: BuildingGroup
 export function newComponentInGroup(group: GroupFilter, id: string): Component {
   return { id, name: "", kind: group === "roof" ? "Roof" : "Other", ...(group === "all" ? {} : { group }), location: "", areaM2: null, condition: null, insulation: "", source: "", status: "To check", notes: "" };
 }
-export function newMaintenanceInGroup(group: GroupFilter, id: string): Maintenance {
-  return { id, ...(group === "all" ? {} : { group }), componentId: "", action: "", year: null, cost: null, cycleYears: null, source: "" };
+export function newMaintenanceInGroup(_group: GroupFilter, id: string): Maintenance {
+  return { id, group: "other", componentId: "", action: "", year: null, cost: null, cycleYears: null, source: "" };
 }
 
 export function filterByGroup<T>(rows: T[], selected: GroupFilter, group: (row: T) => BuildingGroup): T[] {

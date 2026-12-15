@@ -6,9 +6,9 @@ export function decisionBriefText(building: Assessment, data: FeasibilityData) {
   return [
     `# Scenario decision brief — ${building.building.name || "Building name not recorded"}`,
     `Building: ${[building.building.address, building.building.city].filter(Boolean).join(", ") || "Location not recorded"}`,
+    `Historic / protected building: ${building.building.heritageStatus ?? "Unknown"}.`,
     "Draft for D2: choose a scenario to work out further. No vote or approval of renovation work is recorded by this document.",
     "## Building review", data.reviewNotes || "No additional review notes.",
-    `Energy scope: ${data.baselineScope || "Not recorded"}${data.baselineKwh === null ? "" : ` · Annual baseline: ${data.baselineKwh} kWh`}`,
     ...data.scenarios.flatMap(row => [
       `## ${row.title || "Unnamed scenario"}`, row.measures || "Scope not recorded.",
       `Technical status: ${row.technicalStatus}. ${row.technicalFinding}`,

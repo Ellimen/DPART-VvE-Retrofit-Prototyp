@@ -5,6 +5,31 @@ import { ValidationError } from "./assessment-model.ts";
 export type ChangeSource = { id: string; title: string; text: string; image: boolean; complete: boolean };
 export const quoteText = (text: string) => text.normalize("NFKC").replace(/\s+/g, " ").trim();
 
+/** Models select passage IDs; the server keeps the exact source wording. */
+export function changePassages(sources: ChangeSource[]) {
+  const passages: { id: string; source: string; quote: string }[] = [];
+  const annotated = sources.map(source => {
+    const blocks: string[] = [];
+    for (let start = 0; start < source.text.length;) {
+      let end = Math.min(start + 800, source.text.length);
+      if (end < source.text.length) {
+        const boundary = Math.max(source.text.lastIndexOf("\n", end), source.text.lastIndexOf(" ", end));
+        if (boundary > start + 400) end = boundary;
+      }
+      const quote = source.text.slice(start, end).trim();
+      if (quote.length) {
+        const id = "p" + passages.length;
+        passages.push({ id, source: source.id, quote });
+        blocks.push("[" + id + "]\n" + quote);
+      }
+      if (end === source.text.length) break;
+      start = end - 120;
+    }
+    return { ...source, text: blocks.join("\n") };
+  });
+  return { sources: annotated, passages };
+}
+
 /** Use the stored extraction for every supported format, including older uploads. */
 export function changeSources(messages: ChatInput[], retrieved: KnowledgeSource[] = [], documentIds: string[] = []): ChangeSource[] {
   const recent = messages.slice(-5);
@@ -60,5 +85,5 @@ export function requireSourceNumber(field: string, value: unknown, evidence: Ret
   if (value === null) return;
   const typed = sources.filter(row => row.id.startsWith("user-")).some(row => sourceNumbers(row.text).includes(value as number));
   const supported = evidence.some(proof => proof.field === field && sourceNumbers(proof.quote).includes(value as number) && !/\b(?:unreadable|illegible|unleserlich|onleesbaar)\b|\[\?\]/i.test(proof.quote) && !(proof.image && /\b(?:uncertain|unsicher|onzeker)\b/i.test(proof.quote)));
-  if (typeof value !== "number" || !Number.isFinite(value) || !typed && !supported) throw new ValidationError("Supply the estimate in a message or a verifiable attachment quote before entering it through chat.");
+  if (typeof value !== "number" || !Number.isFinite(value) || !typed && !supported) throw new ValidationError("Supply the estimate in a message or a verifiable attachment quote before entering it through chat. Missing support for " + field + ".");
 }

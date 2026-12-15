@@ -33,7 +33,7 @@ const save = (id, selected, headers) => POST(new Request("http://localhost/api/c
 
 test("scenarios use the actual 1.3 inventory, remain previews and save only selected alternatives", async () => {
   const before = study(); let context;
-  const preview = await proposeFeasibilityChanges(model, user("Kannst du selbst Szenarios aus 1.3 erstellen?"), "feasibility-2", signal(), { fetcher: async (_, init) => { context = JSON.parse(JSON.parse(init.body).messages[1].content); return reply([add("Roof insulation"), add("Maintenance baseline")]); } });
+  const preview = await proposeFeasibilityChanges(model, user("Kannst du selbst Szenarios aus 1.3 erstellen?"), "feasibility-2", signal(), { fetcher: async (_, init) => { const request = JSON.parse(init.body); context = JSON.parse(request.messages[1].content); assert.doesNotMatch(JSON.stringify(request.format), /\"baselineScope\"|\"baselineKwh\"/); assert.equal("baselineScope" in context.study, false); assert.equal("baselineKwh" in context.study, false); return reply([add("Roof insulation"), add("Maintenance baseline")]); } });
   assert.equal(context.components.rows[0].name, "Clay roof tiles");
   assert.equal(context.maintenance.rows[0].year, 2028);
   assert.equal(preview.scope, "feasibility");
@@ -72,11 +72,19 @@ test("technical findings and the decision reason populate their saved fields wit
   assert.equal(after.data.scenarios[1].technicalFinding, ""); assert.deepEqual(after.completed, []);
 });
 
-test("earlier chat edits reopen dependent completions while retaining later data", async () => {
+test("chat cannot change completed scenario fields before explicit Reopen", async () => {
   const db = openFeasibilityDatabase();
   try { seed(); let s = db.read(); s = db.complete(s.revision, "2.1.1", true); db.complete(s.revision, "2.1.2", true); } finally { db.close(); }
-  const proposal = await proposeFeasibilityChanges(model, user("Rename the first scenario."), "feasibility-2", signal(), options([{ action: "setScenario", id: "option-0", field: "title", value: "Roof insulation with moisture check" }]));
-  assert.equal((await save(proposal.id, [0])).status, 200);
+  const changes = [{ action: "setScenario", id: "option-0", field: "title", value: "Roof insulation with moisture check" }];
+  const proposal = await proposeFeasibilityChanges(model, user("Rename the first scenario."), "feasibility-2", signal(), options(changes));
+  const before = study(), rejected = await save(proposal.id, [0]);
+  assert.equal(rejected.status, 400); assert.match((await rejected.json()).error, /Reopen 2\.1\.2/);
+  assert.deepEqual(study(), before);
+  const reopened = openFeasibilityDatabase();
+  try { reopened.complete(before.revision, "2.1.2", false); } finally { reopened.close(); }
+  assert.equal((await save(proposal.id, [0])).status, 409, "Reopen invalidates an older proposal revision");
+  const fresh = await proposeFeasibilityChanges(model, user("Rename the first scenario."), "feasibility-2", signal(), options(changes));
+  assert.equal((await save(fresh.id, [0])).status, 200);
   assert.deepEqual(study().completed, ["2.1.1"]);
   assert.equal(study().data.selectedScenarioId, "option-0");
 });
@@ -87,7 +95,7 @@ test("stale building and study snapshots cannot overwrite newer records", async 
   const db = openFeasibilityDatabase(); try { const state = db.read(); db.save(state.revision, state.buildingRevision, { ...state.data, decisionQuestions: "Keep this newer question." }); } finally { db.close(); }
   assert.equal((await save(proposal.id, [0])).status, 409);
   const next = await proposeFeasibilityChanges(model, user("Write the reason."), "feasibility-5", signal(), options([{ action: "setStudy", field: "decisionReason", value: "Draft reason." }]));
-  const building = openAssessmentDatabase(); try { const a = building.read(); a.building.homes = 30; building.save(a); } finally { building.close(); }
+  const building = openAssessmentDatabase(); try { const a = building.read(); building.setCompletion(a.building.revision, false); a.building.homes = 30; building.save(a); } finally { building.close(); }
   assert.equal((await save(next.id, [0])).status, 409);
   assert.equal(study().data.decisionReason, ""); assert.equal(study().data.decisionQuestions, "Keep this newer question.");
 });
@@ -137,6 +145,8 @@ test("an explicit technical conclusion and supplied estimates remain editable th
 });
 
 test("an explicit named component score works just like an energy-label edit and asks for repeated-name targets", async () => {
+  const record = openAssessmentDatabase();
+  try { record.setCompletion(record.read().building.revision, false); } finally { record.close(); }
   const text = 'Also kannst du dem Component "Clay roof tiles" einen core von 1 geben?';
   const preview = await proposeBuildingChanges(model, user(text), [], signal(), { fetcher: async () => { throw Error("No model needed for this explicit value."); } });
   assert.equal(preview.changes[0].after, "1");

@@ -13,7 +13,7 @@ import { statedComponentCondition } from "./chat-component-condition.ts";
 import { feasibilityChangeReview, isFeasibilityChangeId, saveFeasibilityChanges } from "./feasibility-changes.ts";
 
 const fields = {
-  building: ["name", "city", "address", "constructionYear", "homes", "floorAreaM2", "assessmentDate", "summary", "maintenancePlan", "energyAdvice"],
+  building: ["name", "city", "address", "constructionYear", "homes", "floorAreaM2", "heritageStatus", "assessmentDate", "summary", "maintenancePlan", "energyAdvice"],
   components: ["name", "kind", "location", "areaM2", "condition", "insulation", "status", "notes"],
   maintenance: ["componentId", "action", "year", "cost", "cycleYears"],
   energy: ["carrier", "amount", "unit", "periodStart", "periodEnd", "scope", "status"],
@@ -33,7 +33,7 @@ type Stored = { review: BuildingChangeReview; operations: Operation[]; expires: 
 type Source = { id: string; title: string; text: string };
 type Model = { model: string; baseUrl: string; thinking: boolean };
 
-const labels: Record<string, string> = { name: "Name", city: "City", address: "Address", constructionYear: "Construction year", homes: "Number of homes", floorAreaM2: "Usable floor area (m²)", assessmentDate: "Assessment date", summary: "Building condition summary", maintenancePlan: "Multi-year maintenance plan (MJOP)", energyAdvice: "Energy advice", areaM2: "Area (m²)", condition: "Condition score", amount: "Energy consumption", valueText: "Value", valueNumber: "Value", componentId: "Applies to", kind: "Component type", location: "Location", insulation: "Insulation / installation", status: "Evidence status", notes: "Notes", action: "Maintenance work", year: "Planned year", cost: "Estimated cost (EUR)", cycleYears: "Repeat cycle (years)", carrier: "Energy carrier", unit: "Unit", periodStart: "Period start", periodEnd: "Period end", scope: "Consumption scope", text: "Note" };
+const labels: Record<string, string> = { name: "Name", city: "City", address: "Address", constructionYear: "Construction year", homes: "Number of homes", floorAreaM2: "Usable floor area (m²)", heritageStatus: "Historic / protected building", assessmentDate: "Assessment date", summary: "Building condition summary", maintenancePlan: "Multi-year maintenance plan (MJOP)", energyAdvice: "Energy advice", areaM2: "Area (m²)", condition: "Condition score", amount: "Energy consumption", valueText: "Value", valueNumber: "Value", componentId: "Applies to", kind: "Component type", location: "Location", insulation: "Insulation / installation", status: "Evidence status", notes: "Notes", action: "Maintenance work", year: "Planned year", cost: "Estimated cost (EUR)", cycleYears: "Repeat cycle (years)", carrier: "Energy carrier", unit: "Unit", periodStart: "Period start", periodEnd: "Period end", scope: "Consumption scope", text: "Note" };
 const display = (value: unknown) => value === "" || value === null || value === undefined ? "Not recorded" : String(value);
 const normalized = (text: string) => text.normalize("NFKC").replace(/\s+/g, " ").trim();
 const proposalId = /^change-[a-f0-9-]{36}$/;

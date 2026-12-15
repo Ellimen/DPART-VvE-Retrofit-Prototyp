@@ -53,6 +53,8 @@ export function openFeasibilityDatabase(path = process.env.VVE_DATABASE_PATH ?? 
       const building = assessment.read();
       if (data.scenarios.some(scenario => scenario.componentIds.some(id => !building.components.some(component => component.id === id)))) throw new ValidationError("Review removed building-component links in 2.1.2.");
       const changed = firstChangedStep(current.data, data);
+      const changedStep = feasibilitySteps[changed]?.id;
+      if (changedStep && current.completed.includes(changedStep)) throw new ValidationError(`Reopen ${changedStep} before editing this completed step.`);
       const keep = current.completed.filter(step => feasibilitySteps.findIndex(item => item.id === step) < changed);
       db.prepare(`UPDATE feasibility_projects SET revision=revision+1,reviewed_revision=?,reviewed=?,review_notes=?,baseline_scope=?,baseline_kwh=?,
         selected_scenario_id=?,decision_reason=?,decision_questions=?,updated_at=? WHERE building_id=?`).run(

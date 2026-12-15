@@ -49,7 +49,7 @@ export type FeasibilityStep = (typeof feasibilitySteps)[number];
 export type StepId = FeasibilityStep["id"];
 
 export function resolveView(hash: string): View {
-  const view = hash.replace(/^#/, "");
+  const view = hash.replace(/^#/, "").split("?")[0];
   if (view === "workflow" || view === "assessment" || view === "feasibility" || view === "chat") return view;
   return feasibilitySteps.find((step) => step.view === view)?.view ?? "dashboard";
 }

@@ -8,7 +8,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { openAssessmentDatabase } from "../lib/assessment-db.ts";
 import { newAssessment } from "../lib/assessment-model.ts";
 import { openFeasibilityDatabase } from "../lib/feasibility-db.ts";
-import { emptyFeasibility, newScenario, feasibilityDataSchema, feasibilityMissing, comparisonRows, feasibilityContext } from "../lib/feasibility-model.ts";
+import { emptyFeasibility, newScenario, feasibilityDataSchema, feasibilityMissing, feasibilityContext } from "../lib/feasibility-model.ts";
 import { decisionBriefText } from "../lib/feasibility-brief.ts";
 import { GET, PUT, POST } from "../app/api/feasibility/route.ts";
 import { workspaceKnowledge } from "../lib/chat-knowledge.ts";
@@ -25,7 +25,7 @@ beforeEach(() => {
 });
 after(() => rmSync(directory, { recursive: true, force: true }));
 function readyData() {
-  return { ...emptyFeasibility(), reviewed: true, baselineScope: "Shared heating, 2025", baselineKwh: 240000,
+  return { ...emptyFeasibility(), reviewed: true,
     scenarios: ["Roof insulation", "Roof and wall insulation"].map((title, i) => ({ ...newScenario("option-" + i), title, measures: "Insulate the shared elements in scope.", componentIds: ["roof"], technicalStatus: "Needs specialist", technicalFinding: "Screened against the recorded roof condition.", specialistCheck: "Check moisture and roof build-up.", costLow: 20000 * (i + 1), costHigh: 30000 * (i + 1), savingsLow: 18000 * (i + 1), savingsHigh: 25000 * (i + 1) })),
     selectedScenarioId: "option-1", decisionReason: "Larger expected energy benefit, with the technical checks kept open." };
 }
@@ -68,6 +68,27 @@ test("2.1.2 accepts one named scenario with scope but still rejects empty or inc
   } finally { db.close(); }
 });
 
+test("removed baseline inputs do not block completion and legacy stored values survive normal saves", () => {
+  let db = openFeasibilityDatabase();
+  const data = readyData();
+  assert.equal(data.baselineScope, ""); assert.equal(data.baselineKwh, null);
+  assert.deepEqual(feasibilityMissing(data, "2.1.4"), []);
+  saveData(db, data); assert.deepEqual(finish(db).completed, stepIds);
+  let current = db.read();
+  current.data.baselineScope = "Legacy shared heating"; current.data.baselineKwh = 240000;
+  current = saveData(db, current.data);
+  assert.deepEqual(current.completed, stepIds, "retired fields no longer reopen completed steps");
+  db.close(); db = openFeasibilityDatabase();
+  try {
+    current = db.read(); current = db.complete(current.revision, "2.1.4", false); current.data.scenarios[0].costLow = 19000;
+    current = saveData(db, current.data);
+    assert.equal(current.data.baselineScope, "Legacy shared heating"); assert.equal(current.data.baselineKwh, 240000);
+    const building = openAssessmentDatabase();
+    try { assert.doesNotMatch(decisionBriefText(building.read(), current.data), /Energy scope:|Annual baseline:/); }
+    finally { building.close(); }
+  } finally { db.close(); }
+});
+
 test("sources are optional, unknown estimates are explained and a technically rejected scenario cannot be selected", () => {
   const data = readyData();
   data.scenarios[0].costLow = data.scenarios[0].costHigh = data.scenarios[0].savingsLow = data.scenarios[0].savingsHigh = null;
@@ -81,16 +102,23 @@ test("sources are optional, unknown estimates are explained and a technically re
   assert.match(feasibilityMissing(data, "2.1.3")[0], /specialist check/);
 });
 
-test("changes reopen only dependent completions while retaining scenarios, estimates and decision notes", () => {
+test("completed edits are rejected until explicit reopen, preserving later data", () => {
   const db = openFeasibilityDatabase();
   try {
     saveData(db, readyData()); finish(db);
     let data = db.read().data; data.scenarios[0].technicalFinding = "Updated technical finding.";
+    assert.throws(() => saveData(db, data), /Reopen 2\.1\.3/);
+    assert.deepEqual(db.read().completed, stepIds);
+    db.complete(db.read().revision, "2.1.3", false);
     let result = saveData(db, data); assert.deepEqual(result.completed, ["2.1.1", "2.1.2"]);
     assert.equal(result.data.selectedScenarioId, "option-1"); assert.equal(result.data.scenarios[1].costHigh, 60000);
     finish(db); data = db.read().data; data.scenarios[0].costHigh = 35000;
+    assert.throws(() => saveData(db, data), /Reopen 2\.1\.4/);
+    db.complete(db.read().revision, "2.1.4", false);
     result = saveData(db, data); assert.deepEqual(result.completed, stepIds.slice(0, 3));
     finish(db); data = db.read().data; data.decisionReason = "Updated reason.";
+    assert.throws(() => saveData(db, data), /Reopen 2\.1\.5/);
+    db.complete(db.read().revision, "2.1.5", false);
     result = saveData(db, data); assert.deepEqual(result.completed, stepIds.slice(0, 4));
     assert.throws(() => db.save(result.revision - 1, result.buildingRevision, data), /another tab/);
     result = db.complete(result.revision, "2.1.2", false); assert.deepEqual(result.completed, ["2.1.1"]);
@@ -102,7 +130,7 @@ test("a changed 1.3 record requires a new review without deleting feasibility da
   try {
     saveData(db, readyData()); finish(db); const old = db.read();
     const building = openAssessmentDatabase();
-    try { const data = building.read(); data.building.homes = 30; const saved = building.save(data); building.setCompletion(saved.building.revision, true); } finally { building.close(); }
+    try { const data = building.read(); building.setCompletion(data.building.revision, false); data.building.homes = 30; const saved = building.save(data); building.setCompletion(saved.building.revision, true); } finally { building.close(); }
     let current = db.read(); assert.deepEqual(current.completed, []); assert.equal(current.data.reviewed, false); assert.equal(current.data.scenarios.length, 2);
     assert.throws(() => db.save(old.revision, old.buildingRevision, old.data), /building record changed/);
     assert.throws(() => db.complete(current.revision, "2.1.1", true), /confirm the review/);
@@ -139,14 +167,15 @@ test("API saves, completion and live chat retrieval share the same study", async
   }
 });
 
-test("energy conversion comparisons do not infer missing values or confuse generation with savings", () => {
-  const data = readyData(); const before = structuredClone(data);
-  assert.equal(comparisonRows(data)[0].lowPercent, 7.5); assert.deepEqual(data, before);
+test("chat context keeps absolute energy benefits and omits retired baseline fields", () => {
+  const data = readyData(); data.baselineScope = "Legacy heating scope"; data.baselineKwh = 240000;
+  const before = structuredClone(data), context = feasibilityContext(data);
+  assert.deepEqual(data, before); assert.equal(context.scenarios.find(row => row.id === "option-0").savingsLow, 18000);
+  assert.equal("baselineScope" in context, false); assert.equal("baselineKwh" in context, false);
   data.scenarios[0].benefitType = "Energy generation";
-  assert.equal(comparisonRows(data)[0].lowPercent, null);
-  data.baselineKwh = 0; assert.equal(comparisonRows(data)[1].lowPercent, null);
+  assert.equal(feasibilityContext(data).scenarios.find(row => row.id === "option-0").benefitType, "Energy generation");
   data.scenarios = Array.from({ length: 20 }, (_, i) => ({ ...data.scenarios[0], id: "long-" + i, measures: "x".repeat(4000), technicalFinding: "y".repeat(4000), source: "z".repeat(4000) }));
-  const context = feasibilityContext(data); assert.equal(context.scenarioCount, 20); assert.ok(JSON.stringify(context).length <= 3000); assert.ok(feasibilityDataSchema.safeParse(readyData()).success);
+  const bounded = feasibilityContext(data); assert.equal(bounded.scenarioCount, 20); assert.ok(JSON.stringify(bounded).length <= 3000); assert.ok(feasibilityDataSchema.safeParse(readyData()).success);
 });
 
 test("all five real editor pages expose saved-data actions and preserve collapsed details in both views", async () => {
@@ -166,6 +195,10 @@ test("all five real editor pages expose saved-data actions and preserve collapse
       assert.doesNotMatch(html, /Fictional example|VvE Den Hof|original fictional/);
       assert.doesNotMatch(html, /<details[^>]*\sopen(?:[=>\s])/);
       if (index >= 2) assert.match(html, /Roof insulation/);
+      if (index === 4) {
+        assert.doesNotMatch(html, /Energy baseline and scope|Annual baseline|Use this yearly baseline|Share of baseline/);
+        assert.match(html, /Recorded energy use from 1\.3/); assert.match(html, /Annual energy benefit/);
+      }
       if (index === 5) assert.match(html, /Download decision brief/);
     }
   } finally { modules.close(); }
@@ -182,4 +215,22 @@ test("a single category editor cannot pair foundations with a heating-type selec
     assert.match(html, />Category</); assert.doesNotMatch(html, /Component type|<option[^>]*>Heating/);
     assert.match(html, /Condition score \(1–6\)/); assert.doesNotMatch(html, /NEN 2767/);
   } finally { modules.close(); }
+});
+
+test("API rejects changes to a completed review and accepts them after Reopen", async () => {
+  const db = openFeasibilityDatabase();
+  let original;
+  try {
+    original = saveData(db, readyData());
+    original = db.complete(original.revision, "2.1.1", true);
+  } finally { db.close(); }
+  const data = { ...original.data, reviewNotes: "A new review note." };
+  let response = await PUT(request("PUT", { revision: original.revision, buildingRevision: original.buildingRevision, data }));
+  assert.equal(response.status, 400); assert.match((await response.json()).error, /Reopen 2\.1\.1/);
+  assert.deepEqual(await GET().json(), original, "a rejected edit changes neither data nor completion");
+  response = await POST(request("POST", { revision: original.revision, step: "2.1.1", complete: false }));
+  assert.equal(response.status, 200);
+  const reopened = await response.json();
+  response = await PUT(request("PUT", { revision: reopened.revision, buildingRevision: reopened.buildingRevision, data }));
+  assert.equal(response.status, 200); assert.equal((await response.json()).data.reviewNotes, data.reviewNotes);
 });
