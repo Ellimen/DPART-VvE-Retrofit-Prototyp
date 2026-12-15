@@ -19,6 +19,7 @@ import { EnergyLabelBadge } from "./rating-badges";
 import { energyLabelState } from "../lib/energy-label";
 import { Dialog, revealChat } from "./project-ui";
 import { DemoReset } from "./demo-reset";
+import { ThemeSettings } from "./theme-settings";
 import { demoResetStorageKey, projectStorageKey, reloadAfterDemoReset } from "../lib/demo-browser";
 
 const navigation = [["dashboard", "Dashboard"], ["workflow", "Project workflow"], ["chat", "VvE chat"]] as const;
@@ -252,6 +253,7 @@ function WorkspaceContent() {
         <VveChat key="workspace-chat" hidden={hasTaskAssistant || view !== "chat" && !chatOpen} view={view === "chat" ? lastTask : view} detail={state.detail} floating={view !== "chat"} focus={chatFocus} unsaved={dirty || Boolean(feasibility?.dirty)} onClose={() => setChatOpen(false)} draftSummary={dirty ? draftTaskSummary(draft) : ""} />
       </main>
       <Dialog id="preferences" title="Settings" dialogRef={settingsDialog}>
+        <ThemeSettings />
         <fieldset>
           <legend>Level of detail</legend>
           <label><input type="radio" name="detail" checked={state.detail === "compact"} onChange={() => setState((current) => ({ ...current, detail: "compact" }))} /> Quick view</label>
