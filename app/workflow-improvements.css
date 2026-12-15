@@ -284,7 +284,17 @@ details.summary-component > summary::-webkit-details-marker { display:none; }
 .component-picker-list > label { display:flex; align-items:flex-start; gap:9px; padding:9px 5px; margin:0; font-size:.875rem; font-weight:400; border-bottom:1px solid var(--line); cursor:pointer; }
 .component-picker-list input { flex:none; margin-top:4px; accent-color:#135b4b; }
 .component-picker-list small { display:block; font-size:.75rem; }
-.component-selection-summary { font-size:.8125rem; line-height:1.5; max-height:4.5em; overflow:auto; }
+.component-selected { margin-top:12px; padding:10px 12px; border:1px solid #aacdbd; border-left:3px solid #135b4b; border-radius:8px; background:#edf7f1; color:#135b4b; }
+.component-selected-heading { display:flex; align-items:center; gap:7px; font-size:.8125rem; }
+.component-selected-heading > .icon,.component-selected-items .icon { width:15px; height:15px; }
+.component-selected-heading .count-badge { margin-left:auto; background:#fff; color:#135b4b; }
+.component-selected-items { display:flex; flex-wrap:wrap; gap:6px; list-style:none; margin:9px 0 0; padding:0; max-height:120px; overflow:auto; }
+.component-selected-items > li { display:flex; align-items:flex-start; gap:5px; max-width:100%; padding:5px 8px; border:1px solid #b9d6c6; border-radius:7px; background:#fff; font-size:.8125rem; overflow-wrap:anywhere; }
+.component-selected-items .icon { margin-top:2px; }
+.component-selected-items small { display:block; font-size:.75rem; color:#47685a; }
+.component-picker-list > label.is-selected { padding-left:8px; border-left:3px solid #135b4b; background:#edf7f1; color:#135b4b; }
+.component-picker-list > label > span:first-of-type { flex:1; min-width:0; }
+.component-selected-label { flex:none; margin-left:auto; padding:2px 6px; border-radius:5px; background:#d8ecdf; color:#135b4b; font-size:.7rem; }
 .component-match-status { font-size:.8125rem; color:#135b4b; }
 .component-match-reasons { margin-top:10px; font-size:.8125rem; }
 .component-match-reasons > summary { cursor:pointer; }

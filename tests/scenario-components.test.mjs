@@ -2,12 +2,12 @@ import assert from "node:assert/strict";
 import { after, beforeEach, test } from "node:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { openAssessmentDatabase } from "../lib/assessment-db.ts";
 import { newAssessment } from "../lib/assessment-model.ts";
-import { newScenario } from "../lib/feasibility-model.ts";
+import { newScenario, emptyFeasibility } from "../lib/feasibility-model.ts";
 import { createComponentMatcher } from "../lib/scenario-components.ts";
 import { uiModules } from "./helpers/render-ui.mjs";
 
@@ -79,11 +79,31 @@ test("the component selector starts folded and provides search, categories and t
   const modules = uiModules();
   try {
     const { ScenarioComponents } = await modules.load("app/scenario-components.tsx");
-    const html = renderToStaticMarkup(h(ScenarioComponents, { scenario: { ...newScenario("draft"), measures: "Insulate the main roof." }, components: read().components, buildingRevision: revision, onChange() {} }));
+    const html = renderToStaticMarkup(h(ScenarioComponents, { scenario: { ...newScenario("draft"), measures: "Insulate the main roof." }, components: read().components, buildingRevision: revision, showAiSuggestions: true, onChange() {} }));
     assert.match(html, /Ask AI to find matching components/);
     assert.match(html, /Describe the measures and scope clearly/);
     assert.match(html, /type="search"/); assert.match(html, /All categories/);
     assert.match(html, /<details class="component-picker-disclosure">/);
     assert.doesNotMatch(html, /<details class="component-picker-disclosure" open/);
+  } finally { modules.close(); }
+});
+
+test("the actual scenario page follows the AI preference while keeping selected components visible", async () => {
+  const assessment = read(), data = { ...emptyFeasibility(), scenarios: [{ ...newScenario("draft"), title: "Roof insulation", measures: "Insulate the main roof.", componentIds: ["roof"] }] };
+  const modules = uiModules({
+    [resolve("app/assessment-state.tsx")]: `export const useAssessment=()=>({record:${JSON.stringify(assessment)},dirty:false,assessmentComplete:true});`,
+    [resolve("app/feasibility-state.tsx")]: `const data=${JSON.stringify(data)};export const useFeasibility=()=>({record:{data},draft:data,completed:[],dirty:false,saving:false,loading:false,error:"",message:"",setDraft(){},save(){},complete(){},discard(){},reload(){}});`,
+  });
+  try {
+    const { Feasibility } = await modules.load("app/feasibility.tsx");
+    for (const detail of ["compact", "detailed"]) for (const delivery of ["auto", "manual"]) {
+      const html = renderToStaticMarkup(h(Feasibility, { view: "feasibility-2", state: { detail, delivery, completed: [] } }));
+      if (delivery === "auto") assert.match(html, /Ask AI to find matching components/);
+      else assert.doesNotMatch(html, /Ask AI|Describe the measures and scope clearly|component-match-actions/);
+      assert.match(html, /aria-label="Selected components"/);
+      assert.match(html, /Change component selection/);
+      assert.ok(html.indexOf('aria-label="Selected components"') < html.indexOf('<details class="component-picker-disclosure">'));
+      assert.match(html, /class="is-selected"><input type="checkbox" checked=""/);
+    }
   } finally { modules.close(); }
 });
