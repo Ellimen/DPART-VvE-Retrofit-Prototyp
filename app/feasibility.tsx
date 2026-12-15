@@ -69,7 +69,6 @@ export function Feasibility({ view, state, assistant, onAskField }: { view: "fea
     <div className="assessment-toolbar card task-toolbar">
       <a className="secondary task-back" href={step ? "#feasibility" : "#workflow"}><Icon name="arrowLeft" />{step ? "Back to 2.1" : "Back to project workflow"}</a>
       {step && data && <div className="assessment-buttons"><button type="submit" form="feasibility-editor" className="primary action-save" disabled={complete || store?.loading || store?.saving || !store?.dirty}><Icon name="save" />Save feasibility data</button>{store?.dirty && <button className="secondary action-danger" type="button" disabled={store.loading || store.saving} onClick={store.discard}>Discard edits</button>}<button type="button" className={complete ? "primary action-danger" : "primary action-save"} disabled={store?.loading || store?.saving || store?.dirty || building.dirty || !building.assessmentComplete || !complete && (!earlierDone || !!missing.length)} onClick={() => void store?.complete(step.id, !complete)}>{complete ? "Reopen " : "Complete "}{step.id}</button></div>}
-      {(store?.dirty || store?.saving || store?.message) && <p className="muted task-save-status" role="status">{store.saving ? "Saving…" : store.dirty ? "Unsaved feasibility changes — retained between steps" : store.message}</p>}
     </div>
     {step && detailed && <details className="step-about"><summary>Purpose and requirements of this step</summary><StepExplanation id={step.id} /></details>}
     {assistant}

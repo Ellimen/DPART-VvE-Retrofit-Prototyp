@@ -328,7 +328,6 @@ details.summary-component > summary::-webkit-details-marker { display:none; }
 .step-context { display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin-bottom:15px; }
 .step-context .phase-context,.step-context .eyebrow { margin:0; }
 .task-toolbar > .task-back { flex:none; margin-right:auto; display:inline-flex; align-items:center; gap:8px; }
-.task-toolbar .task-save-status { flex:1 0 100%; margin:0; font-size:.8125rem; }
 .task-readonly-note { margin:0 0 16px; padding:10px 14px; border:1px solid var(--line); border-radius:8px; color:var(--muted); background:var(--surface-soft,#f6f8f8); font-size:.875rem; }
 .assessment-field input:disabled,.assessment-field select:disabled,.assessment-field textarea:disabled { opacity:1; color:var(--muted,#4a595b); -webkit-text-fill-color:var(--muted,#4a595b); background-color:var(--surface-soft,#f3f5f5); cursor:default; }
 .assessment-field .rating-select:disabled { color:var(--rating-foreground); -webkit-text-fill-color:var(--rating-foreground); background-color:var(--rating-background); }
