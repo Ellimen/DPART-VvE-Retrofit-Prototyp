@@ -1,8 +1,12 @@
-import { nextWorkflowStep, type StepId } from "../app/prototype.ts";
+import type { StepId } from "../app/prototype.ts";
 
 export type StepPrompt = { label: string; prompt: string };
 const scenarioPrompt: StepPrompt = { label: "Suggest renovation scenarios", prompt: "Draft one or more renovation scenarios based on my saved building, components, maintenance and energy information from 1.3. Preserve existing scenarios, leave unsupported figures unknown, and prepare the proposed additions for review." };
-const overviewPrompts: StepPrompt[] = [scenarioPrompt, { label: "What should I consider?", prompt: "What should I pay attention to in my feasibility study, based on the actual recorded building information and current scenarios? Highlight the main uncertainties without inventing missing facts." }];
+const nextStepPrompt: StepPrompt = { label: "Explain my next step", prompt: "Explain my next unfinished project step using my actual saved progress. Give its step number, purpose and what I need to do there. If 1.3 is incomplete, start there; otherwise follow the first unfinished 2.1 substep. When all five are complete, explain how to prepare for D2 without assuming a vote has taken place. Keep this overview focused on navigation and preparation; leave drafting scenarios, technical findings, estimates and decision text to their respective substeps." };
+const overviewPrompts: StepPrompt[] = [
+  { label: "Explain the five steps", prompt: "Explain how the five substeps of 2.1 Study feasibility fit together: 2.1.1 reviews building information and energy advice, 2.1.2 defines renovation scenarios, 2.1.3 checks technical feasibility, 2.1.4 compares estimated costs and energy benefits, and 2.1.5 prepares the scenario decision. Keep this a short overview of the process and where to do each task; do not draft scenarios or field changes here." },
+  nextStepPrompt,
+];
 const assessmentPrompts: StepPrompt[] = [
   { label: "What information is missing?", prompt: "Which required information is still missing in my current 1.3 building assessment, and where should I enter it? Distinguish required information from optional details." },
   { label: "Summarise my building", prompt: "Summarise my recorded building condition, maintenance and energy information. Clearly identify important unknown or outdated details." },
@@ -13,10 +17,9 @@ export function stepPrompts(view: string, context: { assessmentComplete: boolean
   if (view === "assessment") return assessmentPrompts;
   if (view === "feasibility") return overviewPrompts;
   if (view === "workflow") {
-    const next = nextWorkflowStep(context.assessmentComplete, context.completed);
     return [
-      { label: "Explain my next step", prompt: "Explain my next unfinished project workflow step using my actual saved progress. What is its purpose, what do I need, and what should I do next?" },
-      ...(next?.id === "1.3" ? [assessmentPrompts[0]] : next?.id === "2.1" ? [scenarioPrompt] : [{ label: "Prepare the owners' vote", prompt: "Help me prepare the upcoming D2 owners' vote using my saved scenario decision brief. What information and unresolved questions should the owners receive? Do not assume a vote has taken place." }]),
+      nextStepPrompt,
+      { label: "Summarise my progress", prompt: "Summarise my actual saved project progress: distinguish completed steps from pending steps, identify the next unfinished step by number and title, and highlight recorded open questions. Keep this an overview without drafting scenarios or changing fields. Do not treat prepared information as a completed step or assume an owners' vote has taken place." },
     ];
   }
   const prompts: Record<string, StepPrompt[]> = {

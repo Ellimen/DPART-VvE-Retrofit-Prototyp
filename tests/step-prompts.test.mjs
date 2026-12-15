@@ -32,12 +32,22 @@ test("prompts match each task, available decision context and the workflow's nex
     assert.equal(prompts.length, 2);
     assert.equal(new Set(prompts.map(item => item.label)).size, prompts.length);
   }
-  assert.match(stepPrompts("feasibility", state)[0].prompt, /saved building.*1.3.*for review/);
+  assert.match(stepPrompts("feasibility", state)[0].prompt, /five substeps.*2.1.2 defines renovation scenarios/);
+  assert.match(stepPrompts("feasibility-2", state)[0].prompt, /saved building.*1.3.*for review/);
   assert.match(stepPrompts("feasibility-3", state)[0].prompt, /preliminary.*do not certify feasibility/);
   assert.match(stepPrompts("feasibility-5", state)[0].prompt, /without choosing or saving one/);
   assert.match(stepPrompts("feasibility-5", { ...state, hasPreferredScenario: true })[0].prompt, /already selected preferred scenario.*field change for review/);
-  assert.match(stepPrompts("workflow", { ...state, assessmentComplete: false })[1].prompt, /missing.*1.3/);
-  assert.match(stepPrompts("workflow", { ...state, completed: all })[1].prompt, /upcoming D2 owners' vote/);
+  for (const context of [{ ...state, assessmentComplete: false }, state, ...all.map((_, i) => ({ ...state, completed: all.slice(0, i + 1) }))]) {
+    for (const view of ["workflow", "feasibility"]) {
+      const prompts = stepPrompts(view, context);
+      assert.ok(prompts.some(item => item.label === "Explain my next step"));
+      assert.ok(prompts.every(item => item.label !== "Suggest renovation scenarios"));
+      assert.doesNotMatch(prompts.map(item => item.prompt).join(" "), /Draft one or more renovation scenarios|prepare the proposed additions/);
+    }
+  }
+  assert.match(stepPrompts("workflow", state)[1].prompt, /completed steps from pending steps/);
+  assert.match(stepPrompts("workflow", { ...state, assessmentComplete: false })[0].prompt, /If 1.3 is incomplete, start there/);
+  assert.match(stepPrompts("workflow", { ...state, completed: all })[0].prompt, /all five are complete.*prepare for D2 without assuming a vote/);
 });
 
 test("Yes shows task prompts in every guidance panel; No hides prompts without hiding guidance", async () => {
@@ -53,6 +63,11 @@ test("Yes shows task prompts in every guidance panel; No hides prompts without h
       const render = (delivery, paused = false) => renderToStaticMarkup(h(TaskAssistant, { view, paused, state: { delivery, detail: "compact", completed: [] }, onTodo() {}, onAsk() {} }));
       const yes = render("auto"), no = render("manual");
       assert.match(yes, /Suggested prompts for this task/);
+      if (view === "workflow" || view === "feasibility") {
+        assert.match(yes, /Explain my next step/);
+        assert.doesNotMatch(yes, /Suggest renovation scenarios/);
+      }
+      if (view === "feasibility-2") assert.match(yes, /Suggest renovation scenarios/);
       assert.doesNotMatch(no, /Suggested prompts for this task/);
       for (const html of [yes, no]) assert.match(html, /Mr VvE.*Step guidance/);
       const todo = html => html.match(/<div class="task-assistant-todo"[^>]*>([\s\S]*?)<\/div>/)[1];
