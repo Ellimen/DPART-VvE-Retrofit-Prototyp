@@ -1,7 +1,7 @@
 "use client";
 import { useRef, type ReactNode } from "react";
 import { Icon } from "./icons";
-import { Field } from "./assessment-field";
+import { Field, TaskEditScope } from "./assessment-field";
 import { OptionalFields } from "./optional-fields";
 import { BuildingReview } from "./assessment";
 import { useAssessment } from "./assessment-state";
@@ -45,14 +45,16 @@ export function Feasibility({ view, state, assistant, onAskField }: { view: "fea
   const complete = Boolean(step && store?.completed.includes(step.id));
   const missing = step && data ? feasibilityMissing(data, step.id, building.record ?? undefined) : [];
   const earlierDone = index <= 0 || feasibilitySteps.slice(0, index).every(item => store?.completed.includes(item.id));
-  function update(patch: Partial<FeasibilityData>) { store?.setDraft(current => current && ({ ...current, ...patch })); }
-  function updateScenario(id: string, patch: Partial<RenovationScenario>) { store?.setDraft(current => current && ({ ...current, scenarios: current.scenarios.map(row => row.id === id ? { ...row, ...patch } : row) })); }
+  function update(patch: Partial<FeasibilityData>) { if (complete) return; store?.setDraft(current => current && ({ ...current, ...patch })); }
+  function updateScenario(id: string, patch: Partial<RenovationScenario>) { if (complete) return; store?.setDraft(current => current && ({ ...current, scenarios: current.scenarios.map(row => row.id === id ? { ...row, ...patch } : row) })); }
   function addScenario() {
+    if (complete) return;
     const row = newScenario(crypto.randomUUID());
     store?.setDraft(current => current && ({ ...current, scenarios: [...current.scenarios, row] }));
     requestAnimationFrame(() => { const element = document.getElementById("scenario-" + row.id) as HTMLDetailsElement | null; if (element) { element.open = true; element.scrollIntoView({ block: "center" }); element.querySelector<HTMLElement>("input")?.focus({ preventScroll: true }); } });
   }
   function removeScenario(id: string) {
+    if (complete) return;
     store?.setDraft(current => current && ({ ...current, scenarios: current.scenarios.filter(row => row.id !== id), selectedScenarioId: current.selectedScenarioId === id ? "" : current.selectedScenarioId }));
   }
   function downloadBrief() {
@@ -61,14 +63,14 @@ export function Feasibility({ view, state, assistant, onAskField }: { view: "fea
     const link = document.createElement("a"); link.href = url; link.download = "scenario-decision.md"; link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
-  const previous = index === 0 ? { view: "assessment", id: "1.3" } : feasibilitySteps[index - 1];
-  const next = feasibilitySteps[index + 1];
   return <section id={view} className="view phase-view" data-phase="2" aria-labelledby={view + "-title"}>
-    <div className="breadcrumb"><a href="#workflow">Project workflow</a><span>/</span>{step ? <a href="#feasibility">2.1 Study feasibility</a> : <span>Phase 2 · In-depth</span>}</div>
-    <div className="phase-context"><Icon name="search" /><span>Phase 2 · In-depth</span></div>
-    <div className="view-heading"><div><p className="eyebrow">{step?.id ?? "2.1"}</p><h1 id={view + "-title"} tabIndex={-1}>{step?.title ?? "Study feasibility"}</h1>{detailed && step?.id !== "2.1.1" && <p className="subtitle">{step?.description ?? "Develop your scenarios, compare their feasibility and prepare a decision for further study."}</p>}</div></div>
-    {step && <nav className="step-navigation" aria-label="Workflow step navigation">{previous && <a className="secondary" href={"#" + previous.view}>← Previous · {previous.id}</a>}{next ? <a className="primary" href={"#" + next.view}>Next · {next.id} →</a> : <a className="secondary" href="#workflow">Project workflow →</a>}</nav>}
-    {step && data && <div className="assessment-toolbar card"><div><strong>{building.record?.building.name || "Your building"} · {step.id}</strong><p className="muted" role="status">{store?.dirty ? "Unsaved feasibility changes — retained between steps" : store?.message || "Saved feasibility workspace"}</p></div><div className="assessment-buttons"><button type="submit" form="feasibility-editor" className="primary action-save" disabled={store?.loading || store?.saving || !store?.dirty}><Icon name="save" />Save feasibility data</button>{store?.dirty && <button className="secondary action-danger" type="button" disabled={store.loading || store.saving} onClick={store.discard}>Discard edits</button>}<button type="button" className="secondary" disabled={store?.loading || store?.saving || store?.dirty || building.dirty || !building.assessmentComplete || !complete && (!earlierDone || !!missing.length)} onClick={() => void store?.complete(step.id, !complete)}>{complete ? "Reopen " : "Complete "}{step.id}</button></div></div>}
+    <div className="step-context"><div className="phase-context"><Icon name="search" /><span>Phase 2 · In-depth</span></div><p className="eyebrow">{step?.id ?? "2.1"}</p></div>
+    <div className="view-heading"><div><h1 id={view + "-title"} tabIndex={-1}>{step?.title ?? "Study feasibility"}</h1>{detailed && step?.id !== "2.1.1" && <p className="subtitle">{step?.description ?? "Develop your scenarios, compare their feasibility and prepare a decision for further study."}</p>}</div></div>
+    <div className="assessment-toolbar card task-toolbar">
+      <a className="secondary task-back" href={step ? "#feasibility" : "#workflow"}><Icon name="arrowLeft" />{step ? "Back to 2.1" : "Back to project workflow"}</a>
+      {step && data && <div className="assessment-buttons"><button type="submit" form="feasibility-editor" className="primary action-save" disabled={complete || store?.loading || store?.saving || !store?.dirty}><Icon name="save" />Save feasibility data</button>{store?.dirty && <button className="secondary action-danger" type="button" disabled={store.loading || store.saving} onClick={store.discard}>Discard edits</button>}<button type="button" className={complete ? "primary action-danger" : "primary action-save"} disabled={store?.loading || store?.saving || store?.dirty || building.dirty || !building.assessmentComplete || !complete && (!earlierDone || !!missing.length)} onClick={() => void store?.complete(step.id, !complete)}>{complete ? "Reopen " : "Complete "}{step.id}</button></div>}
+      {(store?.dirty || store?.saving || store?.message) && <p className="muted task-save-status" role="status">{store.saving ? "Saving…" : store.dirty ? "Unsaved feasibility changes — retained between steps" : store.message}</p>}
+    </div>
     {step && detailed && <details className="step-about"><summary>Purpose and requirements of this step</summary><StepExplanation id={step.id} /></details>}
     {assistant}
     {!building.assessmentComplete && <p className="example-output">Save and complete <a href="#assessment">1.3 Assess the building</a> before completing feasibility steps. You can already prepare your scenarios here.</p>}
@@ -77,14 +79,15 @@ export function Feasibility({ view, state, assistant, onAskField }: { view: "fea
     {!store && <p role="status">Loading the feasibility workspace…</p>}
     {data && <div className="feasibility-grid feasibility-single"><div className="feasibility-main">
       {!step ? <FeasibilityOverview data={data} building={building.record} completed={store.dirty && store.record ? store.completed.filter(id => feasibilitySteps.findIndex(item => item.id === id) < firstChangedStep(store.record!.data, data)) : store.completed} detailed={detailed} dirty={store.dirty} /> : <>
-      <form ref={editor} id="feasibility-editor" onSubmit={event => { event.preventDefault(); void store.save(); }}>
+      {complete && <p className="task-readonly-note" role="status">This step is completed. Choose Reopen {step.id} above to edit its data.</p>}
+      <TaskEditScope readOnly={complete}><form ref={editor} id="feasibility-editor" onSubmit={event => { event.preventDefault(); if (!complete) void store.save(); }}>
         <fieldset className="assessment-editable" disabled={store.loading || store.saving}><legend className="sr-only">{step.title}</legend>
-          {step.id === "2.1.1" && <section className="card"><BuildingReview detail={state.detail} /><div className="review-confirmation"><h3>Does this summary match your building?</h3><a className="secondary" href="#assessment">Edit building data in 1.3</a><OptionalFields title="Review notes (optional)"><div className="field-wide"><Text label="Review notes and information to check" value={data.reviewNotes} onChange={reviewNotes => update({ reviewNotes })} /></div></OptionalFields><label className="feasibility-confirm"><input type="checkbox" checked={data.reviewed} disabled={building.dirty} onChange={event => update({ reviewed: event.target.checked })} /> I reviewed the saved building, maintenance and energy information, including any unknown or outdated details.</label></div></section>}
+          {step.id === "2.1.1" && <section className="card"><BuildingReview detail={state.detail} /><div className="review-confirmation"><h3>Does this summary match your building?</h3><a className="secondary" href="#assessment">Edit building data in 1.3</a><OptionalFields title="Review notes (optional)"><div className="field-wide"><Text label="Review notes and information to check" value={data.reviewNotes} onChange={reviewNotes => update({ reviewNotes })} /></div></OptionalFields><label className="feasibility-confirm"><input type="checkbox" checked={data.reviewed} disabled={complete || building.dirty} onChange={event => update({ reviewed: event.target.checked })} /> I reviewed the saved building, maintenance and energy information, including any unknown or outdated details.</label></div></section>}
           {step.id === "2.1.2" && <section className="card"><h2>Renovation scenarios</h2>{detailed && <p className="muted">Describe at least one scenario. Additional alternatives and a maintenance-only baseline are optional. Group measures that should be assessed together; no costs or savings are assumed.</p>}
             {data.scenarios.map((row, i) => <details className="feasibility-scenario" id={"scenario-" + row.id} key={row.id}><summary><span><strong>{row.title || "New scenario " + (i + 1)}</strong><small>{row.measures || "Add the work in scope"}</small></span><Icon name="chevron" /></summary><div className="assessment-fields"><Text label="Scenario name" value={row.title} multiline={false} onChange={title => updateScenario(row.id, { title })} /><div className="field-wide"><Text label="Measures and scope" value={row.measures} onChange={measures => updateScenario(row.id, { measures })} /></div>
               <ScenarioComponents scenario={row} components={building.record?.components ?? []} buildingRevision={building.record?.building.revision ?? 0} buildingDirty={building.dirty} showAiSuggestions={state.delivery === "auto"} onChange={componentIds => updateScenario(row.id, { componentIds })} />
-              <button type="button" className="quiet action-danger" onClick={() => removeScenario(row.id)}>Remove scenario</button></div></details>)}
-            {!data.scenarios.length && <p>No scenarios defined yet.</p>}<button className="secondary" type="button" disabled={data.scenarios.length >= 20} onClick={addScenario}>Add scenario</button>
+              <button type="button" className="quiet action-danger" disabled={complete} onClick={() => removeScenario(row.id)}>Remove scenario</button></div></details>)}
+            {!data.scenarios.length && <p>No scenarios defined yet.</p>}<button className="secondary" type="button" disabled={complete || data.scenarios.length >= 20} onClick={addScenario}>Add scenario</button>
           </section>}
           {step.id === "2.1.3" && <section className="card"><h2>Technical checks</h2>{detailed && <p className="muted">Record a finding for each option. Flag specialist work for 2.2 where needed; preparing this screening does not claim that a specialist assessment has already been completed.</p>}{!data.scenarios.length && <p><a href="#feasibility-2">Define scenarios in 2.1.2</a> first.</p>}
             {data.scenarios.map(row => <details className="feasibility-scenario" key={row.id}><summary><span><strong>{row.title || "Unnamed scenario"}</strong><small>{row.technicalStatus}</small></span><Icon name="chevron" /></summary><div className="assessment-fields"><Field label="Technical status" helpControls="step-chat" onHelp={onAskField ? () => onAskField(technicalStatusQuestion(row)) : undefined}><select value={row.technicalStatus} onChange={event => updateScenario(row.id, { technicalStatus: event.target.value as RenovationScenario["technicalStatus"] })}>{technicalStatuses.map(status => <option key={status}>{status}</option>)}</select></Field><div className="field-wide"><Text label="Technical finding" value={row.technicalFinding} onChange={technicalFinding => updateScenario(row.id, { technicalFinding })} /></div><div className="field-wide"><Text label="Specialist check or open technical question" value={row.specialistCheck} onChange={specialistCheck => updateScenario(row.id, { specialistCheck })} /></div><ScenarioTechnicalRecords scenario={row} components={building.record?.components ?? []} onAsk={onAskField} /></div></details>)}
@@ -99,7 +102,7 @@ export function Feasibility({ view, state, assistant, onAskField }: { view: "fea
             <Comparison data={data} /><p className="example-output">D2 selects a scenario to work out further. This draft does not record a vote or approve renovation work.</p><details className="building-group"><summary><Icon name="note" /><span>Decision brief preview</span><Icon name="chevron" /></summary><pre className="decision-brief-preview">{building.record ? decisionBriefText(building.record, data) : "Loading building record…"}</pre></details><button type="button" className="secondary" disabled={!data.selectedScenarioId || !data.decisionReason} onClick={downloadBrief}>Download decision brief</button>
           </section>}
         </fieldset>
-      </form>
+      </form></TaskEditScope>
       </>}
     </div></div>}
   </section>;

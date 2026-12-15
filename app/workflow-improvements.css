@@ -146,12 +146,14 @@
 .feasibility-progress progress { display:block; width:100%; height:9px; accent-color:var(--accent); border:0; border-radius:8px; overflow:hidden; background:var(--line); }
 .feasibility-progress progress::-webkit-progress-bar { background:var(--line); }
 .feasibility-progress progress::-webkit-progress-value { background:var(--accent); border-radius:8px; }
-.feasibility-stage-cards { display:grid; grid-template-columns:minmax(0,1fr); gap:34px; padding:0; margin:0; list-style:none; }
-.feasibility-stage-card { position:relative; margin:0; padding:20px; min-width:0; }
+.feasibility-stage-cards { display:flex; align-items:stretch; gap:34px; padding:2px 0 12px; margin:0; list-style:none; overflow-x:auto; scroll-snap-type:x proximity; }
+.feasibility-stage-card { position:relative; flex:1 0 220px; margin:0; padding:20px; min-width:0; scroll-snap-align:start; }
+.feasibility-stage-card.is-current { background:#edf0f1; border-color:#b8c2c4; }
 .feasibility-stage-card.is-complete { border-top:3px solid var(--accent); padding-top:18px; }
 .feasibility-stage-status { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-bottom:12px; }
 .feasibility-stage-id { color:var(--accent); font-weight:750; font-size:.875rem; }
-.feasibility-stage-status .status { display:inline-flex; align-items:center; gap:5px; font-size:.75rem; background:var(--green); color:var(--accent); padding:4px 8px; border-radius:20px; }
+.feasibility-stage-status .status { display:inline-flex; align-items:center; gap:5px; font-size:.75rem; background:transparent; color:var(--muted); padding:4px 8px; border-radius:20px; }
+.feasibility-stage-card.is-complete .status { color:#135b4b; background:#e5f3ec; }
 .feasibility-stage-status .icon { width:14px; height:14px; }
 .feasibility-stage-link { display:flex; align-items:flex-start; gap:10px; text-decoration:none; }
 .feasibility-stage-link h3 { font-size:1.05rem; line-height:1.45; margin:0; }
@@ -164,7 +166,7 @@
 /* Arrows indicate sequence; navigation links remain inside the step cards. */
 .flow-arrow { display:flex; align-items:center; justify-content:center; color:#576b68; pointer-events:none; }
 .flow-arrow .icon { width:22px; height:26px; }
-.feasibility-step-connector { position:absolute; inset:auto 0 -31px; height:26px; }
+.feasibility-step-connector { position:absolute; top:50%; right:-31px; width:26px; height:26px; transform:translateY(-50%) rotate(-90deg); }
 .phase-grid { gap:34px; }
 .workflow-phase { min-width:0; position:relative; }
 .workflow-phase > .phase { height:100%; }
@@ -216,7 +218,6 @@ details.summary-component > summary::-webkit-details-marker { display:none; }
 }
 @media(max-width:650px) {
   .feasibility-progress-heading { align-items:flex-start; flex-direction:column; }
-  .feasibility-stage-cards { grid-template-columns:minmax(0,1fr); }
   .feasibility-stage-card { padding:16px; }
   .feasibility-stage-card.is-complete { padding-top:14px; }
 }
@@ -322,3 +323,12 @@ details.summary-component > summary::-webkit-details-marker { display:none; }
 .technical-record-body dt { font-weight:600; color:var(--muted); margin-bottom:3px; }
 .technical-record-body dd { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; }
 @media(max-width:600px) { .component-picker-filters { grid-template-columns:minmax(0,1fr); } .component-picker-disclosure > summary { flex-wrap:wrap; } }
+
+/* Parent navigation lives with the task actions; saved records remain readable. */
+.step-context { display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin-bottom:15px; }
+.step-context .phase-context,.step-context .eyebrow { margin:0; }
+.task-toolbar > .task-back { flex:none; margin-right:auto; display:inline-flex; align-items:center; gap:8px; }
+.task-toolbar .task-save-status { flex:1 0 100%; margin:0; font-size:.8125rem; }
+.task-readonly-note { margin:0 0 16px; padding:10px 14px; border:1px solid var(--line); border-radius:8px; color:var(--muted); background:#f6f8f8; font-size:.875rem; }
+.assessment-field input:disabled,.assessment-field select:disabled,.assessment-field textarea:disabled { opacity:1; color:#4a595b; -webkit-text-fill-color:#4a595b; background-color:#f3f5f5; cursor:default; }
+.assessment-field .rating-select:disabled { color:var(--rating-foreground); -webkit-text-fill-color:var(--rating-foreground); background-color:var(--rating-background); }

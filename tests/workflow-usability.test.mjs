@@ -109,7 +109,7 @@ test("category and component-link fields expose Grounds and the origin of the co
   assert.match(link, /From this building&#x27;s components/); assert.match(link, /Ask Mr VvE/);
 });
 
-test("the save toolbar precedes the shared chat, with separate forms and step navigation", async () => {
+test("the parent Back action shares the save toolbar above the separate chat form", async () => {
   const record = completeRecord();
   const isolated = uiModules({ [resolve("app/assessment-state.tsx")]: `const data=${JSON.stringify(record)};export function useAssessment(){return {record:data,draft:data,loading:false,saving:false,error:"",dirty:false,mjopAvailability:"no",setDraft(){},save(){},reload(){},discard(){},completeAssessment(){}};}` });
   try {
@@ -122,7 +122,8 @@ test("the save toolbar precedes the shared chat, with separate forms and step na
     assert.ok(html.indexOf("</form>") < form, "the chat form ends before the assessment form begins");
     assert.doesNotMatch(html, /Review in 2.1.1|task-assistant-question|Ready to complete/);
     assert.match(html, /form="building-assessment-form"/);
-    assert.match(html, /Previous.*1.2/); assert.match(html, /href="#feasibility"/);
+    assert.match(html, /class="secondary task-back" href="#workflow"/);
+    assert.doesNotMatch(html, /step-navigation|Previous.*1\.2|class="breadcrumb"/);
   } finally { isolated.close(); }
 });
 

@@ -80,7 +80,7 @@ test("removed baseline inputs do not block completion and legacy stored values s
   assert.deepEqual(current.completed, stepIds, "retired fields no longer reopen completed steps");
   db.close(); db = openFeasibilityDatabase();
   try {
-    current = db.read(); current.data.scenarios[0].costLow = 19000;
+    current = db.read(); current = db.complete(current.revision, "2.1.4", false); current.data.scenarios[0].costLow = 19000;
     current = saveData(db, current.data);
     assert.equal(current.data.baselineScope, "Legacy shared heating"); assert.equal(current.data.baselineKwh, 240000);
     const building = openAssessmentDatabase();
@@ -102,16 +102,23 @@ test("sources are optional, unknown estimates are explained and a technically re
   assert.match(feasibilityMissing(data, "2.1.3")[0], /specialist check/);
 });
 
-test("changes reopen only dependent completions while retaining scenarios, estimates and decision notes", () => {
+test("completed edits are rejected until explicit reopen, preserving later data", () => {
   const db = openFeasibilityDatabase();
   try {
     saveData(db, readyData()); finish(db);
     let data = db.read().data; data.scenarios[0].technicalFinding = "Updated technical finding.";
+    assert.throws(() => saveData(db, data), /Reopen 2\.1\.3/);
+    assert.deepEqual(db.read().completed, stepIds);
+    db.complete(db.read().revision, "2.1.3", false);
     let result = saveData(db, data); assert.deepEqual(result.completed, ["2.1.1", "2.1.2"]);
     assert.equal(result.data.selectedScenarioId, "option-1"); assert.equal(result.data.scenarios[1].costHigh, 60000);
     finish(db); data = db.read().data; data.scenarios[0].costHigh = 35000;
+    assert.throws(() => saveData(db, data), /Reopen 2\.1\.4/);
+    db.complete(db.read().revision, "2.1.4", false);
     result = saveData(db, data); assert.deepEqual(result.completed, stepIds.slice(0, 3));
     finish(db); data = db.read().data; data.decisionReason = "Updated reason.";
+    assert.throws(() => saveData(db, data), /Reopen 2\.1\.5/);
+    db.complete(db.read().revision, "2.1.5", false);
     result = saveData(db, data); assert.deepEqual(result.completed, stepIds.slice(0, 4));
     assert.throws(() => db.save(result.revision - 1, result.buildingRevision, data), /another tab/);
     result = db.complete(result.revision, "2.1.2", false); assert.deepEqual(result.completed, ["2.1.1"]);
@@ -123,7 +130,7 @@ test("a changed 1.3 record requires a new review without deleting feasibility da
   try {
     saveData(db, readyData()); finish(db); const old = db.read();
     const building = openAssessmentDatabase();
-    try { const data = building.read(); data.building.homes = 30; const saved = building.save(data); building.setCompletion(saved.building.revision, true); } finally { building.close(); }
+    try { const data = building.read(); building.setCompletion(data.building.revision, false); data.building.homes = 30; const saved = building.save(data); building.setCompletion(saved.building.revision, true); } finally { building.close(); }
     let current = db.read(); assert.deepEqual(current.completed, []); assert.equal(current.data.reviewed, false); assert.equal(current.data.scenarios.length, 2);
     assert.throws(() => db.save(old.revision, old.buildingRevision, old.data), /building record changed/);
     assert.throws(() => db.complete(current.revision, "2.1.1", true), /confirm the review/);
@@ -208,4 +215,22 @@ test("a single category editor cannot pair foundations with a heating-type selec
     assert.match(html, />Category</); assert.doesNotMatch(html, /Component type|<option[^>]*>Heating/);
     assert.match(html, /Condition score \(1–6\)/); assert.doesNotMatch(html, /NEN 2767/);
   } finally { modules.close(); }
+});
+
+test("API rejects changes to a completed review and accepts them after Reopen", async () => {
+  const db = openFeasibilityDatabase();
+  let original;
+  try {
+    original = saveData(db, readyData());
+    original = db.complete(original.revision, "2.1.1", true);
+  } finally { db.close(); }
+  const data = { ...original.data, reviewNotes: "A new review note." };
+  let response = await PUT(request("PUT", { revision: original.revision, buildingRevision: original.buildingRevision, data }));
+  assert.equal(response.status, 400); assert.match((await response.json()).error, /Reopen 2\.1\.1/);
+  assert.deepEqual(await GET().json(), original, "a rejected edit changes neither data nor completion");
+  response = await POST(request("POST", { revision: original.revision, step: "2.1.1", complete: false }));
+  assert.equal(response.status, 200);
+  const reopened = await response.json();
+  response = await PUT(request("PUT", { revision: reopened.revision, buildingRevision: reopened.buildingRevision, data }));
+  assert.equal(response.status, 200); assert.equal((await response.json()).data.reviewNotes, data.reviewNotes);
 });

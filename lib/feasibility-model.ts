@@ -74,7 +74,7 @@ export function feasibilityTaskStatus(data: FeasibilityData, step: StepId, asses
   if (previous) return `Complete ${previous.id} first, then choose Complete ${step} above.`;
   return `Everything needed is saved. Choose Complete ${step} above to finish this step.`;
 }
-/** Editing an earlier input reopens dependent later steps, preserving their data. */
+/** Locate the earliest edited step, including changes to scenario membership. */
 export function firstChangedStep(before: FeasibilityData, after: FeasibilityData): number {
   const segments = (data: FeasibilityData) => [
     [data.reviewed, data.reviewNotes],
