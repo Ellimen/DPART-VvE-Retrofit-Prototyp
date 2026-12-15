@@ -20,6 +20,7 @@ export const scenarioSchema = z.strictObject({
 });
 export const feasibilityDataSchema = z.strictObject({
   reviewed: z.boolean(), reviewNotes: text, scenarios: z.array(scenarioSchema).max(20),
+  // Retained for stored-record compatibility; no longer edited or required for completion.
   baselineScope: z.string().trim().max(500), baselineKwh: amount,
   selectedScenarioId: z.string().max(100), decisionReason: text, decisionQuestions: text,
 }).superRefine((data, ctx) => {
@@ -51,7 +52,6 @@ export function feasibilityMissing(data: FeasibilityData, step: StepId, assessme
   const viable = rows.filter(row => row.technicalStatus !== "Not feasible");
   if (step === "2.1.4") return [
     ...(!viable.length ? ["Keep at least one feasible scenario to compare, or revise the scenarios in 2.1.2."] : []),
-    ...(!data.baselineScope ? ["State which energy use the comparison covers."] : []),
     ...viable.flatMap(row => (row.costLow === null || row.costHigh === null || row.savingsLow === null || row.savingsHigh === null) && !row.estimateNote ? [`Add estimate ranges or explain what is still unknown for ${row.title}.`] : []),
   ];
   const selected = viable.find(row => row.id === data.selectedScenarioId);
@@ -80,25 +80,18 @@ export function firstChangedStep(before: FeasibilityData, after: FeasibilityData
     [data.reviewed, data.reviewNotes],
     data.scenarios.map(({ id, title, measures, componentIds }) => ({ id, title, measures, componentIds })),
     data.scenarios.map(({ id, technicalStatus, technicalFinding, specialistCheck }) => ({ id, technicalStatus, technicalFinding, specialistCheck })),
-    [data.baselineScope, data.baselineKwh, data.scenarios.map(({ id, benefitType, costBasis, costLow, costHigh, savingsLow, savingsHigh, estimateNote, source }) => ({ id, benefitType, costBasis, costLow, costHigh, savingsLow, savingsHigh, estimateNote, source }))],
+    [data.scenarios.map(({ id, benefitType, costBasis, costLow, costHigh, savingsLow, savingsHigh, estimateNote, source }) => ({ id, benefitType, costBasis, costLow, costHigh, savingsLow, savingsHigh, estimateNote, source }))],
     [data.selectedScenarioId, data.decisionReason, data.decisionQuestions],
   ];
   const old = segments(before), next = segments(after);
   const index = old.findIndex((value, i) => JSON.stringify(value) !== JSON.stringify(next[i]));
   return index < 0 ? feasibilitySteps.length : index;
 }
-export function comparisonRows(data: FeasibilityData) {
-  return data.scenarios.map(row => ({ ...row,
-    lowPercent: row.benefitType === "Energy savings" && data.baselineKwh && row.savingsLow !== null ? row.savingsLow / data.baselineKwh * 100 : null,
-    highPercent: row.benefitType === "Energy savings" && data.baselineKwh && row.savingsHigh !== null ? row.savingsHigh / data.baselineKwh * 100 : null,
-  }));
-}
-
 /** Valid, bounded context for chat; no invented estimates or sliced JSON. */
 export function feasibilityContext(data: FeasibilityData) {
   const preferred = data.scenarios.find(row => row.id === data.selectedScenarioId);
   const ordered = preferred ? [preferred, ...data.scenarios.filter(row => row.id !== preferred.id)] : data.scenarios;
-  const result = { reviewed: data.reviewed, reviewNotes: data.reviewNotes.slice(0, 250), baselineScope: data.baselineScope, baselineKwh: data.baselineKwh,
+  const result = { reviewed: data.reviewed, reviewNotes: data.reviewNotes.slice(0, 250),
     scenarioCount: data.scenarios.length, preferredScenario: preferred?.title.slice(0, 100) ?? null, scenarios: ordered.slice(0, 8).map(row => ({ ...row, title: row.title.slice(0, 100), componentIds: row.componentIds.slice(0, 4), measures: row.measures.slice(0, 120), technicalFinding: row.technicalFinding.slice(0, 100), specialistCheck: row.specialistCheck.slice(0, 100), estimateNote: row.estimateNote.slice(0, 100), source: row.source.slice(0, 80) })),
     selectedScenarioId: data.selectedScenarioId, decisionReason: data.decisionReason.slice(0, 400), decisionQuestions: data.decisionQuestions.slice(0, 200) };
   while (JSON.stringify(result).length > 3000 && result.scenarios.length) result.scenarios.pop();

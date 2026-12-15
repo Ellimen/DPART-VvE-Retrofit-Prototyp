@@ -8,7 +8,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { openAssessmentDatabase } from "../lib/assessment-db.ts";
 import { newAssessment } from "../lib/assessment-model.ts";
 import { openFeasibilityDatabase } from "../lib/feasibility-db.ts";
-import { emptyFeasibility, newScenario, feasibilityDataSchema, feasibilityMissing, comparisonRows, feasibilityContext } from "../lib/feasibility-model.ts";
+import { emptyFeasibility, newScenario, feasibilityDataSchema, feasibilityMissing, feasibilityContext } from "../lib/feasibility-model.ts";
 import { decisionBriefText } from "../lib/feasibility-brief.ts";
 import { GET, PUT, POST } from "../app/api/feasibility/route.ts";
 import { workspaceKnowledge } from "../lib/chat-knowledge.ts";
@@ -25,7 +25,7 @@ beforeEach(() => {
 });
 after(() => rmSync(directory, { recursive: true, force: true }));
 function readyData() {
-  return { ...emptyFeasibility(), reviewed: true, baselineScope: "Shared heating, 2025", baselineKwh: 240000,
+  return { ...emptyFeasibility(), reviewed: true,
     scenarios: ["Roof insulation", "Roof and wall insulation"].map((title, i) => ({ ...newScenario("option-" + i), title, measures: "Insulate the shared elements in scope.", componentIds: ["roof"], technicalStatus: "Needs specialist", technicalFinding: "Screened against the recorded roof condition.", specialistCheck: "Check moisture and roof build-up.", costLow: 20000 * (i + 1), costHigh: 30000 * (i + 1), savingsLow: 18000 * (i + 1), savingsHigh: 25000 * (i + 1) })),
     selectedScenarioId: "option-1", decisionReason: "Larger expected energy benefit, with the technical checks kept open." };
 }
@@ -65,6 +65,27 @@ test("2.1.2 accepts one named scenario with scope but still rejects empty or inc
     saved = db.complete(saved.revision, "2.1.2", true);
     assert.deepEqual(saved.completed, ["2.1.1", "2.1.2"]);
     assert.equal(db.read().data.scenarios.length, 1);
+  } finally { db.close(); }
+});
+
+test("removed baseline inputs do not block completion and legacy stored values survive normal saves", () => {
+  let db = openFeasibilityDatabase();
+  const data = readyData();
+  assert.equal(data.baselineScope, ""); assert.equal(data.baselineKwh, null);
+  assert.deepEqual(feasibilityMissing(data, "2.1.4"), []);
+  saveData(db, data); assert.deepEqual(finish(db).completed, stepIds);
+  let current = db.read();
+  current.data.baselineScope = "Legacy shared heating"; current.data.baselineKwh = 240000;
+  current = saveData(db, current.data);
+  assert.deepEqual(current.completed, stepIds, "retired fields no longer reopen completed steps");
+  db.close(); db = openFeasibilityDatabase();
+  try {
+    current = db.read(); current.data.scenarios[0].costLow = 19000;
+    current = saveData(db, current.data);
+    assert.equal(current.data.baselineScope, "Legacy shared heating"); assert.equal(current.data.baselineKwh, 240000);
+    const building = openAssessmentDatabase();
+    try { assert.doesNotMatch(decisionBriefText(building.read(), current.data), /Energy scope:|Annual baseline:/); }
+    finally { building.close(); }
   } finally { db.close(); }
 });
 
@@ -139,14 +160,15 @@ test("API saves, completion and live chat retrieval share the same study", async
   }
 });
 
-test("energy conversion comparisons do not infer missing values or confuse generation with savings", () => {
-  const data = readyData(); const before = structuredClone(data);
-  assert.equal(comparisonRows(data)[0].lowPercent, 7.5); assert.deepEqual(data, before);
+test("chat context keeps absolute energy benefits and omits retired baseline fields", () => {
+  const data = readyData(); data.baselineScope = "Legacy heating scope"; data.baselineKwh = 240000;
+  const before = structuredClone(data), context = feasibilityContext(data);
+  assert.deepEqual(data, before); assert.equal(context.scenarios.find(row => row.id === "option-0").savingsLow, 18000);
+  assert.equal("baselineScope" in context, false); assert.equal("baselineKwh" in context, false);
   data.scenarios[0].benefitType = "Energy generation";
-  assert.equal(comparisonRows(data)[0].lowPercent, null);
-  data.baselineKwh = 0; assert.equal(comparisonRows(data)[1].lowPercent, null);
+  assert.equal(feasibilityContext(data).scenarios.find(row => row.id === "option-0").benefitType, "Energy generation");
   data.scenarios = Array.from({ length: 20 }, (_, i) => ({ ...data.scenarios[0], id: "long-" + i, measures: "x".repeat(4000), technicalFinding: "y".repeat(4000), source: "z".repeat(4000) }));
-  const context = feasibilityContext(data); assert.equal(context.scenarioCount, 20); assert.ok(JSON.stringify(context).length <= 3000); assert.ok(feasibilityDataSchema.safeParse(readyData()).success);
+  const bounded = feasibilityContext(data); assert.equal(bounded.scenarioCount, 20); assert.ok(JSON.stringify(bounded).length <= 3000); assert.ok(feasibilityDataSchema.safeParse(readyData()).success);
 });
 
 test("all five real editor pages expose saved-data actions and preserve collapsed details in both views", async () => {
@@ -166,6 +188,10 @@ test("all five real editor pages expose saved-data actions and preserve collapse
       assert.doesNotMatch(html, /Fictional example|VvE Den Hof|original fictional/);
       assert.doesNotMatch(html, /<details[^>]*\sopen(?:[=>\s])/);
       if (index >= 2) assert.match(html, /Roof insulation/);
+      if (index === 4) {
+        assert.doesNotMatch(html, /Energy baseline and scope|Annual baseline|Use this yearly baseline|Share of baseline/);
+        assert.match(html, /Recorded energy use from 1\.3/); assert.match(html, /Annual energy benefit/);
+      }
       if (index === 5) assert.match(html, /Download decision brief/);
     }
   } finally { modules.close(); }

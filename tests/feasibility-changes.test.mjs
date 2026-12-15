@@ -33,7 +33,7 @@ const save = (id, selected, headers) => POST(new Request("http://localhost/api/c
 
 test("scenarios use the actual 1.3 inventory, remain previews and save only selected alternatives", async () => {
   const before = study(); let context;
-  const preview = await proposeFeasibilityChanges(model, user("Kannst du selbst Szenarios aus 1.3 erstellen?"), "feasibility-2", signal(), { fetcher: async (_, init) => { context = JSON.parse(JSON.parse(init.body).messages[1].content); return reply([add("Roof insulation"), add("Maintenance baseline")]); } });
+  const preview = await proposeFeasibilityChanges(model, user("Kannst du selbst Szenarios aus 1.3 erstellen?"), "feasibility-2", signal(), { fetcher: async (_, init) => { const request = JSON.parse(init.body); context = JSON.parse(request.messages[1].content); assert.doesNotMatch(JSON.stringify(request.format), /\"baselineScope\"|\"baselineKwh\"/); assert.equal("baselineScope" in context.study, false); assert.equal("baselineKwh" in context.study, false); return reply([add("Roof insulation"), add("Maintenance baseline")]); } });
   assert.equal(context.components.rows[0].name, "Clay roof tiles");
   assert.equal(context.maintenance.rows[0].year, 2028);
   assert.equal(preview.scope, "feasibility");
