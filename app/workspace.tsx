@@ -247,7 +247,7 @@ function WorkspaceContent() {
         {view === "workflow" && <Workflow completed={state.completed} assistant={assistant} />}
         {view === "assessment" && <BuildingAssessment detail={state.detail} assistant={renderAssistant} onAskField={text => { setChatFocus("Step 1.3 field help"); askQuestion(text); }} />}
         {view !== "dashboard" && view !== "workflow" && view !== "chat" && view !== "assessment" && (
-          <Feasibility key={"page-" + view} view={view} state={state} assistant={assistant} />
+          <Feasibility key={"page-" + view} view={view} state={state} assistant={assistant} onAskField={text => { setChatFocus("Technical records in the current scenario"); askQuestion(text); }} />
         )}
         <VveChat key="workspace-chat" hidden={hasTaskAssistant || view !== "chat" && !chatOpen} view={view === "chat" ? lastTask : view} detail={state.detail} floating={view !== "chat"} focus={chatFocus} unsaved={dirty || Boolean(feasibility?.dirty)} onClose={() => setChatOpen(false)} draftSummary={dirty ? draftTaskSummary(draft) : ""} />
       </main>

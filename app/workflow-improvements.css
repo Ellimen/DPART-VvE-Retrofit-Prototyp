@@ -298,4 +298,27 @@ details.summary-component > summary::-webkit-details-marker { display:none; }
 .component-match-status { font-size:.8125rem; color:#135b4b; }
 .component-match-reasons { margin-top:10px; font-size:.8125rem; }
 .component-match-reasons > summary { cursor:pointer; }
+.scenario-technical-records { margin-top:4px; min-width:0; }
+.technical-records-heading { display:flex; align-items:center; gap:8px; margin-bottom:10px; }
+.technical-records-heading h3 { margin:0; font-size:.95rem; }
+.technical-records-heading > .count-badge { margin-left:auto; }
+.technical-record-group { margin:8px 0; border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+.technical-record-group > summary { display:flex; align-items:center; gap:9px; padding:11px 12px; cursor:pointer; list-style:none; font-size:.875rem; background:#f7faf8; }
+.technical-record-group > summary::-webkit-details-marker,.technical-component-record > summary::-webkit-details-marker { display:none; }
+.technical-record-group > summary > .icon:first-child { color:var(--phase,var(--accent)); }
+.technical-record-group > summary > .count-badge { margin-left:auto; }
+.technical-record-group > summary > .icon:last-child,.technical-component-record > summary > .icon { width:16px; height:16px; transform:rotate(-90deg); }
+.technical-record-group[open] > summary > .icon:last-child,.technical-component-record[open] > summary > .icon { transform:none; }
+.technical-record-list { list-style:none; margin:0; padding:0 12px; }
+.technical-record-list > li { display:flex; align-items:flex-start; gap:10px; border-top:1px solid var(--line); }
+.technical-record-list > li:first-child { border-top:0; }
+.technical-record-list > li > .field-help { margin-top:13px; }
+.technical-component-record { flex:1; min-width:0; }
+.technical-component-record > summary { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 0; list-style:none; cursor:pointer; font-size:.875rem; }
+.technical-component-record > summary strong { font-weight:600; }
+.technical-component-record > summary small { display:block; font-size:.75rem; color:var(--muted); margin-top:3px; }
+.technical-record-body { padding:0 0 12px; font-size:.8125rem; }
+.technical-record-body dl { display:grid; gap:10px; margin:0; }
+.technical-record-body dt { font-weight:600; color:var(--muted); margin-bottom:3px; }
+.technical-record-body dd { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; }
 @media(max-width:600px) { .component-picker-filters { grid-template-columns:minmax(0,1fr); } .component-picker-disclosure > summary { flex-wrap:wrap; } }
