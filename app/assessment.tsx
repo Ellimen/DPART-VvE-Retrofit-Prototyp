@@ -18,7 +18,7 @@ import { RecordList } from "./record-list";
 import { Field, TaskEditScope, useTaskReadOnly } from "./assessment-field";
 import { OptionalFields } from "./optional-fields";
 import { GroupNavigation } from "./assessment-groups";
-import { buildingGroups, componentGroup, groupedComponents, maintenanceGroup, filterByGroup, groupCounts, groupExamples, withComponentCategory, newComponentInGroup, newMaintenanceInGroup, type BuildingGroup, type GroupFilter } from "../lib/assessment-groups";
+import { buildingGroups, componentGroup, groupedComponents, maintenanceGroup, filterByGroup, groupCounts, groupExamples, withComponentCategory, withMaintenanceCategory, withMaintenanceComponent, newComponentInGroup, newMaintenanceInGroup, type BuildingGroup, type GroupFilter } from "../lib/assessment-groups";
 import { assessmentRecordLimits } from "../lib/record-limits";
 import { ConditionBadge, EnergyLabelBadge } from "./rating-badges";
 import { conditionDescription, conditionLabels, conditionTone, energyTone, isEnergyRatingName } from "../lib/ratings";
@@ -31,8 +31,10 @@ function Text({ label, value, onChange, required = false, multiline = false, cla
     ? <textarea className={className} value={value} onChange={(e) => onChange(e.target.value)} required={required} maxLength={4000} rows={multiline ? 3 : 2} />
     : <input className={className} value={value} onChange={(e) => onChange(e.target.value)} required={required} maxLength={label === "Name" ? 200 : 300} />}</Field>;
 }
-function NumberField({ label, value, onChange, min = 0, max = 1e12, integer = false }: { label: string; value: number | null; onChange: (value: number | null) => void; min?: number; max?: number; integer?: boolean }) {
-  return <Field label={label}><input type="number" min={min} max={max} step={integer ? 1 : "any"} value={value ?? ""} placeholder="Unknown" onChange={(e) => onChange(e.target.value === "" ? null : e.target.valueAsNumber)} /></Field>;
+function NumberField({ label, value, onChange, min = 0, max = 1e12, integer = false, hint }: { label: string; value: number | null; onChange: (value: number | null) => void; min?: number; max?: number; integer?: boolean; hint?: string }) {
+  const hintId = useId();
+  const field = <Field label={label}><input type="number" min={min} max={max} step={integer ? 1 : "any"} value={value ?? ""} placeholder="Unknown" aria-describedby={hint ? hintId : undefined} onChange={(e) => onChange(e.target.value === "" ? null : e.target.valueAsNumber)} /></Field>;
+  return hint ? <div>{field}<p id={hintId} className="muted field-hint">{hint}</p></div> : field;
 }
 export function ConditionScoreField({ value, onChange, onHelp, detailed = true }: { value: number | null; onChange: (value: number | null) => void; onHelp?: () => void; detailed?: boolean }) {
   const helpId = useId();
@@ -52,6 +54,7 @@ function DateField({ label, value, onChange }: { label: string; value: string; o
 }
 export function ComponentSelect({ value, components, onChange, onAsk, group }: { value: string; components: Component[]; onChange: (value: string) => void; onAsk?: AskFieldHelp; group?: BuildingGroup }) {
   const [showAll, setShowAll] = useState(false);
+  useEffect(() => setShowAll(false), [group]);
   const component = components.find(row => row.id === value);
   const category = buildingGroups.find(row => row.id === group)?.label;
   const choices = group && !showAll ? components.filter(row => row.id === value || componentGroup(row) === group) : components;
@@ -66,6 +69,20 @@ export function CategoryField({ value, automatic, onChange, disabled = false, on
       <option value="">Automatic · {label}</option>{buildingGroups.map(group => <option value={group.id} key={group.id}>{group.label}</option>)}
     </select>
   </Field><p className="muted field-hint">{disabled ? "Category follows the linked component." : groupExamples[value ?? automatic]}</p></div>;
+}
+export function MaintenanceFields({ item, components, onChange, onAsk }: { item: Maintenance; components: Component[]; onChange: (item: Maintenance) => void; onAsk?: AskFieldHelp }) {
+  const group = maintenanceGroup(item, components);
+  return <>
+    <div className="field-wide"><Text label="Work to be done" value={item.action} required onChange={action => onChange({ ...item, action })} /></div>
+    <div className="field-wide"><CategoryField value={item.group} automatic={maintenanceGroup({ ...item, group: undefined }, components)} onChange={category => onChange(withMaintenanceCategory(item, category, components))} onAsk={onAsk} /></div>
+    <div className="field-wide"><ComponentSelect onAsk={onAsk} value={item.componentId} components={components} group={group} onChange={componentId => onChange(withMaintenanceComponent(item, componentId, components))} /></div>
+    <NumberField label="Planned year" value={item.year} min={1900} max={2300} integer hint="You can also enter a past year to record previous maintenance." onChange={year => onChange({ ...item, year })} />
+    <NumberField label="Estimated cost (€)" value={item.cost} onChange={cost => onChange({ ...item, cost })} />
+    <OptionalFields title="More maintenance details">
+      <NumberField label="Repeat every (years)" value={item.cycleYears} min={1} max={200} integer onChange={cycleYears => onChange({ ...item, cycleYears })} />
+      <Text label="Source reference" value={item.source} onChange={source => onChange({ ...item, source })} />
+    </OptionalFields>
+  </>;
 }
 function Entry({ id, title, summary, icon, detailed, isNew, onRemove, children }: { id?: string; title: string; summary: ReactNode; icon: IconName; detailed: boolean; isNew: boolean; onRemove: () => void; children: ReactNode }) {
   const readOnly = useTaskReadOnly();
@@ -232,15 +249,7 @@ export function BuildingAssessment({ detail = "compact", assistant, onAskField }
             </>}
             {tab === "Maintenance" && <>
               <RecordList key={"maintenance-" + detail + maintenanceFilter} initialRowId={newEntryId ?? undefined} rows={maintenance} detailed={detailed} label="Maintenance" describe={(r) => [r.action,r.year,r.cost].join(" ")}>{(r) => <Entry id={"assessment-maintenance-" + r.id} key={r.id + detail} title={r.action || "New maintenance item"} summary={["Applies to: " + (draft.components.find(component => component.id === r.componentId)?.name || "Whole building / unassigned"), r.year ?? "Year unknown", r.cost === null ? "Cost unknown" : euros.format(r.cost)].join(" · ")} icon={buildingGroupIcons[maintenanceGroup(r, draft.components)]} detailed={detailed} isNew={r.id === newEntryId} onRemove={() => remove("maintenance", r.id)}>
-                <Text label="Work to be done" value={r.action} required onChange={(action) => updateRow("maintenance", r.id, { action })} />
-                <ComponentSelect onAsk={onAskField} value={r.componentId} components={draft.components} group={maintenanceGroup(r, draft.components)} onChange={(componentId) => updateRow("maintenance", r.id, { componentId })} />
-                {!r.componentId && <CategoryField value={r.group} automatic={maintenanceGroup({ ...r, group: undefined }, draft.components)} onChange={group => updateRow("maintenance", r.id, { group })} onAsk={onAskField} />}
-                <NumberField label="Planned year" value={r.year} min={1900} max={2300} integer onChange={(year) => updateRow("maintenance", r.id, { year })} />
-                <NumberField label="Estimated cost (€)" value={r.cost} onChange={(cost) => updateRow("maintenance", r.id, { cost })} />
-                <OptionalFields title="More maintenance details">
-                <NumberField label="Repeat every (years)" value={r.cycleYears} min={1} max={200} integer onChange={(cycleYears) => updateRow("maintenance", r.id, { cycleYears })} />
-                <Text label="Source reference" value={r.source} onChange={(source) => updateRow("maintenance", r.id, { source })} />
-                </OptionalFields>
+                <MaintenanceFields item={r} components={draft.components} onAsk={onAskField} onChange={item => updateRow("maintenance", r.id, item)} />
               </Entry>}</RecordList>
               {!maintenance.length && <p>{maintenanceFilter === "all" ? "No maintenance items recorded yet." : "No maintenance items in this group. Choose All to see every item."}</p>}
               <button type="button" className="secondary" disabled={assessmentComplete || draft.maintenance.length >= assessmentRecordLimits.maintenance} onClick={() => add("maintenance", newMaintenanceInGroup(maintenanceFilter, crypto.randomUUID()))}>Add maintenance item</button>

@@ -67,7 +67,7 @@ test("dark surfaces, controls and status colours retain readable contrast", () =
   const css = readFileSync("app/theme.css", "utf8");
   const palette = Object.fromEntries([...css.matchAll(/--([\w-]+):\s*(#[0-9a-f]{6})\s*;/g)].map(([, name, value]) => [name, value]));
   palette["on-accent"] = "#ffffff";
-  for (const [foreground, background] of [["body-text", "canvas"], ["ink", "paper"], ["muted", "surface-soft"], ["muted", "current-bg"], ["accent", "paper"], ["on-accent", "primary-bg"], ["on-accent", "danger-fill"], ["positive-text", "surface-green"], ["warning-text", "warning-bg"], ["danger-text", "danger-bg"]]) {
+  for (const [foreground, background] of [["body-text", "canvas"], ["ink", "paper"], ["muted", "surface-soft"], ["muted", "current-bg"], ["badge-text", "badge-bg"], ["accent", "paper"], ["on-accent", "primary-bg"], ["on-accent", "danger-fill"], ["positive-text", "surface-green"], ["warning-text", "warning-bg"], ["danger-text", "danger-bg"]]) {
     assert.ok(contrast(palette[foreground], palette[background]) >= 4.5, foreground + " on " + background);
   }
   for (const [, declarations] of css.matchAll(/(?:\[data-phase="[1-4]"\]|\.rating-tone-(?:green|amber|red|unknown))\s*\{([^}]+)\}/g)) {

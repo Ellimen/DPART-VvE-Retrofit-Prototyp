@@ -49,6 +49,18 @@ export function maintenanceGroup(item: Maintenance, components: Component[]): Bu
   return component ? componentGroup(component) : item.group ?? fromText(item.action) ?? "other";
 }
 
+/** A new category clears a link that no longer belongs to the available choices. */
+export function withMaintenanceCategory(item: Maintenance, group: BuildingGroup | undefined, components: Component[]): Maintenance {
+  const component = components.find(row => row.id === item.componentId);
+  return { ...item, group, componentId: group && component && componentGroup(component) !== group ? "" : item.componentId };
+}
+
+/** Direct component selection also keeps the visible category in sync. */
+export function withMaintenanceComponent(item: Maintenance, componentId: string, components: Component[]): Maintenance {
+  const component = components.find(row => row.id === componentId);
+  return { ...item, componentId, ...(component ? { group: componentGroup(component) } : {}) };
+}
+
 export const groupExamples: Record<BuildingGroup, string> = {
   roof: "Roof coverings, gutters and chimneys",
   exterior: "Facades, exterior painting, windows and balconies",

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { createElement as h, isValidElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { buildingGroups, componentGroup, maintenanceGroup, filterByGroup, groupCounts } from "../lib/assessment-groups.ts";
+import { buildingGroups, componentGroup, maintenanceGroup, withMaintenanceCategory, withMaintenanceComponent, filterByGroup, groupCounts } from "../lib/assessment-groups.ts";
 import { fieldHelpGuides, fieldHelpQuestion } from "../lib/field-help.ts";
 import { emptyAssessment, newAssessment } from "../lib/assessment-model.ts";
 import { withEnergyLabel } from "../lib/energy-label.ts";
@@ -13,7 +13,7 @@ const modules = uiModules(); after(() => modules.close());
 const { GroupNavigation } = await modules.load("app/assessment-groups.tsx");
 const { Field, FieldHelp } = await modules.load("app/assessment-field.tsx");
 const { EnergyLabelField } = await modules.load("app/energy-label-field.tsx");
-const { ConditionScoreField } = await modules.load("app/assessment.tsx");
+const { ConditionScoreField, MaintenanceFields } = await modules.load("app/assessment.tsx");
 const { RecordList } = await modules.load("app/record-list.tsx");
 const component = (id, name, kind = "Other", location = "") => ({ ...newAssessment().components[0], id, name, kind, location });
 function elements(node, type) {
@@ -56,6 +56,33 @@ test("group filters partition repeated-name records without modifying or droppin
   assert.equal(filterByGroup(rows, "all", componentGroup), rows);
   assert.deepEqual(filterByGroup(rows, "installations", componentGroup), []);
   assert.deepEqual(rows, before);
+});
+
+test("maintenance category changes filter component choices and release incompatible links", () => {
+  const parts = [component("roof", "Roof covering", "Roof"), component("boiler", "Central boiler", "Heating")];
+  const original = { ...newAssessment().maintenance[0], group: "roof", componentId: "roof", year: 2020 };
+  const before = structuredClone(original);
+  const changed = withMaintenanceCategory(original, "installations", parts);
+  assert.equal(changed.componentId, ""); assert.equal(maintenanceGroup(changed, parts), "installations");
+  assert.equal(changed.action, original.action); assert.equal(changed.year, 2020);
+  const html = renderToStaticMarkup(h(MaintenanceFields, { item: changed, components: parts, onChange() {} }));
+  const fields = [...html.matchAll(/data-field="([^"]+)"/g)].map(match => match[1]);
+  assert.deepEqual(fields.slice(0, 4), ["Work to be done", "Category", "Applies to which component?", "Planned year"]);
+  assert.match(html, /Central boiler/); assert.doesNotMatch(html, /Roof covering/);
+  const year = html.slice(html.indexOf('data-field="Planned year"')).match(/<input[^>]*>/)[0];
+  assert.match(year, /value="2020"/); assert.match(year, /min="1900"/);
+  const hint = year.match(/aria-describedby="([^"]+)"/)[1];
+  assert.ok(html.includes('id="' + hint + '"'));
+  assert.match(html, /You can also enter a past year to record previous maintenance/);
+  const linked = withMaintenanceComponent(changed, "boiler", parts);
+  assert.equal(linked.group, "installations"); assert.equal(linked.componentId, "boiler");
+  assert.equal(withMaintenanceCategory(linked, "installations", parts).componentId, "boiler");
+  assert.equal(withMaintenanceCategory(linked, undefined, parts).componentId, "boiler");
+  assert.equal(withMaintenanceComponent(linked, "", parts).group, "installations");
+  assert.equal(withMaintenanceComponent(linked, "roof", parts).group, "roof");
+  const linkedHtml = renderToStaticMarkup(h(MaintenanceFields, { item: linked, components: parts, onChange() {} }));
+  assert.match(linkedHtml, /data-field="Category"/);
+  assert.deepEqual(original, before);
 });
 
 test("sidebar group controls expose totals and send selections without submitting the form", () => {
