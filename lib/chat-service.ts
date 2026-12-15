@@ -7,6 +7,7 @@ import { planWebQuery, rememberUserDetails } from "./chat-agent.ts";
 import { searchWeb } from "./chat-web.ts";
 import { proposeFeasibilityChanges, useFeasibilityPlanner } from "./feasibility-changes.ts";
 import { proposeBuildingChanges } from "./chat-changes.ts";
+import { ValidationError } from "./assessment-model.ts";
 import { responseInstruction } from "./chat-answer.ts";
 import { feasibilitySteps } from "../app/prototype.ts";
 import { feasibilityGuide } from "./feasibility-guide.ts";
@@ -146,9 +147,9 @@ export function createChatHandlers(options: ChatOptions = {}) {
         try { changeReview = useFeasibilityPlanner(data.messages, data.context?.view)
           ? await proposeFeasibilityChanges(model, data.messages, data.context?.view ?? "feasibility", signal, { ...options, evidence: { retrieved, documentIds } })
           : await proposeBuildingChanges(model, data.messages, retrieved, signal, options); }
-        catch {
+        catch (error) {
           signal.throwIfAborted();
-          notices.push("A change preview could not be prepared. No values were changed. Please retry with the target field or scenario.");
+          notices.push(error instanceof ValidationError ? error.message : "A change preview could not be prepared. No values were changed. Please retry with the target field or scenario.");
         }
       }
       const responseStyle = responseInstruction(detail);
