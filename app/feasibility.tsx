@@ -77,7 +77,7 @@ export function Feasibility({ view, state, assistant, onAskField }: { view: "fea
     {store?.error && <div className="form-error" role="alert"><p>{store.error}</p><button className={store.dirty ? "secondary action-danger" : "secondary"} type="button" onClick={() => void store.reload()}>{store.dirty ? "Discard draft and reload" : "Reload"}</button></div>}
     {!store && <p role="status">Loading the feasibility workspace…</p>}
     {data && <div className="feasibility-grid feasibility-single"><div className="feasibility-main">
-      {!step ? <FeasibilityOverview data={data} building={building.record} completed={store.dirty && store.record ? store.completed.filter(id => feasibilitySteps.findIndex(item => item.id === id) < firstChangedStep(store.record!.data, data)) : store.completed} detailed={detailed} dirty={store.dirty} /> : <>
+      {!step ? <FeasibilityOverview data={data} building={building.record} assessmentComplete={building.assessmentComplete && !building.loading} completed={store.dirty && store.record ? store.completed.filter(id => feasibilitySteps.findIndex(item => item.id === id) < firstChangedStep(store.record!.data, data)) : store.completed} detailed={detailed} dirty={store.dirty} /> : <>
       {complete && <p className="task-readonly-note" role="status">This step is completed. Choose Reopen {step.id} above to edit its data.</p>}
       <TaskEditScope readOnly={complete}><form ref={editor} id="feasibility-editor" onSubmit={event => { event.preventDefault(); if (!complete) void store.save(); }}>
         <fieldset className="assessment-editable" disabled={store.loading || store.saving}><legend className="sr-only">{step.title}</legend>

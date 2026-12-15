@@ -19,6 +19,9 @@
   --current-bg:#344149;
   --current-line:#71858c;
   --control-line:#71858c;
+  --disabled-text:#cad6d8;
+  --disabled-bg:#2b3b40;
+  --disabled-line:#71858c;
   --positive-text:#98e1bc;
   --positive-line:#578d71;
   --warning-text:#f6d594;
@@ -48,5 +51,6 @@
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='m1 1 5 5 5-5' fill='none' stroke='%23b1c0c5' stroke-width='2'/%3E%3C/svg%3E");
 }
 input,textarea,select { accent-color:var(--accent); }
+button:disabled,button[class]:disabled,button:disabled:hover { opacity:1; color:var(--disabled-text,#42534d); background:var(--disabled-bg,#e4ebe8); border-color:var(--disabled-line,#7e928a); }
 .chat-input textarea,.chat-input input { background-color:var(--paper); }
-input::placeholder,textarea::placeholder { color:var(--muted); opacity:.85; }
+input::placeholder,textarea::placeholder { color:var(--muted); opacity:1; }

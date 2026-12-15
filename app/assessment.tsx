@@ -10,6 +10,7 @@ import { useAssessment } from "./assessment-state";
 import { energyLabelState, isEnergyLabelProperty, withEnergyLabel } from "../lib/energy-label";
 import { splitAssessmentNotes } from "../lib/assessment-notes";
 import { EnergyLabelField } from "./energy-label-field";
+import { HeritageStatusField } from "./heritage-status-field";
 import { MjopIntake } from "./mjop-intake";
 import { MjopImport } from "./mjop-import";
 import { Icon, sectionIcons, buildingGroupIcons, type IconName } from "./icons";
@@ -17,7 +18,7 @@ import { RecordList } from "./record-list";
 import { Field, TaskEditScope, useTaskReadOnly } from "./assessment-field";
 import { OptionalFields } from "./optional-fields";
 import { GroupNavigation } from "./assessment-groups";
-import { buildingGroups, componentGroup, maintenanceGroup, filterByGroup, groupCounts, groupExamples, withComponentCategory, newComponentInGroup, newMaintenanceInGroup, type BuildingGroup, type GroupFilter } from "../lib/assessment-groups";
+import { buildingGroups, componentGroup, groupedComponents, maintenanceGroup, filterByGroup, groupCounts, groupExamples, withComponentCategory, newComponentInGroup, newMaintenanceInGroup, type BuildingGroup, type GroupFilter } from "../lib/assessment-groups";
 import { assessmentRecordLimits } from "../lib/record-limits";
 import { ConditionBadge, EnergyLabelBadge } from "./rating-badges";
 import { conditionDescription, conditionLabels, conditionTone, energyTone, isEnergyRatingName } from "../lib/ratings";
@@ -55,7 +56,7 @@ export function ComponentSelect({ value, components, onChange, onAsk, group }: {
   const category = buildingGroups.find(row => row.id === group)?.label;
   const choices = group && !showAll ? components.filter(row => row.id === value || componentGroup(row) === group) : components;
   return <div><Field label="Applies to which component?" onHelp={onAsk ? () => onAsk(fieldHelpQuestion("component-link", "Current link: " + (component?.name || "Whole building / unassigned") + ".")) : undefined}>
-    <select value={value} onChange={event => onChange(event.target.value)}><option value="">Whole building / not linked to a component</option>{choices.map(row => <option value={row.id} key={row.id}>{[row.name || "Unnamed component", row.location].filter(Boolean).join(" · ")}</option>)}</select>
+    <select value={value} onChange={event => onChange(event.target.value)}><option value="">Whole building / not linked to a component</option>{groupedComponents(choices).map(category => <optgroup label={category.label} key={category.id}>{category.components.map(row => <option value={row.id} key={row.id}>{[row.name || "Unnamed component", row.location].filter(Boolean).join(" · ")}</option>)}</optgroup>)}</select>
   </Field>{group ? <div className="component-link-tools"><span className="muted">{showAll ? "All components" : category + " components"}{choices.length === 0 && " — none recorded"}</span><button type="button" className="quiet" aria-pressed={showAll} onClick={() => setShowAll(current => !current)}>{showAll ? "Show this category" : "Show all components"}</button></div> : <p className="muted field-hint">From this building's components. Linked work follows the component's category.</p>}</div>;
 }
 export function CategoryField({ value, automatic, onChange, disabled = false, onAsk }: { value?: BuildingGroup; automatic: BuildingGroup; onChange: (value: BuildingGroup | undefined) => void; disabled?: boolean; onAsk?: AskFieldHelp }) {
@@ -195,6 +196,7 @@ export function BuildingAssessment({ detail = "compact", assistant, onAskField }
                 <Text label="City" value={b.city} onChange={(city) => updateBuilding({ city })} />
                 <Text label="Address" value={b.address} onChange={(address) => updateBuilding({ address })} />
                 <NumberField label="Construction year" min={1000} max={2200} integer value={b.constructionYear} onChange={(constructionYear) => updateBuilding({ constructionYear })} />
+                <HeritageStatusField value={b.heritageStatus ?? "Unknown"} onChange={heritageStatus => updateBuilding({ heritageStatus })} />
                 <NumberField label="Number of homes" min={1} max={100000} integer value={b.homes} onChange={(homes) => updateBuilding({ homes })} />
                 <NumberField label="Usable floor area (m²)" value={b.floorAreaM2} onChange={(floorAreaM2) => updateBuilding({ floorAreaM2 })} />
                 <EnergyLabelField assessment={draft} onChange={updateEnergyLabel} onReviewIndividual={() => setTab("Extra properties")} onAsk={onAskField} />

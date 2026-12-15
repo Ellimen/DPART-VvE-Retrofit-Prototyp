@@ -1,5 +1,6 @@
 import { buildingGroups, type BuildingGroup } from "./assessment-groups.ts";
 import { assessmentRecordLimits } from "./record-limits.ts";
+import { heritageStatuses, type HeritageStatus } from "./heritage.ts";
 
 export const maintenancePlanLabel = "Multi-year maintenance plan (MJOP)";
 export type MjopAvailability = "yes" | "no" | "later";
@@ -36,6 +37,7 @@ export type Assessment = {
   building: {
     id: string; name: string; city: string; address: string;
     constructionYear: number | null; homes: number | null; floorAreaM2: number | null;
+    heritageStatus: HeritageStatus;
     assessmentDate: string; summary: string; assessmentSource: string;
     maintenancePlan: "MJOP" | "DMJOP" | "Not available" | "Unknown";
     maintenanceSource: string; energyAdvice: string; energyAdviceSource: string;
@@ -53,6 +55,7 @@ export function newAssessment(): Assessment {
     building: {
       id: buildingId, name: "VvE Den Hof", city: "Eindhoven", address: "",
       constructionYear: 1985, homes: 24, floorAreaM2: null,
+      heritageStatus: "Unknown",
       assessmentDate: "2026-11-18", summary: "Worn roof covering, cavities in parts of the façade and older glazing in 18 homes. Cavity interiors and window frames still need checking.",
       assessmentSource: "Fictional building assessment, 18 November 2026",
       maintenancePlan: "MJOP", maintenanceSource: "Fictional MJOP, roof replacement in 2028",
@@ -77,7 +80,7 @@ export class ValidationError extends Error {}
 export function emptyAssessment(): Assessment {
   return {
     building: { id: buildingId, name: "", city: "", address: "", constructionYear: null, homes: null, floorAreaM2: null,
-      assessmentDate: "", summary: "", assessmentSource: "", maintenancePlan: "Unknown", maintenanceSource: "", energyAdvice: "", energyAdviceSource: "",
+      heritageStatus: "Unknown", assessmentDate: "", summary: "", assessmentSource: "", maintenancePlan: "Unknown", maintenanceSource: "", energyAdvice: "", energyAdviceSource: "",
       revision: 0, isExample: false, updatedAt: "" },
     components: [], maintenance: [], energy: [], notes: [], properties: [],
   };
@@ -140,6 +143,7 @@ export function parseAssessment(input: unknown): Assessment {
     building: {
       id: buildingId, name: text(b.name, "building name", false, 200), city: text(b.city, "city", false, 200), address: text(b.address, "address", false, 300),
       constructionYear: number(b.constructionYear, "construction year", 1000, 2200, true), homes: number(b.homes, "number of homes", 1, 100000, true), floorAreaM2: number(b.floorAreaM2, "floor area"),
+      heritageStatus: choice(b.heritageStatus === undefined ? "Unknown" : b.heritageStatus, heritageStatuses, "historic or protected building status"),
       assessmentDate: date(b.assessmentDate, "assessment date"), summary: text(b.summary, "assessment summary"), assessmentSource: text(b.assessmentSource, "assessment source"),
       maintenancePlan: choice(b.maintenancePlan, ["MJOP", "DMJOP", "Not available", "Unknown"], "maintenance plan"), maintenanceSource: text(b.maintenanceSource, "maintenance source"),
       energyAdvice: text(b.energyAdvice, "energy advice"), energyAdviceSource: text(b.energyAdviceSource, "energy advice source"),

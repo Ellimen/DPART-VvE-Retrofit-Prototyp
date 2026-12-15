@@ -83,6 +83,10 @@ test("the component selector starts folded and provides search, categories and t
     assert.match(html, /Ask AI to find matching components/);
     assert.match(html, /Describe the measures and scope clearly/);
     assert.match(html, /type="search"/); assert.match(html, /All categories/);
+    assert.ok(html.indexOf('Category<select') < html.indexOf('Search components<input'));
+    assert.equal((html.match(/class="component-picker-category"/g) ?? []).length, 2);
+    assert.match(html, /<legend><svg[\s\S]*?<\/svg>Roof/);
+    assert.match(html, /<legend><svg[\s\S]*?<\/svg>Exterior/);
     assert.match(html, /<details class="component-picker-disclosure">/);
     assert.doesNotMatch(html, /<details class="component-picker-disclosure" open/);
   } finally { modules.close(); }
@@ -101,6 +105,7 @@ test("the actual scenario page follows the AI preference while keeping selected 
       if (delivery === "auto") assert.match(html, /Ask AI to find matching components/);
       else assert.doesNotMatch(html, /Ask AI|Describe the measures and scope clearly|component-match-actions/);
       assert.match(html, /aria-label="Selected components"/);
+      assert.match(html, /class="technical-record-group selected-component-group"/);
       assert.match(html, /Change component selection/);
       assert.ok(html.indexOf('aria-label="Selected components"') < html.indexOf('<details class="component-picker-disclosure">'));
       assert.match(html, /class="is-selected"><input type="checkbox" checked=""/);

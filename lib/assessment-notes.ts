@@ -11,6 +11,7 @@ export function splitAssessmentNotes(a: Assessment) {
     [["Address", "Adres", "Adresse"], b.address],
     [["Construction year", "Bouwjaar", "Baujahr"], b.constructionYear],
     [["Number of homes", "Aantal woningen", "Wohnungen"], b.homes],
+    [["Historic / protected building", "Heritage status"], b.heritageStatus ?? "Unknown"],
   ];
   for (const [labels, value] of fields) {
     if (value === null || value === "") continue;

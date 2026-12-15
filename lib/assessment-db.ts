@@ -52,6 +52,7 @@ export function openAssessmentDatabase(path = process.env.VVE_DATABASE_PATH ?? j
   // Preserve existing records while adding optional, explicit navigation categories.
   db.exec("BEGIN IMMEDIATE");
   try {
+    if (!db.prepare("PRAGMA table_info(buildings)").all().some(column => column.name === "heritage_status")) db.exec("ALTER TABLE buildings ADD COLUMN heritage_status TEXT NOT NULL DEFAULT 'Unknown'");
     for (const table of ["components", "maintenance"]) {
       const columns = db.prepare(`PRAGMA table_info(${table})`).all();
       if (!columns.some(column => column.name === "category")) db.exec(`ALTER TABLE ${table} ADD COLUMN category TEXT NOT NULL DEFAULT ''`);
@@ -61,15 +62,15 @@ export function openAssessmentDatabase(path = process.env.VVE_DATABASE_PATH ?? j
 
   function writeRows(a: Assessment) {
     const b = a.building;
-    db.prepare(`INSERT INTO buildings VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    db.prepare(`INSERT INTO buildings (id,name,city,address,construction_year,homes,floor_area_m2,assessment_date,summary,assessment_source,maintenance_plan,maintenance_source,energy_advice,energy_advice_source,revision,is_example,updated_at,heritage_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET name=excluded.name, city=excluded.city, address=excluded.address,
       construction_year=excluded.construction_year, homes=excluded.homes, floor_area_m2=excluded.floor_area_m2,
       assessment_date=excluded.assessment_date, summary=excluded.summary, assessment_source=excluded.assessment_source,
       maintenance_plan=excluded.maintenance_plan, maintenance_source=excluded.maintenance_source,
       energy_advice=excluded.energy_advice, energy_advice_source=excluded.energy_advice_source,
-      revision=excluded.revision, is_example=excluded.is_example, updated_at=excluded.updated_at`).run(
+      revision=excluded.revision, is_example=excluded.is_example, updated_at=excluded.updated_at, heritage_status=excluded.heritage_status`).run(
       b.id, b.name, b.city, b.address, b.constructionYear, b.homes, b.floorAreaM2, b.assessmentDate, b.summary,
-      b.assessmentSource, b.maintenancePlan, b.maintenanceSource, b.energyAdvice, b.energyAdviceSource, b.revision, Number(b.isExample), b.updatedAt,
+      b.assessmentSource, b.maintenancePlan, b.maintenanceSource, b.energyAdvice, b.energyAdviceSource, b.revision, Number(b.isExample), b.updatedAt, b.heritageStatus ?? "Unknown",
     );
     for (const table of ["maintenance", "energy_records", "building_notes", "building_properties", "components"]) db.prepare(`DELETE FROM ${table} WHERE building_id = ?`).run(b.id);
     const component = db.prepare("INSERT INTO components (id,building_id,name,kind,location,area_m2,condition,insulation,source,status,notes,category) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
@@ -99,7 +100,7 @@ export function openAssessmentDatabase(path = process.env.VVE_DATABASE_PATH ?? j
 
   function read(): Assessment {
     const b = db.prepare(`SELECT id, name, city, address, construction_year AS constructionYear, homes,
-      floor_area_m2 AS floorAreaM2, assessment_date AS assessmentDate, summary, assessment_source AS assessmentSource,
+      floor_area_m2 AS floorAreaM2, heritage_status AS heritageStatus, assessment_date AS assessmentDate, summary, assessment_source AS assessmentSource,
       maintenance_plan AS maintenancePlan, maintenance_source AS maintenanceSource, energy_advice AS energyAdvice,
       energy_advice_source AS energyAdviceSource, revision, is_example AS isExample, updated_at AS updatedAt
       FROM buildings WHERE id = ?`).get(buildingId)!;

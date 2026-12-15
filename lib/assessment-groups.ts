@@ -13,6 +13,10 @@ export const buildingGroups = [
 export type BuildingGroup = typeof buildingGroups[number]["id"];
 export type GroupFilter = "all" | BuildingGroup;
 
+export function groupedComponents(components: Component[]) {
+  return buildingGroups.map(group => ({ ...group, components: components.filter(component => componentGroup(component) === group.id) })).filter(group => group.components.length > 0);
+}
+
 const normalize = (value: string) => value.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
 const patterns: [BuildingGroup, RegExp][] = [
   ["roof", /\b(roof\w*|dak\w*|dach\w*|gutter\w*|dakgoot\w*|dakgoten|schoorsteen\w*|chimney\w*)\b/],

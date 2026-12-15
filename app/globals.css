@@ -4,7 +4,7 @@
   color:var(--body-text,#192f35);
   background:var(--canvas,#f3f6f4);
   --ink:#19393a;
-  --muted:#526764;
+  --muted:#3e514d;
   --line:#d9e3df;
   --accent:#135b4b;
   --green:#e7f3ec;
@@ -35,7 +35,7 @@ button,input,textarea,select {
   font:inherit;
 }
 
-button:disabled { cursor:default; opacity:.6; }
+button:disabled { cursor:default; opacity:1; color:var(--disabled-text,#42534d); background:var(--disabled-bg,#e4ebe8); border-color:var(--disabled-line,#7e928a); }
 .assessment-toolbar { position:sticky; top:8px; z-index:5; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:14px; box-shadow:0 4px 18px #19393a0d; }
 .assessment-toolbar p { margin:4px 0 0; max-width:64ch; }
 .assessment-buttons { display:flex; gap:8px; flex-wrap:wrap; }
@@ -1206,7 +1206,7 @@ fieldset p {
 .entry-heading { flex:1; min-width:0; }
 .entry-heading > * { display:block; overflow-wrap:anywhere; }
 .entry-heading strong { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; font-size:1rem; }
-.entry-heading > .muted { display:-webkit-box; -webkit-line-clamp:1; -webkit-box-orient:vertical; overflow:hidden; margin-top:3px; }
+.entry-heading > .muted { display:block; overflow:visible; margin-top:3px; }
 .record-entry[open] .entry-heading strong { display:block; }
 .entry-chevron { width:17px; color:var(--muted); }
 .record-entry[open] > summary { background:var(--phase-soft); border-radius:9px 9px 0 0; }

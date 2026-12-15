@@ -54,6 +54,15 @@ function contrast(foreground, background) {
   const a = luminance(foreground), b = luminance(background);
   return (Math.max(a, b) + .05) / (Math.min(a, b) + .05);
 }
+test("light text and disabled controls retain readable contrast", () => {
+  const global = readFileSync("app/globals.css", "utf8"), theme = readFileSync("app/theme.css", "utf8");
+  const muted = global.match(/--muted:(#[0-9a-f]{6});/)[1];
+  const disabledText = theme.match(/color:var\(--disabled-text,(#[0-9a-f]{6})\)/)[1];
+  const disabledBackground = theme.match(/background:var\(--disabled-bg,(#[0-9a-f]{6})\)/)[1];
+  assert.ok(contrast(muted, "#ffffff") >= 4.5, "secondary text on white");
+  assert.ok(contrast(disabledText, disabledBackground) >= 4.5, "disabled button labels");
+});
+
 test("dark surfaces, controls and status colours retain readable contrast", () => {
   const css = readFileSync("app/theme.css", "utf8");
   const palette = Object.fromEntries([...css.matchAll(/--([\w-]+):\s*(#[0-9a-f]{6})\s*;/g)].map(([, name, value]) => [name, value]));
