@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Script from "next/script";
 import type { ReactNode } from "react";
 import "./globals.css";
 import "./workflow-improvements.css";
@@ -14,8 +15,12 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en" translate="no" className="notranslate" suppressHydrationWarning>
-      <head><script dangerouslySetInnerHTML={{ __html: themeBootstrapScript }} /></head>
-      <body>{children}</body>
+      <body>
+        <Script id="theme-bootstrap" strategy="beforeInteractive">
+          {themeBootstrapScript}
+        </Script>
+        {children}
+      </body>
     </html>
   );
 }
