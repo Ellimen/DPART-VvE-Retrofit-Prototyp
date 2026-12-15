@@ -23,13 +23,8 @@ For screenshot reading, also download the vision model:
 ollama pull qwen3-vl:8b
 ```
 
-Create `.env.local` from [`.env.example`](.env.example). In PowerShell, this preserves an existing configuration:
-
-```powershell
-if (!(Test-Path .env.local)) { Copy-Item .env.example .env.local }
-```
-
-On macOS/Linux, use `cp -n .env.example .env.local`. The defaults use **qwen3:14b** for text chat and PDF import, and **qwen3-vl:8b** for screenshots. Local AI needs no API key.
+Create `.env.local` from [`.env.example`](.env.example).
+The defaults use **qwen3:14b** for text chat and PDF import, and **qwen3-vl:8b** for screenshots. Local AI needs no API key.
 
 ## Run
 
