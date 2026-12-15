@@ -62,7 +62,13 @@ test("both 1.3 record sections expose search and their own complete sort control
       const html = renderToStaticMarkup(h(BuildingAssessment));
       assert.match(html, new RegExp('placeholder="Search ' + section.toLowerCase() + '"'));
       const sort = html.match(/<label class="record-sort">[\s\S]*?<\/select><\/label>/)[0];
-      for (const value of ["default", "date-asc", "date-desc", "condition-desc", "condition-asc", "name-asc", "name-desc"]) assert.ok(sort.includes('value="' + value + '"'));
+      for (const value of ["default", "condition-desc", "condition-asc", "name-asc", "name-desc"]) assert.ok(sort.includes('value="' + value + '"'));
+      if (section === "Components") {
+        assert.doesNotMatch(sort, /date-asc|date-desc|Maintenance year/);
+        assert.doesNotMatch(html, /Next planned work|Latest past planned year|No maintenance recorded|component-work-summary/);
+      } else {
+        assert.ok(sort.includes('value="date-asc"')); assert.ok(sort.includes('value="date-desc"'));
+      }
       if (section === "Maintenance") assert.doesNotMatch(html, /data-field="Category"/);
     } finally { modules.close(); }
   }

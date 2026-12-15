@@ -24,7 +24,7 @@ import { buildingGroups, componentGroup, maintenanceGroup, filterByGroup, groupC
 import { assessmentRecordLimits } from "../lib/record-limits";
 import { ConditionBadge, EnergyLabelBadge } from "./rating-badges";
 import { conditionDescription, conditionLabels, conditionTone, energyTone, isEnergyRatingName } from "../lib/ratings";
-import { maintenanceCalendarYear, maintenanceHeadline, componentSortOptions, maintenanceSortOptions, sortSummaryComponents, sortMaintenanceRecords, type ComponentSort } from "../lib/building-summary";
+import { componentSortOptions, maintenanceSortOptions, sortSummaryComponents, sortMaintenanceRecords, type ComponentSort } from "../lib/building-summary";
 import { componentSearchText, maintenanceSearchText } from "../lib/record-search";
 import { fieldHelpQuestion, type AskFieldHelp } from "../lib/field-help";
 
@@ -92,6 +92,7 @@ function Entry({ id, title, summary, icon, detailed, isNew, onRemove, children }
 }
 
 const tabs = ["Building", "Components", "Maintenance", "Energy", "Notes", "Extra properties"] as const;
+const assessmentComponentSortOptions = componentSortOptions.filter(option => !option.value.startsWith("date-"));
 type Tab = typeof tabs[number];
 
 export function AssessmentCompletion({ checks, complete, dirty, saving, onOpen }: { checks: AssessmentCheck[]; complete: boolean; dirty: boolean; saving: boolean; onOpen: (target: AssessmentTarget) => void }) {
@@ -171,9 +172,9 @@ export function BuildingAssessment({ detail = "compact", assistant, onAskField }
   const b = draft?.building;
   const checks = draft ? assessmentReadiness(draft) : [];
   const ready = checks.length > 0 && checks.every(check => check.done);
-  const components = draft ? sortSummaryComponents(draft.components.filter(row => componentFilter === "all" || componentGroup(row) === componentFilter || row.id === newEntryId), draft.maintenance, componentSort) : [];
+  const components = draft ? sortSummaryComponents(draft.components.filter(row => componentFilter === "all" || componentGroup(row) === componentFilter || row.id === newEntryId), [], componentSort) : [];
   const maintenance = draft ? sortMaintenanceRecords(draft.maintenance.filter(row => maintenanceFilter === "all" || maintenanceGroup(row, draft.components) === maintenanceFilter || row.id === newEntryId), draft.components, maintenanceSort) : [];
-  const sortControl = (section: "Components" | "Maintenance") => <label className="record-sort">Sort {section.toLowerCase()}<select value={section === "Components" ? componentSort : maintenanceSort} onChange={event => (section === "Components" ? setComponentSort : setMaintenanceSort)(event.target.value as ComponentSort)}>{(section === "Components" ? componentSortOptions : maintenanceSortOptions).map(option => <option value={option.value} key={option.value}>{option.label}</option>)}</select></label>;
+  const sortControl = (section: "Components" | "Maintenance") => <label className="record-sort">Sort {section.toLowerCase()}<select value={section === "Components" ? componentSort : maintenanceSort} onChange={event => (section === "Components" ? setComponentSort : setMaintenanceSort)(event.target.value as ComponentSort)}>{(section === "Components" ? assessmentComponentSortOptions : maintenanceSortOptions).map(option => <option value={option.value} key={option.value}>{option.label}</option>)}</select></label>;
   const activeGroup = tab === "Components" ? componentFilter : tab === "Maintenance" ? maintenanceFilter : "all";
   const activeGroupLabel = buildingGroups.find(group => group.id === activeGroup)?.label;
   const renderToolbar = (id: string) => b ? <div className="assessment-toolbar card task-toolbar" id={id} tabIndex={-1}><a className="secondary task-back" href="#workflow"><Icon name="arrowLeft" />Back to project workflow</a><div className="assessment-buttons"><button type="submit" form="building-assessment-form" className="primary action-save" disabled={assessmentComplete || saving || !dirty}><Icon name="save" />Save building data</button>{dirty && <button className="secondary action-danger" type="button" disabled={saving} onClick={discard}>Discard edits</button>}<button type="button" className={assessmentComplete ? "primary action-danger" : "primary action-save"} disabled={saving || dirty || (!assessmentComplete && !ready)} onClick={() => void completeAssessment(!assessmentComplete)}>{assessmentComplete ? "Reopen 1.3" : "Complete 1.3"}</button></div></div> : null;
@@ -224,7 +225,7 @@ export function BuildingAssessment({ detail = "compact", assistant, onAskField }
               </details>}
             </>}
             {tab === "Components" && <>
-              <RecordList key={"components-" + detail + componentFilter + navigation?.token} initialRowId={newEntryId ?? navigation?.target.rowId} rows={components} detailed={detailed} label="Components" alwaysSearch toolbar={sortControl("Components")} describe={r => componentSearchText(r) + " " + draft.maintenance.filter(row => row.componentId === r.id).map(row => maintenanceSearchText(row, draft.components)).join(" ")}>{(r) => <Entry id={"assessment-component-" + r.id} key={r.id + detail} title={r.name || "New component"} summary={<><span className="component-meta">{[buildingGroups.find(group => group.id === componentGroup(r))!.label, r.location].filter(Boolean).join(" · ")}</span>{" "}<ConditionBadge value={r.condition} inline /><span className="component-work-summary">{maintenanceHeadline(draft.maintenance.filter(row => row.componentId === r.id), maintenanceCalendarYear())}</span></>} icon={buildingGroupIcons[componentGroup(r)]} detailed={detailed} isNew={r.id === newEntryId} onRemove={() => remove("components", r.id)}>
+              <RecordList key={"components-" + detail + componentFilter + navigation?.token} initialRowId={newEntryId ?? navigation?.target.rowId} rows={components} detailed={detailed} label="Components" alwaysSearch toolbar={sortControl("Components")} describe={componentSearchText}>{(r) => <Entry id={"assessment-component-" + r.id} key={r.id + detail} title={r.name || "New component"} summary={<><span className="component-meta">{[buildingGroups.find(group => group.id === componentGroup(r))!.label, r.location].filter(Boolean).join(" · ")}</span>{" "}<ConditionBadge value={r.condition} inline /></>} icon={buildingGroupIcons[componentGroup(r)]} detailed={detailed} isNew={r.id === newEntryId} onRemove={() => remove("components", r.id)}>
                 <Text label="Component name" value={r.name} required onChange={(name) => updateRow("components", r.id, { name })} />
                 <CategoryField value={r.group} automatic={componentGroup({ ...r, group: undefined })} onChange={group => updateRow("components", r.id, group ? withComponentCategory(r, group) : { group: undefined })} onAsk={onAskField} />
                 <Text label="Location" value={r.location} onChange={(location) => updateRow("components", r.id, { location })} />
