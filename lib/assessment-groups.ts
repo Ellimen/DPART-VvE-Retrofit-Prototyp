@@ -46,19 +46,13 @@ export function componentGroup(component: Component): BuildingGroup {
 export function maintenanceGroup(item: Maintenance, components: Component[]): BuildingGroup {
   const component = components.find(row => row.id === item.componentId);
   // The actual component link takes precedence over words in the work description.
-  return component ? componentGroup(component) : item.group ?? fromText(item.action) ?? "other";
-}
-
-/** A new category clears a link that no longer belongs to the available choices. */
-export function withMaintenanceCategory(item: Maintenance, group: BuildingGroup | undefined, components: Component[]): Maintenance {
-  const component = components.find(row => row.id === item.componentId);
-  return { ...item, group, componentId: group && component && componentGroup(component) !== group ? "" : item.componentId };
+  return component ? componentGroup(component) : "other";
 }
 
 /** Direct component selection also keeps the visible category in sync. */
 export function withMaintenanceComponent(item: Maintenance, componentId: string, components: Component[]): Maintenance {
   const component = components.find(row => row.id === componentId);
-  return { ...item, componentId, ...(component ? { group: componentGroup(component) } : {}) };
+  return { ...item, componentId, group: component ? componentGroup(component) : "other" };
 }
 
 export const groupExamples: Record<BuildingGroup, string> = {
@@ -84,8 +78,8 @@ export function withComponentCategory(component: Component, group: BuildingGroup
 export function newComponentInGroup(group: GroupFilter, id: string): Component {
   return { id, name: "", kind: group === "roof" ? "Roof" : "Other", ...(group === "all" ? {} : { group }), location: "", areaM2: null, condition: null, insulation: "", source: "", status: "To check", notes: "" };
 }
-export function newMaintenanceInGroup(group: GroupFilter, id: string): Maintenance {
-  return { id, ...(group === "all" ? {} : { group }), componentId: "", action: "", year: null, cost: null, cycleYears: null, source: "" };
+export function newMaintenanceInGroup(_group: GroupFilter, id: string): Maintenance {
+  return { id, group: "other", componentId: "", action: "", year: null, cost: null, cycleYears: null, source: "" };
 }
 
 export function filterByGroup<T>(rows: T[], selected: GroupFilter, group: (row: T) => BuildingGroup): T[] {

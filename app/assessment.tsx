@@ -15,14 +15,17 @@ import { MjopIntake } from "./mjop-intake";
 import { MjopImport } from "./mjop-import";
 import { Icon, sectionIcons, buildingGroupIcons, type IconName } from "./icons";
 import { RecordList } from "./record-list";
+import { ComponentSelect } from "./component-select";
+export { ComponentSelect } from "./component-select";
 import { Field, TaskEditScope, useTaskReadOnly } from "./assessment-field";
 import { OptionalFields } from "./optional-fields";
 import { GroupNavigation } from "./assessment-groups";
-import { buildingGroups, componentGroup, groupedComponents, maintenanceGroup, filterByGroup, groupCounts, groupExamples, withComponentCategory, withMaintenanceCategory, withMaintenanceComponent, newComponentInGroup, newMaintenanceInGroup, type BuildingGroup, type GroupFilter } from "../lib/assessment-groups";
+import { buildingGroups, componentGroup, maintenanceGroup, filterByGroup, groupCounts, groupExamples, withComponentCategory, withMaintenanceComponent, newComponentInGroup, newMaintenanceInGroup, type BuildingGroup, type GroupFilter } from "../lib/assessment-groups";
 import { assessmentRecordLimits } from "../lib/record-limits";
 import { ConditionBadge, EnergyLabelBadge } from "./rating-badges";
 import { conditionDescription, conditionLabels, conditionTone, energyTone, isEnergyRatingName } from "../lib/ratings";
-import { maintenanceCalendarYear, maintenanceHeadline } from "../lib/building-summary";
+import { maintenanceCalendarYear, maintenanceHeadline, componentSortOptions, maintenanceSortOptions, sortSummaryComponents, sortMaintenanceRecords, type ComponentSort } from "../lib/building-summary";
+import { componentSearchText, maintenanceSearchText } from "../lib/record-search";
 import { fieldHelpQuestion, type AskFieldHelp } from "../lib/field-help";
 
 function Text({ label, value, onChange, required = false, multiline = false, className }: { label: string; value: string; onChange: (value: string) => void; required?: boolean; multiline?: boolean; className?: string }) {
@@ -52,16 +55,6 @@ function Select<T extends string>({ label, value, options, onChange, onHelp }: {
 function DateField({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
   return <Field label={label}><input type="date" value={value} onChange={(e) => onChange(e.target.value)} /></Field>;
 }
-export function ComponentSelect({ value, components, onChange, onAsk, group }: { value: string; components: Component[]; onChange: (value: string) => void; onAsk?: AskFieldHelp; group?: BuildingGroup }) {
-  const [showAll, setShowAll] = useState(false);
-  useEffect(() => setShowAll(false), [group]);
-  const component = components.find(row => row.id === value);
-  const category = buildingGroups.find(row => row.id === group)?.label;
-  const choices = group && !showAll ? components.filter(row => row.id === value || componentGroup(row) === group) : components;
-  return <div><Field label="Applies to which component?" onHelp={onAsk ? () => onAsk(fieldHelpQuestion("component-link", "Current link: " + (component?.name || "Whole building / unassigned") + ".")) : undefined}>
-    <select value={value} onChange={event => onChange(event.target.value)}><option value="">Whole building / not linked to a component</option>{groupedComponents(choices).map(category => <optgroup label={category.label} key={category.id}>{category.components.map(row => <option value={row.id} key={row.id}>{[row.name || "Unnamed component", row.location].filter(Boolean).join(" · ")}</option>)}</optgroup>)}</select>
-  </Field>{group ? <div className="component-link-tools"><span className="muted">{showAll ? "All components" : category + " components"}{choices.length === 0 && " — none recorded"}</span><button type="button" className="quiet" aria-pressed={showAll} onClick={() => setShowAll(current => !current)}>{showAll ? "Show this category" : "Show all components"}</button></div> : <p className="muted field-hint">From this building's components. Linked work follows the component's category.</p>}</div>;
-}
 export function CategoryField({ value, automatic, onChange, disabled = false, onAsk }: { value?: BuildingGroup; automatic: BuildingGroup; onChange: (value: BuildingGroup | undefined) => void; disabled?: boolean; onAsk?: AskFieldHelp }) {
   const label = buildingGroups.find(group => group.id === automatic)!.label;
   return <div><Field label="Category" onHelp={onAsk ? () => onAsk(fieldHelpQuestion("category", "Current category: " + (buildingGroups.find(group => group.id === value)?.label || label) + ".")) : undefined}>
@@ -71,11 +64,9 @@ export function CategoryField({ value, automatic, onChange, disabled = false, on
   </Field><p className="muted field-hint">{disabled ? "Category follows the linked component." : groupExamples[value ?? automatic]}</p></div>;
 }
 export function MaintenanceFields({ item, components, onChange, onAsk }: { item: Maintenance; components: Component[]; onChange: (item: Maintenance) => void; onAsk?: AskFieldHelp }) {
-  const group = maintenanceGroup(item, components);
   return <>
     <div className="field-wide"><Text label="Work to be done" value={item.action} required onChange={action => onChange({ ...item, action })} /></div>
-    <div className="field-wide"><CategoryField value={item.group} automatic={maintenanceGroup({ ...item, group: undefined }, components)} onChange={category => onChange(withMaintenanceCategory(item, category, components))} onAsk={onAsk} /></div>
-    <div className="field-wide"><ComponentSelect onAsk={onAsk} value={item.componentId} components={components} group={group} onChange={componentId => onChange(withMaintenanceComponent(item, componentId, components))} /></div>
+    <div className="field-wide"><ComponentSelect onAsk={onAsk} value={item.componentId} components={components} onChange={componentId => onChange(withMaintenanceComponent(item, componentId, components))} /></div>
     <NumberField label="Planned year" value={item.year} min={1900} max={2300} integer hint="You can also enter a past year to record previous maintenance." onChange={year => onChange({ ...item, year })} />
     <NumberField label="Estimated cost (€)" value={item.cost} onChange={cost => onChange({ ...item, cost })} />
     <OptionalFields title="More maintenance details">
@@ -121,6 +112,8 @@ export function BuildingAssessment({ detail = "compact", assistant, onAskField }
   const [tab, setTab] = useState<Tab>("Building");
   const [componentFilter, setComponentFilter] = useState<GroupFilter>("all");
   const [maintenanceFilter, setMaintenanceFilter] = useState<GroupFilter>("all");
+  const [componentSort, setComponentSort] = useState<ComponentSort>("default");
+  const [maintenanceSort, setMaintenanceSort] = useState<ComponentSort>("default");
   const [newEntryId, setNewEntryId] = useState<string | null>(null);
   const [navigation, setNavigation] = useState<{ target: AssessmentTarget; token: number } | null>(null);
   useEffect(() => {
@@ -178,8 +171,9 @@ export function BuildingAssessment({ detail = "compact", assistant, onAskField }
   const b = draft?.building;
   const checks = draft ? assessmentReadiness(draft) : [];
   const ready = checks.length > 0 && checks.every(check => check.done);
-  const components = draft ? draft.components.filter(row => componentFilter === "all" || componentGroup(row) === componentFilter || row.id === newEntryId) : [];
-  const maintenance = draft ? draft.maintenance.filter(row => maintenanceFilter === "all" || maintenanceGroup(row, draft.components) === maintenanceFilter || row.id === newEntryId) : [];
+  const components = draft ? sortSummaryComponents(draft.components.filter(row => componentFilter === "all" || componentGroup(row) === componentFilter || row.id === newEntryId), draft.maintenance, componentSort) : [];
+  const maintenance = draft ? sortMaintenanceRecords(draft.maintenance.filter(row => maintenanceFilter === "all" || maintenanceGroup(row, draft.components) === maintenanceFilter || row.id === newEntryId), draft.components, maintenanceSort) : [];
+  const sortControl = (section: "Components" | "Maintenance") => <label className="record-sort">Sort {section.toLowerCase()}<select value={section === "Components" ? componentSort : maintenanceSort} onChange={event => (section === "Components" ? setComponentSort : setMaintenanceSort)(event.target.value as ComponentSort)}>{(section === "Components" ? componentSortOptions : maintenanceSortOptions).map(option => <option value={option.value} key={option.value}>{option.label}</option>)}</select></label>;
   const activeGroup = tab === "Components" ? componentFilter : tab === "Maintenance" ? maintenanceFilter : "all";
   const activeGroupLabel = buildingGroups.find(group => group.id === activeGroup)?.label;
   const renderToolbar = (id: string) => b ? <div className="assessment-toolbar card task-toolbar" id={id} tabIndex={-1}><a className="secondary task-back" href="#workflow"><Icon name="arrowLeft" />Back to project workflow</a><div className="assessment-buttons"><button type="submit" form="building-assessment-form" className="primary action-save" disabled={assessmentComplete || saving || !dirty}><Icon name="save" />Save building data</button>{dirty && <button className="secondary action-danger" type="button" disabled={saving} onClick={discard}>Discard edits</button>}<button type="button" className={assessmentComplete ? "primary action-danger" : "primary action-save"} disabled={saving || dirty || (!assessmentComplete && !ready)} onClick={() => void completeAssessment(!assessmentComplete)}>{assessmentComplete ? "Reopen 1.3" : "Complete 1.3"}</button></div></div> : null;
@@ -230,7 +224,7 @@ export function BuildingAssessment({ detail = "compact", assistant, onAskField }
               </details>}
             </>}
             {tab === "Components" && <>
-              <RecordList key={"components-" + detail + componentFilter + navigation?.token} initialRowId={newEntryId ?? navigation?.target.rowId} rows={components} detailed={detailed} label="Components" describe={(r) => [r.name,r.kind,r.location].join(" ")}>{(r) => <Entry id={"assessment-component-" + r.id} key={r.id + detail} title={r.name || "New component"} summary={<><span className="component-meta">{[buildingGroups.find(group => group.id === componentGroup(r))!.label, r.location].filter(Boolean).join(" · ")}</span>{" "}<ConditionBadge value={r.condition} inline /><span className="component-work-summary">{maintenanceHeadline(draft.maintenance.filter(row => row.componentId === r.id), maintenanceCalendarYear())}</span></>} icon={buildingGroupIcons[componentGroup(r)]} detailed={detailed} isNew={r.id === newEntryId} onRemove={() => remove("components", r.id)}>
+              <RecordList key={"components-" + detail + componentFilter + navigation?.token} initialRowId={newEntryId ?? navigation?.target.rowId} rows={components} detailed={detailed} label="Components" alwaysSearch toolbar={sortControl("Components")} describe={r => componentSearchText(r) + " " + draft.maintenance.filter(row => row.componentId === r.id).map(row => maintenanceSearchText(row, draft.components)).join(" ")}>{(r) => <Entry id={"assessment-component-" + r.id} key={r.id + detail} title={r.name || "New component"} summary={<><span className="component-meta">{[buildingGroups.find(group => group.id === componentGroup(r))!.label, r.location].filter(Boolean).join(" · ")}</span>{" "}<ConditionBadge value={r.condition} inline /><span className="component-work-summary">{maintenanceHeadline(draft.maintenance.filter(row => row.componentId === r.id), maintenanceCalendarYear())}</span></>} icon={buildingGroupIcons[componentGroup(r)]} detailed={detailed} isNew={r.id === newEntryId} onRemove={() => remove("components", r.id)}>
                 <Text label="Component name" value={r.name} required onChange={(name) => updateRow("components", r.id, { name })} />
                 <CategoryField value={r.group} automatic={componentGroup({ ...r, group: undefined })} onChange={group => updateRow("components", r.id, group ? withComponentCategory(r, group) : { group: undefined })} onAsk={onAskField} />
                 <Text label="Location" value={r.location} onChange={(location) => updateRow("components", r.id, { location })} />
@@ -248,7 +242,7 @@ export function BuildingAssessment({ detail = "compact", assistant, onAskField }
               {detailed && <p className="muted section-help">Add a separate entry for each roof, façade section or installation. Removing a component keeps its related notes and maintenance under the whole building.</p>}
             </>}
             {tab === "Maintenance" && <>
-              <RecordList key={"maintenance-" + detail + maintenanceFilter} initialRowId={newEntryId ?? undefined} rows={maintenance} detailed={detailed} label="Maintenance" describe={(r) => [r.action,r.year,r.cost].join(" ")}>{(r) => <Entry id={"assessment-maintenance-" + r.id} key={r.id + detail} title={r.action || "New maintenance item"} summary={["Applies to: " + (draft.components.find(component => component.id === r.componentId)?.name || "Whole building / unassigned"), r.year ?? "Year unknown", r.cost === null ? "Cost unknown" : euros.format(r.cost)].join(" · ")} icon={buildingGroupIcons[maintenanceGroup(r, draft.components)]} detailed={detailed} isNew={r.id === newEntryId} onRemove={() => remove("maintenance", r.id)}>
+              <RecordList key={"maintenance-" + detail + maintenanceFilter} initialRowId={newEntryId ?? undefined} rows={maintenance} detailed={detailed} label="Maintenance" alwaysSearch toolbar={sortControl("Maintenance")} describe={r => maintenanceSearchText(r, draft.components)}>{(r) => <Entry id={"assessment-maintenance-" + r.id} key={r.id + detail} title={r.action || "New maintenance item"} summary={["Applies to: " + (draft.components.find(component => component.id === r.componentId)?.name || "Whole building / unassigned"), r.year ?? "Year unknown", r.cost === null ? "Cost unknown" : euros.format(r.cost)].join(" · ")} icon={buildingGroupIcons[maintenanceGroup(r, draft.components)]} detailed={detailed} isNew={r.id === newEntryId} onRemove={() => remove("maintenance", r.id)}>
                 <MaintenanceFields item={r} components={draft.components} onAsk={onAskField} onChange={item => updateRow("maintenance", r.id, item)} />
               </Entry>}</RecordList>
               {!maintenance.length && <p>{maintenanceFilter === "all" ? "No maintenance items recorded yet." : "No maintenance items in this group. Choose All to see every item."}</p>}

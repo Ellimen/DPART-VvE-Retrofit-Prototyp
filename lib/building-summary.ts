@@ -11,6 +11,21 @@ export const componentSortOptions = [
 ] as const;
 export type ComponentSort = typeof componentSortOptions[number]["value"];
 
+export const maintenanceSortOptions = componentSortOptions.map(option => ({ value: option.value, label: option.label.replace("Name", "Work title").replace("Condition", "Component condition") }));
+
+export function sortMaintenanceRecords(rows: Maintenance[], components: Component[], order: ComponentSort): Maintenance[] {
+  if (order === "default") return [...rows];
+  const collator = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
+  const conditions = new Map(components.map(component => [component.id, component.condition]));
+  const compare = (a: number | null, b: number | null, descending: boolean) => a === null ? b === null ? 0 : 1 : b === null ? -1 : descending ? b - a : a - b;
+  return rows.map((row, index) => ({ row, index })).sort((a, b) => {
+    const result = order.startsWith("name-") ? collator.compare(a.row.action, b.row.action) * (order === "name-desc" ? -1 : 1)
+      : order.startsWith("condition-") ? compare(conditions.get(a.row.componentId) ?? null, conditions.get(b.row.componentId) ?? null, order === "condition-desc")
+      : compare(a.row.year, b.row.year, order === "date-desc");
+    return result || a.index - b.index;
+  }).map(item => item.row);
+}
+
 /** Sort a copy; undated work/unknown conditions remain last in either direction. */
 export function sortSummaryComponents(components: Component[], maintenance: Maintenance[], order: ComponentSort): Component[] {
   if (order === "default") return [...components];

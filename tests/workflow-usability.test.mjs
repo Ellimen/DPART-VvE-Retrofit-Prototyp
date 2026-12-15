@@ -31,7 +31,7 @@ test("explicit categories survive saving and reopening, and linked maintenance i
     assert.equal(componentGroup(db.read().components[0]), "grounds");
     assert.equal(maintenanceGroup(db.read().maintenance[0], db.read().components), "grounds");
     const standalone = { ...db.read().maintenance[0], componentId: "" };
-    assert.equal(maintenanceGroup(standalone, []), "interior");
+    assert.equal(maintenanceGroup(standalone, []), "other");
     record.components[0].group = "not-a-category";
     assert.throws(() => parseAssessment(record), /category/);
   } finally { db.close(); }
@@ -46,13 +46,13 @@ test("existing databases acquire category columns without changing their buildin
   try { assert.deepEqual(db.read(), saved); } finally { db.close(); }
 });
 
-test("creating records inside any category keeps them in that filter before a name is entered", () => {
+test("new components inherit their category while new whole-building maintenance starts in Other", () => {
   for (const group of ["roof", "exterior", "interior", "installations", "structure", "grounds", "other"]) {
     const part = newComponentInGroup(group, "new-part"), work = newMaintenanceInGroup(group, "new-work");
     assert.equal(componentGroup(part), group);
-    assert.equal(maintenanceGroup(work, []), group);
+    assert.equal(maintenanceGroup(work, []), "other");
     assert.equal(filterByGroup([part], group, componentGroup)[0].id, "new-part");
-    assert.equal(filterByGroup([work], group, row => maintenanceGroup(row, []))[0].id, "new-work");
+    assert.equal(filterByGroup([work], "other", row => maintenanceGroup(row, []))[0].id, "new-work");
   }
 });
 

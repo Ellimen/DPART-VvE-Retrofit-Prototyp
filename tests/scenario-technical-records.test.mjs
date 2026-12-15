@@ -45,7 +45,7 @@ test("question marks send the matching record to step help, and nested groups st
   try {
     const { ScenarioTechnicalRecords } = await modules.load("app/scenario-technical-records.tsx");
     const questions = [];
-    const element = ScenarioTechnicalRecords({ scenario, components, onAsk: question => questions.push(question) });
+    const element = ScenarioTechnicalRecords({ scenario, components, detailed: true, onAsk: question => questions.push(question) });
     const buttons = [];
     function walk(node) {
       if (Array.isArray(node)) return node.forEach(walk);
@@ -82,6 +82,8 @@ test("the actual technical-check page retains manual help and folded categories 
     for (const detail of ["compact", "detailed"]) {
       const html = renderToStaticMarkup(h(Feasibility, { view: "feasibility-3", state: { detail, delivery: "manual", completed: [] }, onAskField() {} }));
       assert.match(html, /Component technical records/);
+      if (detail === "compact") assert.doesNotMatch(html, /No technical details recorded|No technical information has been recorded/);
+      else assert.match(html, /No technical details recorded/);
       assert.match(html, /Ask Mr VvE about Technical status/);
       assert.match(html, /Ask Mr VvE about technical records for Main roof covering/);
       assert.doesNotMatch(html, /· 1\.3:|Garden paving|Ask AI to find/);

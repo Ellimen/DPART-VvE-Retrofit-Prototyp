@@ -340,3 +340,26 @@ details.summary-component > summary::-webkit-details-marker { display:none; }
 .heritage-help p { margin:0 0 10px; }
 .heritage-help p:last-child { margin-bottom:0; }
 .heritage-help ul { margin:0 0 10px; padding-left:20px; }
+.record-list-tools { display:flex; flex-wrap:wrap; align-items:end; gap:12px; margin:12px 0; }
+.record-list-tools .list-search { flex:1 1 220px; margin:0; }
+.record-sort { display:grid; gap:5px; font-size:.8125rem; color:var(--muted); }
+.record-sort select { max-width:100%; min-height:40px; padding:8px 12px; border:1px solid var(--control-line,#8da59c); border-radius:7px; color:var(--ink); background:var(--paper); }
+.component-link-picker { min-width:0; margin:0; padding:12px; border:1px solid var(--line); border-radius:8px; }
+.component-link-picker > legend { font-size:.875rem; font-weight:650; }
+.component-link-selection { font-size:.875rem; overflow-wrap:anywhere; }
+.component-link-option { display:flex; align-items:flex-start; gap:9px; margin:0; padding:10px 12px; font-size:.875rem; cursor:pointer; }
+.component-link-option + .component-link-option { border-top:1px solid var(--line); }
+.component-link-option input { flex:none; margin-top:4px; }
+.component-link-option > span { flex:1; min-width:0; }
+.component-link-option small { display:block; margin-top:2px; color:var(--muted); font-size:.8125rem; }
+.component-link-option.is-selected { color:var(--ink); background:var(--surface-green,#e7f3ec); }
+.component-link-option > .icon { flex:none; width:17px; height:17px; margin-top:3px; }
+.maintenance-display-filter { flex:1 1 320px; max-width:570px; padding:10px 12px; border:1px solid var(--line); border-radius:8px; }
+.maintenance-filter-title { display:block; margin-bottom:6px; font-size:.8125rem; font-weight:650; }
+.maintenance-display-options { display:flex; flex-wrap:wrap; gap:6px; }
+.maintenance-display-options button { padding:7px 10px; font-size:.8125rem; }
+.maintenance-display-options button[aria-pressed="true"] { color:var(--accent); background:var(--green); border-color:var(--accent); }
+.technical-component-empty { padding:12px 0; font-size:.875rem; }
+.technical-component-empty strong { font-weight:600; }
+.technical-component-empty small { display:block; color:var(--muted); font-size:.75rem; margin-top:3px; }
+@media(max-width:600px) { .record-sort,.record-sort select,.maintenance-display-filter { width:100%; } }

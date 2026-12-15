@@ -37,8 +37,8 @@ test("the summary keeps each component's work and unknowns together and hides so
     assert.doesNotMatch(quick, /ROOF-SOURCE|GARDEN-SOURCE|Missing information and open checks|Review the saved record from|completed work/i);
     assert.match(detailed, /ROOF-SOURCE/); assert.match(detailed, /GARDEN-SOURCE/);
     assert.match(detailed, /Past roof work|Past planned work/); assert.match(detailed, /Garden survey/);
-    assert.match(quick, /class="secondary upcoming-work-filter" aria-pressed="true"/);
-    assert.match(detailed, /class="secondary upcoming-work-filter" aria-pressed="false"/);
+    assert.match(quick, /aria-pressed="true">From 2026 onwards/);
+    assert.match(detailed, /aria-pressed="true">All recorded maintenance/);
     for (const html of [quick, detailed]) assert.doesNotMatch(html, /A past (?:planned )?year does not confirm/);
     assert.doesNotMatch(detailed, /<details[^>]*\sopen(?:[=>\s])/);
   } finally { modules.close(); }
@@ -66,12 +66,14 @@ test("upcoming-only summary excludes past-only, undated-only and empty component
     assert.doesNotMatch(quick, /Past-only component|Undated-only component|Empty component|Earlier work|Undated work/);
     assert.match(detailed, /Past-only component/); assert.match(detailed, /Undated-only component/); assert.match(detailed, /Empty component/);
     const emptyCategory = renderToStaticMarkup(h(BuildingSummary, { year: 2026, initialSection: "components", initialGroup: "grounds" }));
-    assert.match(emptyCategory, /No upcoming work in this category/);
+    assert.match(emptyCategory, /No work is planned in this category from 2026 onwards/);
     const { UpcomingWorkFilter } = await modules.load("app/upcoming-work-filter.tsx");
     let toggled = 0;
-    const button = UpcomingWorkFilter({ active: true, onToggle: () => { toggled++; } });
-    assert.equal(button.props.type, "button"); assert.equal(button.props["aria-pressed"], true);
-    button.props.onClick(); assert.equal(toggled, 1);
+    const filter = UpcomingWorkFilter({ active: true, year: 2026, onToggle: () => { toggled++; } });
+    const buttons = filter.props.children[1].props.children;
+    assert.equal(buttons[0].props["aria-pressed"], false); assert.equal(buttons[1].props["aria-pressed"], true);
+    buttons[0].props.onClick(); assert.equal(toggled, 1);
+    buttons[1].props.onClick(); assert.equal(toggled, 1);
   } finally { modules.close(); }
 });
 
