@@ -70,7 +70,7 @@ test("upcoming-only summary excludes past-only, undated-only and empty component
     const { UpcomingWorkFilter } = await modules.load("app/upcoming-work-filter.tsx");
     let toggled = 0;
     const filter = UpcomingWorkFilter({ active: true, year: 2026, onToggle: () => { toggled++; } });
-    const buttons = filter.props.children[1].props.children;
+    const buttons = filter.props.children[1].props.children[0].props.children;
     assert.equal(buttons[0].props["aria-pressed"], false); assert.equal(buttons[1].props["aria-pressed"], true);
     buttons[0].props.onClick(); assert.equal(toggled, 1);
     buttons[1].props.onClick(); assert.equal(toggled, 1);

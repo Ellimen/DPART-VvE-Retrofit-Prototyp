@@ -1,11 +1,12 @@
 import type { Assessment, Maintenance } from "../lib/assessment-model";
 import { maintenanceReferenceYear, plannedMaintenanceCosts, scenarioMaintenanceCosts } from "../lib/scenario-maintenance";
 import { Icon } from "./icons";
+import { buildingReviewHref } from "../lib/building-review-navigation";
 
 const money = (amount: number | null) => amount === null ? "Unknown" : new Intl.NumberFormat("en-GB", { style: "currency", currency: "EUR", minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(amount);
 
 function MaintenanceRows({ rows, detailed }: { rows: Maintenance[]; detailed: boolean }) {
-  return <ul className="maintenance-cost-rows">{rows.map(row => <li key={row.id}><div><span>{row.action || "Unnamed maintenance work"}</span>{detailed && row.source && <details className="summary-source"><summary>Source</summary><p>{row.source}</p></details>}</div><span>{row.year ?? "Year unknown"}</span><span>{money(row.cost)}</span></li>)}</ul>;
+  return <ul className="maintenance-cost-rows">{rows.map(row => <li key={row.id}><div><a className="maintenance-record-link" href={buildingReviewHref(row.componentId, row.id)} title="Open this maintenance entry in 2.1.1">{row.action || "Unnamed maintenance work"}</a>{detailed && row.source && <details className="summary-source"><summary>Source</summary><p>{row.source}</p></details>}</div><span>{row.year ?? "Year unknown"}</span><span>{money(row.cost)}</span></li>)}</ul>;
 }
 
 function MaintenanceFilter({ active, onToggle }: { active: boolean; onToggle: () => void }) {
@@ -16,8 +17,9 @@ export function ScenarioMaintenanceCosts({ building, componentIds, detailed, upc
   if (!building) return <p className="field-wide muted" role="status">Loading planned maintenance costs from 1.3.</p>;
   const costs = scenarioMaintenanceCosts(building, componentIds, fromYear);
   const unassigned = building.maintenance.some(row => !row.componentId && (!upcomingOnly || row.year !== null && row.year >= fromYear));
-  return <section className="scenario-maintenance-costs field-wide" aria-label="Already planned maintenance for this scenario">
-    <div className="maintenance-cost-heading"><h3><Icon name="tool" />Already planned maintenance</h3>{costs.count > 0 && (costs.past.length > 0 || costs.undated.length > 0) && onToggleUpcoming ? <MaintenanceFilter active={upcomingOnly} onToggle={onToggleUpcoming} /> : detailed && <span className="muted">Saved in 1.3</span>}</div>
+  return <details className="scenario-maintenance-costs field-wide" aria-label="Already planned maintenance for this scenario">
+    <summary className="maintenance-cost-disclosure"><h3><Icon name="tool" />Already planned maintenance</h3><Icon name="chevron" /></summary><div className="maintenance-cost-content">
+    <div className="maintenance-cost-heading">{costs.count > 0 && (costs.past.length > 0 || costs.undated.length > 0) && onToggleUpcoming ? <MaintenanceFilter active={upcomingOnly} onToggle={onToggleUpcoming} /> : detailed && <span className="muted">Saved in 1.3</span>}</div>
     {!costs.components.length ? <p>No recorded components linked. <a href="#feasibility-2">Link components in 2.1.2</a> to see their planned maintenance costs.</p> : <>
       {costs.count === 0 ? <p className="maintenance-empty">No upcoming maintenance work or costs were found for the components linked to this scenario.</p> : <>
         <div className="maintenance-cost-total"><span>Known scheduled costs from {fromYear} onwards</span><strong>{money(costs.knownCost)}</strong></div>
@@ -35,7 +37,7 @@ export function ScenarioMaintenanceCosts({ building, componentIds, detailed, upc
       <p className="maintenance-cost-hint">{costBasis === "Additional investment" ? "Use this as a reference when estimating additional investment. Check which planned work this scenario would actually replace." : "Compare planned maintenance with the scenario budget. These costs are not automatically deducted."}</p>
       {detailed && <p className="muted">Only recorded entries are shown, without projecting repeat cycles or adjusting prices. Maintenance totals are not automatically deducted from renovation estimates; timing and scope must match.</p>}
     </>}
-  </section>;
+  </div></details>;
 }
 
 export function UnassignedMaintenanceCosts({ building, detailed, upcomingOnly = !detailed, onToggleUpcoming, fromYear = maintenanceReferenceYear() }: { building: Assessment | null; detailed: boolean; upcomingOnly?: boolean; onToggleUpcoming?: () => void; fromYear?: number }) {
