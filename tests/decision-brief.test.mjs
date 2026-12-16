@@ -30,10 +30,18 @@ test("the brief explains purpose, timeline, open project decisions and a vote th
   assert.match(introduction, /construction start date and duration/);
   assert.match(introduction, /cost for each owner have not been fixed/);
   assert.doesNotMatch(text, /Draft for D2|Source:|PRIVATE-SOURCE-MUST-NOT-APPEAR/);
-  assert.match(text, /\| Scenario \| Investment basis \| Low estimate \(EUR\) \| High estimate \(EUR\) \|/);
-  assert.ok(text.includes("Roof \\| option A | Total investment | 40,000 | 60,000"));
-  assert.match(text, /Alternative \| Additional investment \| 0 \| Not estimated/);
+  assert.doesNotMatch(text, /Indicative investment by scenario|\| Scenario \| Investment basis/);
+  assert.equal((text.match(/\| Item \| Estimate \|/g) ?? []).length, 2);
+  assert.ok(text.includes("| Total investment | 40,000–60,000 EUR |"));
+  assert.ok(text.includes("| Annual energy savings | 10,000–15,000 kWh/year |"));
+  assert.match(text, /Additional investment \| Low: 0 EUR; high: Not estimated/);
   assert.match(text, /Improved comfort/); assert.match(text, /Coordinate access with residents/);
+  const exactEstimates = studyData();
+  Object.assign(exactEstimates.scenarios[0], { costLow: 98050, costHigh: 98050, savingsLow: 2582, savingsHigh: 2582 });
+  const exactBrief = decisionBriefText(newAssessment(), exactEstimates);
+  assert.ok(exactBrief.includes("| Total investment | 98,050 EUR |"));
+  assert.ok(exactBrief.includes("| Annual energy savings | 2,582 kWh/year |"));
+  assert.doesNotMatch(exactBrief, /98,050[-–]98,050|2,582[-–]2,582/);
 });
 
 test("legacy scenario records gain optional notes without reopening earlier steps or losing estimates", () => {
@@ -63,7 +71,7 @@ test("legacy scenario records gain optional notes without reopening earlier step
   } finally { db.close(); rmSync(directory, { recursive: true, force: true }); }
 });
 
-test("2.1.5 offers optional notes per scenario and renders the investment comparison as a table", async () => {
+test("2.1.5 offers optional notes and renders an investment and energy table per scenario", async () => {
   const data = studyData(), building = newAssessment();
   const modules = uiModules({
     [resolve("app/assessment-state.tsx")]: `export const useAssessment=()=>({record:${JSON.stringify(building)},dirty:false,assessmentComplete:true});`,
@@ -75,7 +83,7 @@ test("2.1.5 offers optional notes per scenario and renders the investment compar
     assert.equal((html.match(/data-field="Additional benefits \(optional\)"/g) ?? []).length, 2);
     assert.equal((html.match(/data-field="Additional remarks \(optional\)"/g) ?? []).length, 2);
     const preview = html.slice(html.indexOf('class="decision-brief-preview"'));
-    assert.match(preview, /<table><thead>/); assert.equal((preview.match(/<td>/g) ?? []).length, 8);
+    assert.equal((preview.match(/<table><thead>/g) ?? []).length, 2); assert.equal((preview.match(/<td>/g) ?? []).length, 8);
     assert.match(preview, /Roof \| option A/); assert.match(preview, /Improved comfort/);
     assert.doesNotMatch(preview, /PRIVATE-SOURCE-MUST-NOT-APPEAR|<pre class="decision-brief-preview"/);
   } finally { modules.close(); }

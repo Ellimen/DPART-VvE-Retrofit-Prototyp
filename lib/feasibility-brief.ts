@@ -1,15 +1,15 @@
 import type { Assessment } from "./assessment-model.ts";
 import type { FeasibilityData } from "./feasibility-model.ts";
 const number = (value: number | null) => value === null ? "Not estimated" : new Intl.NumberFormat("en-GB", { maximumFractionDigits: 2 }).format(value);
-const range = (low: number | null, high: number | null, unit: string) => low === null || high === null ? "Not estimated" : `${number(low)}–${number(high)} ${unit}`;
+function range(low: number | null, high: number | null, unit: string) {
+  if (low === null && high === null) return "Not estimated";
+  if (low === null) return `Low: Not estimated; high: ${number(high)} ${unit}`;
+  if (high === null) return `Low: ${number(low)} ${unit}; high: Not estimated`;
+  return low === high ? `${number(low)} ${unit}` : `${number(low)}–${number(high)} ${unit}`;
+}
 const cell = (text: string) => text.replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
 export function decisionBriefText(building: Assessment, data: FeasibilityData) {
   const selected = data.scenarios.find(row => row.id === data.selectedScenarioId);
-  const investmentTable = [
-    "| Scenario | Investment basis | Low estimate (EUR) | High estimate (EUR) |",
-    "| --- | --- | ---: | ---: |",
-    ...data.scenarios.map(row => `| ${cell(row.title || "Unnamed scenario")} | ${cell(row.costBasis ?? "Additional investment")} | ${number(row.costLow)} | ${number(row.costHigh)} |`),
-  ].join("\n");
   return [
     `# Scenario decision brief — ${building.building.name || "Building name not recorded"}`,
     "## Purpose and current stage",
@@ -22,14 +22,17 @@ export function decisionBriefText(building: Assessment, data: FeasibilityData) {
     `Location: ${[building.building.address, building.building.city].filter(Boolean).join(", ") || "Location not recorded"}`,
     `Historic / protected building: ${building.building.heritageStatus ?? "Unknown"}.`,
     "## Building review", data.reviewNotes || "No additional review notes.",
-    "## Indicative investment by scenario",
-    "The investment basis shows whether an estimate covers total investment or only additional cost above planned maintenance. Estimates with different bases cannot be compared directly. A total project budget cannot be inferred from an additional-investment estimate.",
-    data.scenarios.length ? investmentTable : "No scenarios recorded yet.",
     "## Scenario outlines",
+    ...(!data.scenarios.length ? ["No scenarios recorded yet."] : []),
     ...data.scenarios.flatMap(row => [
       `### ${row.title || "Unnamed scenario"}`, row.measures || "Scope not recorded.",
       `**Technical screening:** ${row.technicalStatus}. ${row.technicalFinding || "No technical finding recorded."}`,
-      `**Annual ${row.benefitType.toLowerCase()}:** ${range(row.savingsLow, row.savingsHigh, "kWh/year")}.`,
+      [
+        "| Item | Estimate |",
+        "| --- | --- |",
+        `| ${cell(row.costBasis === "Not specified" ? "Investment (basis not specified)" : row.costBasis ?? "Additional investment")} | ${range(row.costLow, row.costHigh, "EUR")} |`,
+        `| Annual ${cell(row.benefitType.toLowerCase())} | ${range(row.savingsLow, row.savingsHigh, "kWh/year")} |`,
+      ].join("\n"),
       `**Open technical checks:** ${row.specialistCheck || "None recorded"}.`,
       `**Estimate assumptions and unknowns:** ${row.estimateNote || "None recorded"}.`,
       ...(row.additionalBenefits?.trim() ? ["**Additional benefits:**", row.additionalBenefits.trim()] : []),
