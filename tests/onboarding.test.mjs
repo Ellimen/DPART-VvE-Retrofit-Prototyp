@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { needsWelcome, onboardingStorageKey } from "../lib/onboarding.ts";
 import { clearDemoBrowserData, projectStorageKey } from "../lib/demo-browser.ts";
 import { uiModules } from "./helpers/render-ui.mjs";
+import { workspaceTourSteps } from "../lib/workspace-tour.ts";
 
 test("the introduction is shown once per browser, including browsers with existing preferences, and returns after demo reset", () => {
   const values = new Map([[projectStorageKey, JSON.stringify({ detail: "detailed", delivery: "manual", completed: ["2.1.1"] })], ["other-app", "keep"]]);
@@ -62,5 +63,43 @@ test("welcome offers a tour or direct entry, and disabling suggestions keeps cha
     assert.doesNotMatch(noSuggestions, /aria-label="Example questions"/);
     assert.match(noSuggestions, /id="chat-input"/);
     assert.match(noSuggestions, /Attach files/);
+  } finally { modules.close(); }
+});
+
+test("the tour explains the top menu and shows the entry link before opening each main destination", async () => {
+  assert.equal(workspaceTourSteps[0].target, '.top nav[aria-label="Main navigation"]');
+  for (const view of ["workflow", "assessment", "feasibility", "chat"]) {
+    const destination = workspaceTourSteps.findIndex(step => step.view === view);
+    assert.ok(destination > 0);
+    const entry = workspaceTourSteps[destination - 1];
+    assert.notEqual(entry.view, view, "show the link on the previous page first");
+    assert.ok(entry.target.includes('href="#' + view + '"'));
+    assert.match(entry.nextLabel, /^Open /, "name the navigation action before changing pages");
+  }
+  const modules = uiModules();
+  try {
+    const { WorkspaceTourCard } = await modules.load("app/workspace-onboarding.tsx");
+    const callbacks = { onBack() {}, onNext() {}, onFinish() {} };
+    const first = renderToStaticMarkup(h(WorkspaceTourCard, { ...callbacks, index: 0, step: workspaceTourSteps[0] }));
+    for (const item of ["Dashboard", "Project workflow", "VvE chat"]) assert.ok(first.includes("<dt>" + item + "</dt>"));
+    for (const [index, step] of workspaceTourSteps.entries()) {
+      const html = renderToStaticMarkup(h(WorkspaceTourCard, { ...callbacks, index, step }));
+      assert.match(html, /aria-label="Navigation path"/);
+      assert.deepEqual([...html.matchAll(/<li>([^<]+)<\/li>/g)].map(match => match[1]), step.path);
+      assert.ok(html.includes(index === workspaceTourSteps.length - 1 ? "Finish tour" : step.nextLabel));
+    }
+  } finally { modules.close(); }
+});
+
+test("settings can restart the tour but cannot reopen the first-visit introduction", async () => {
+  const modules = uiModules();
+  try {
+    const { Workspace } = await modules.load("app/workspace.tsx");
+    const html = renderToStaticMarkup(h(Workspace));
+    assert.match(html, /Restart tour/);
+    assert.doesNotMatch(html, /Open introduction|Revisit the welcome/);
+    const { WorkspaceWelcome } = await modules.load("app/workspace-onboarding.tsx");
+    const welcome = renderToStaticMarkup(h(WorkspaceWelcome, { value: { detail: "compact", delivery: "auto" }, onChange() {}, onFinish() {} }));
+    assert.doesNotMatch(welcome, /restart this introduction/);
   } finally { modules.close(); }
 });

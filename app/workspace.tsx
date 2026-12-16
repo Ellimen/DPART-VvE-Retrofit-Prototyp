@@ -293,10 +293,9 @@ function WorkspaceContent() {
         <ThemeSettings />
         <InformationPreferences value={state} onChange={updatePreferences} prefix="settings" />
         <section className="settings-introduction" aria-labelledby="settings-introduction-title">
-          <h3 id="settings-introduction-title">Introduction and tour</h3>
-          <p className="muted">Revisit the welcome choices or take a short tour of the workspace.</p>
+          <h3 id="settings-introduction-title">Workspace tour</h3>
+          <p className="muted">Take a tour of the main menu and project steps.</p>
           <div className="onboarding-actions">
-            <button type="button" className="secondary" onClick={() => { settingsDialog.current?.close(); setWelcomeOpen(true); }}>Open introduction</button>
             <button type="button" className="secondary" onClick={startTour}>Restart tour</button>
           </div>
         </section>
