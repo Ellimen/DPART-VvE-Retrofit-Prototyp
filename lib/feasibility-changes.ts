@@ -10,7 +10,7 @@ import { scenarioImportOptions, checkScenarioImport } from "./scenario-import.ts
 import type { ChatInput } from "./chat-model.ts";
 import type { BuildingChangeReview } from "./chat-changes-model.ts";
 
-const scenarioFields = ["title", "measures", "componentIds", "technicalStatus", "technicalFinding", "specialistCheck", "benefitType", "costBasis", "costLow", "costHigh", "savingsLow", "savingsHigh", "estimateNote", "additionalBenefits", "decisionRemarks"] as const;
+const scenarioFields = ["title", "measures", "componentIds", "technicalStatus", "technicalFinding", "specialistCheck", "benefitType", "costBasis", "costLow", "costHigh", "savingsLow", "savingsHigh", "estimateNote"] as const;
 const studyFields = ["reviewNotes", "selectedScenarioId", "decisionReason", "decisionQuestions"] as const;
 const value = z.union([z.string().max(4000), z.number().finite(), z.null(), z.array(z.string().max(100)).max(100)]);
 const financialFields = ["costLow", "costHigh", "savingsLow", "savingsHigh"] as const;
@@ -26,7 +26,7 @@ const planSchema = z.strictObject({ requested: z.boolean(), changes: z.array(ope
 type Operation = z.infer<typeof operation>;
 type Stored = { review: BuildingChangeReview; operations: Operation[]; expires: number; sourceTitles?: Record<string, string> };
 export const isFeasibilityChangeId = (id: string) => /^study-change-[a-f0-9-]{36}$/.test(id);
-const names: Record<string, string> = { title: "Scenario name", measures: "Measures and scope", componentIds: "Building components in scope", technicalStatus: "Technical status", technicalFinding: "Technical finding", specialistCheck: "Specialist check", benefitType: "Energy benefit type", costBasis: "Investment basis", costLow: "Investment — low (EUR)", costHigh: "Investment — high (EUR)", savingsLow: "Annual benefit — low (kWh)", savingsHigh: "Annual benefit — high (kWh)", additionalBenefits: "Additional benefits", decisionRemarks: "Additional remarks", estimateNote: "Estimate assumptions", reviewNotes: "Review notes", selectedScenarioId: "Preferred scenario", decisionReason: "Reason for the proposed choice", decisionQuestions: "Questions for the owners meeting" };
+const names: Record<string, string> = { title: "Scenario name", measures: "Measures and scope", componentIds: "Building components in scope", technicalStatus: "Technical status", technicalFinding: "Technical finding", specialistCheck: "Specialist check", benefitType: "Energy benefit type", costBasis: "Investment basis", costLow: "Investment — low (EUR)", costHigh: "Investment — high (EUR)", savingsLow: "Annual benefit — low (kWh)", savingsHigh: "Annual benefit — high (kWh)", estimateNote: "Estimate assumptions", reviewNotes: "Review notes", selectedScenarioId: "Preferred scenario", decisionReason: "Reason for the proposed choice", decisionQuestions: "Questions for the owners meeting" };
 
 export function useFeasibilityPlanner(messages: ChatInput[], view = "") {
   const latest = messages.at(-1)?.content ?? "";
@@ -90,7 +90,7 @@ export async function proposeFeasibilityChanges(model: { model: string; baseUrl:
     components: boundedRows(current.building.components.map(r => ({ id: r.id, name: r.name, kind: r.kind, location: r.location, condition: r.condition, insulation: r.insulation.slice(0, 300), notes: r.notes.slice(0, 300) })), 16000),
     maintenance: boundedRows(current.building.maintenance.map(r => ({ componentId: r.componentId, action: r.action, year: r.year, cost: r.cost })), 7000),
     energy: boundedRows(current.building.energy.map(({ source, ...row }) => row), 3000),
-    study: { reviewed: data.reviewed, selectedScenarioId: data.selectedScenarioId, reviewNotes: data.reviewNotes.slice(0, 500), decisionReason: data.decisionReason.slice(0, 1200), decisionQuestions: data.decisionQuestions.slice(0, 500), scenarios: data.scenarios.map(row => ({ ...row, componentIds: row.componentIds.slice(0, 12), componentLinkCount: row.componentIds.length, measures: row.measures.slice(0, 500), technicalFinding: row.technicalFinding.slice(0, 500), specialistCheck: row.specialistCheck.slice(0, 300), estimateNote: row.estimateNote.slice(0, 300), source: row.source.slice(0, 150), additionalBenefits: (row.additionalBenefits ?? "").slice(0, 300), decisionRemarks: (row.decisionRemarks ?? "").slice(0, 300) })) },
+    study: { reviewed: data.reviewed, selectedScenarioId: data.selectedScenarioId, reviewNotes: data.reviewNotes.slice(0, 500), decisionReason: data.decisionReason.slice(0, 1200), decisionQuestions: data.decisionQuestions.slice(0, 500), scenarios: data.scenarios.map(row => ({ ...row, componentIds: row.componentIds.slice(0, 12), componentLinkCount: row.componentIds.length, measures: row.measures.slice(0, 500), technicalFinding: row.technicalFinding.slice(0, 500), specialistCheck: row.specialistCheck.slice(0, 300), estimateNote: row.estimateNote.slice(0, 300), source: row.source.slice(0, 150) })) },
   };
   while (JSON.stringify(task).length > 72000) {
     const list = [task.maintenance, task.components, task.energy].find(list => list.rows.length > 0);
