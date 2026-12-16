@@ -28,13 +28,16 @@ export function openFeasibilityDatabase(path = process.env.VVE_DATABASE_PATH ?? 
   db.prepare("INSERT OR IGNORE INTO feasibility_projects VALUES (?,0,NULL,0,'','',NULL,'','','','')").run(buildingId);
   if (!db.prepare("PRAGMA table_info(feasibility_scenarios)").all().some(column => column.name === "benefit_type")) db.exec("ALTER TABLE feasibility_scenarios ADD COLUMN benefit_type TEXT NOT NULL DEFAULT 'Energy savings'");
   if (!db.prepare("PRAGMA table_info(feasibility_scenarios)").all().some(column => column.name === "cost_basis")) db.exec("ALTER TABLE feasibility_scenarios ADD COLUMN cost_basis TEXT NOT NULL DEFAULT 'Additional investment'");
+  for (const column of ["additional_benefits", "decision_remarks"]) {
+    if (!db.prepare("PRAGMA table_info(feasibility_scenarios)").all().some(existing => existing.name === column)) db.exec(`ALTER TABLE feasibility_scenarios ADD COLUMN ${column} TEXT NOT NULL DEFAULT ''`);
+  }
   function read(): FeasibilityRecord {
     const row = db.prepare("SELECT * FROM feasibility_projects WHERE building_id=?").get(buildingId)!;
     const buildingRevision = assessment.read().building.revision;
     const stale = row.reviewed_revision !== null && row.reviewed_revision !== buildingRevision;
     const scenarios = db.prepare(`SELECT id,title,measures,technical_status AS technicalStatus,technical_finding AS technicalFinding,
       specialist_check AS specialistCheck,cost_low AS costLow,cost_high AS costHigh,savings_low AS savingsLow,savings_high AS savingsHigh,
-      estimate_note AS estimateNote,source,benefit_type AS benefitType,cost_basis AS costBasis FROM feasibility_scenarios WHERE building_id=? ORDER BY position`).all(buildingId).map(scenario => ({ ...scenario,
+      estimate_note AS estimateNote,source,benefit_type AS benefitType,cost_basis AS costBasis,additional_benefits AS additionalBenefits,decision_remarks AS decisionRemarks FROM feasibility_scenarios WHERE building_id=? ORDER BY position`).all(buildingId).map(scenario => ({ ...scenario,
       componentIds: db.prepare("SELECT component_id FROM feasibility_component_links WHERE building_id=? AND scenario_id=? ORDER BY rowid").all(buildingId, scenario.id).map(link => link.component_id),
     })) as unknown as RenovationScenario[];
     return { revision: Number(row.revision), buildingRevision, reviewedRevision: row.reviewed_revision === null ? null : Number(row.reviewed_revision), updatedAt: String(row.updated_at),
@@ -61,9 +64,9 @@ export function openFeasibilityDatabase(path = process.env.VVE_DATABASE_PATH ?? 
         data.reviewed ? buildingRevision : null, Number(data.reviewed), data.reviewNotes, data.baselineScope, data.baselineKwh,
         data.selectedScenarioId, data.decisionReason, data.decisionQuestions, new Date().toISOString(), buildingId);
       db.prepare("DELETE FROM feasibility_scenarios WHERE building_id=?").run(buildingId);
-      const insert = db.prepare("INSERT INTO feasibility_scenarios (building_id,id,position,title,measures,technical_status,technical_finding,specialist_check,cost_low,cost_high,savings_low,savings_high,estimate_note,source,benefit_type,cost_basis) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
+      const insert = db.prepare("INSERT INTO feasibility_scenarios (building_id,id,position,title,measures,technical_status,technical_finding,specialist_check,cost_low,cost_high,savings_low,savings_high,estimate_note,source,benefit_type,cost_basis,additional_benefits,decision_remarks) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
       data.scenarios.forEach((row, index) => {
-        insert.run(buildingId, row.id, index, row.title, row.measures, row.technicalStatus, row.technicalFinding, row.specialistCheck, row.costLow, row.costHigh, row.savingsLow, row.savingsHigh, row.estimateNote, row.source, row.benefitType, row.costBasis);
+        insert.run(buildingId, row.id, index, row.title, row.measures, row.technicalStatus, row.technicalFinding, row.specialistCheck, row.costLow, row.costHigh, row.savingsLow, row.savingsHigh, row.estimateNote, row.source, row.benefitType, row.costBasis, row.additionalBenefits, row.decisionRemarks);
         for (const componentId of row.componentIds) db.prepare("INSERT INTO feasibility_component_links VALUES (?,?,?)").run(buildingId, row.id, componentId);
       });
       db.prepare("DELETE FROM feasibility_completion WHERE building_id=?").run(buildingId);

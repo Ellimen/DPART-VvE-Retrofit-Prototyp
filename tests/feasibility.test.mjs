@@ -45,7 +45,7 @@ test("the five steps persist real project inputs, ordered completion and an actu
   try {
     const brief = decisionBriefText(building.read(), completed.data);
     assert.match(brief, /Actual VvE/); assert.match(brief, /Roof and wall insulation/);
-    assert.match(brief, /40000–60000 EUR/); assert.match(brief, /No vote or approval/); assert.match(brief, /Check moisture/);
+    assert.ok(brief.includes("| Additional investment | 40,000–60,000 EUR |")); assert.match(brief, /No vote or approval/); assert.match(brief, /Check moisture/);
     assert.equal(building.read().building.floorAreaM2, null);
   } finally { building.close(); }
 });

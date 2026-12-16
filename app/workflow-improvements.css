@@ -63,7 +63,7 @@
 .component-checklist { border:1px solid var(--line); border-radius:8px; padding:14px; }
 .component-checklist label,.feasibility-confirm { display:flex; align-items:flex-start; gap:8px; margin:8px 0; }
 .component-checklist input,.feasibility-confirm input { flex:none; margin-top:5px; }
-.decision-brief-preview { white-space:pre-wrap; overflow-wrap:anywhere; padding:16px; font-family:inherit; font-size:.875rem; }
+.decision-brief-preview { white-space:normal; overflow-wrap:anywhere; padding:16px; font-family:inherit; font-size:.875rem; }
 .task-assistant { scroll-margin-top:110px; }
 .optional-fields { min-width:0; margin:8px 0; border-top:1px solid var(--line); }
 .optional-fields > summary { display:flex; align-items:center; gap:8px; padding:10px 0; cursor:pointer; font-size:.875rem; font-weight:600; color:var(--accent); list-style:none; }
