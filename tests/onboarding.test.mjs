@@ -1,0 +1,66 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { createElement as h } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { needsWelcome, onboardingStorageKey } from "../lib/onboarding.ts";
+import { clearDemoBrowserData, projectStorageKey } from "../lib/demo-browser.ts";
+import { uiModules } from "./helpers/render-ui.mjs";
+
+test("the introduction is shown once per browser, including browsers with existing preferences, and returns after demo reset", () => {
+  const values = new Map([[projectStorageKey, JSON.stringify({ detail: "detailed", delivery: "manual", completed: ["2.1.1"] })], ["other-app", "keep"]]);
+  const storage = { get length() { return values.size; }, key: i => [...values.keys()][i], removeItem: key => values.delete(key) };
+  const read = key => values.get(key) ?? null;
+  assert.equal(needsWelcome(read), true);
+  values.set(onboardingStorageKey, "complete");
+  assert.equal(needsWelcome(read), false);
+  values.set(onboardingStorageKey, "invalid");
+  assert.equal(needsWelcome(read), true);
+  assert.equal(needsWelcome(() => { throw Error("Storage blocked"); }), true);
+  values.set(onboardingStorageKey, "complete");
+  clearDemoBrowserData(storage);
+  assert.equal(needsWelcome(read), true);
+  assert.equal(values.get("other-app"), "keep");
+});
+
+test("welcome and settings share working choices without replacing completion progress", async () => {
+  const modules = uiModules();
+  try {
+    const { InformationPreferences } = await modules.load("app/information-preferences.tsx");
+    let preferences = { detail: "compact", delivery: "auto", completed: ["2.1.1"] };
+    function findInputs(node) {
+      if (!node || typeof node !== "object") return [];
+      if (Array.isArray(node)) return node.flatMap(findInputs);
+      return [...(node.type === "input" ? [node] : []), ...findInputs(node.props?.children)];
+    }
+    for (const prefix of ["welcome", "settings"]) {
+      const inputs = findInputs(InformationPreferences({ value: preferences, prefix, onChange: patch => { preferences = { ...preferences, ...patch }; } }));
+      inputs.filter(input => input.props.name === prefix + "-detail")[1].props.onChange();
+      inputs.filter(input => input.props.name === prefix + "-delivery")[1].props.onChange();
+      assert.deepEqual(preferences, { detail: "detailed", delivery: "manual", completed: ["2.1.1"] });
+      const html = renderToStaticMarkup(h(InformationPreferences, { value: preferences, prefix, onChange() {} }));
+      assert.equal((html.match(/checked=""/g) ?? []).length, 2);
+    }
+  } finally { modules.close(); }
+});
+
+test("welcome offers a tour or direct entry, and disabling suggestions keeps chat available", async () => {
+  const modules = uiModules();
+  try {
+    const { WorkspaceWelcome, WorkspaceTour } = await modules.load("app/workspace-onboarding.tsx");
+    const welcome = renderToStaticMarkup(h(WorkspaceWelcome, { value: { detail: "detailed", delivery: "manual" }, onChange() {}, onFinish() {} }));
+    assert.match(welcome, /Get started without a tour/);
+    assert.match(welcome, /Take a short tour/);
+    assert.match(welcome, /at any time in <strong>Settings/);
+    assert.match(welcome, /aria-labelledby="welcome-title"/);
+    const tour = renderToStaticMarkup(h(WorkspaceTour, { view: "dashboard", onNavigate() {}, onFinish() {} }));
+    assert.match(tour, /Skip tour/);
+    assert.match(tour, /aria-describedby="tour-description"/);
+    const { VveChat } = await modules.load("app/chat.tsx");
+    const renderChat = showSuggestions => renderToStaticMarkup(h(VveChat, { hidden: false, showSuggestions }));
+    assert.match(renderChat(true), /aria-label="Example questions"/);
+    const noSuggestions = renderChat(false);
+    assert.doesNotMatch(noSuggestions, /aria-label="Example questions"/);
+    assert.match(noSuggestions, /id="chat-input"/);
+    assert.match(noSuggestions, /Attach files/);
+  } finally { modules.close(); }
+});

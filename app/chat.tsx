@@ -17,8 +17,9 @@ import { demoResetStartEvent } from "../lib/demo-browser";
 type Configuration = { configured: boolean; model: string; message?: string; webConfigured?: boolean };
 const prompts = ["What do you know about our building?", "Explain my current step.", "Which information is still missing?"];
 
-export function VveChat({ hidden, view = "chat", detail = "compact", floating = false, focus = "", unsaved = false, onClose, questionRequest, currentTodo = "", draftSummary = "", onBusyChange, inline = false, expanded = true, onExpand, mode = "workspace" }: {
+export function VveChat({ hidden, view = "chat", detail = "compact", floating = false, focus = "", unsaved = false, onClose, questionRequest, currentTodo = "", draftSummary = "", onBusyChange, inline = false, expanded = true, onExpand, mode = "workspace", showSuggestions = true }: {
     mode?: "workspace" | "step";
+    showSuggestions?: boolean;
     inline?: boolean; expanded?: boolean; onExpand?: () => void;
     hidden: boolean; view?: string; detail?: "compact" | "detailed"; floating?: boolean;
     focus?: string; unsaved?: boolean; onClose?: () => void;
@@ -239,7 +240,7 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
           )) : <div className="chat-empty"><h3>How can I help with your VvE?</h3><p className="muted">Ask about this screen or your building.</p></div>}
         </div>
         <div className="chat-composer">
-          {!inline && !currentThread.messages.length && !attachments.length && <div className="suggestions" aria-label="Example questions">{prompts.map(prompt => <button key={prompt} className="secondary" type="button" disabled={busy || reading || !configuration?.configured || !loaded} onClick={() => void sendQuestion(prompt)}>{prompt}</button>)}</div>}
+          {showSuggestions && !inline && !currentThread.messages.length && !attachments.length && <div className="suggestions" aria-label="Example questions">{prompts.map(prompt => <button key={prompt} className="secondary" type="button" disabled={busy || reading || !configuration?.configured || !loaded} onClick={() => void sendQuestion(prompt)}>{prompt}</button>)}</div>}
           {error && <p className="form-error chat-error" role="alert">{error}</p>}
           {inline && storageError && <p className="form-error" role="status">This step conversation could not be saved in this browser. Keep the page open to retain it.</p>}
           <p className="muted chat-status" role="status" aria-live="polite" hidden={!reading && !busy && !notice}><span>{reading ? "Reading attachment…" : busy ? "Preparing response…" : notice}</span></p>

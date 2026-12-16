@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import "./globals.css";
 import "./workflow-improvements.css";
 import "./theme.css";
+import "./onboarding.css";
 import { themeBootstrapScript } from "../lib/theme";
 
 export const metadata: Metadata = {
