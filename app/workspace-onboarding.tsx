@@ -95,7 +95,6 @@ export function WorkspaceTourCard({ step, index, titleRef, onBack, onNext, onFin
       <div><dt>Project workflow</dt><dd>The renovation process, building record and feasibility tasks.</dd></div>
       <div><dt>VvE chat</dt><dd>Your full conversation with Mr VvE.</dd></div>
     </dl>}
-    <div className="tour-route"><p>How to get there</p><ol aria-label="Navigation path">{step.path.map((part, partIndex) => <li key={partIndex}>{part}</li>)}</ol></div>
     <div className="onboarding-actions">
       <button type="button" className="secondary" disabled={index === 0} onClick={onBack}>Back</button>
       <button type="button" className="primary" onClick={onNext}>{index === workspaceTourSteps.length - 1 ? "Finish tour" : step.nextLabel ?? "Next"}</button>

@@ -84,8 +84,6 @@ test("the tour explains the top menu and shows the entry link before opening eac
     for (const item of ["Dashboard", "Project workflow", "VvE chat"]) assert.ok(first.includes("<dt>" + item + "</dt>"));
     for (const [index, step] of workspaceTourSteps.entries()) {
       const html = renderToStaticMarkup(h(WorkspaceTourCard, { ...callbacks, index, step }));
-      assert.match(html, /aria-label="Navigation path"/);
-      assert.deepEqual([...html.matchAll(/<li>([^<]+)<\/li>/g)].map(match => match[1]), step.path);
       assert.ok(html.includes(index === workspaceTourSteps.length - 1 ? "Finish tour" : step.nextLabel));
     }
   } finally { modules.close(); }

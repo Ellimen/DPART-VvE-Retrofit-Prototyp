@@ -34,11 +34,6 @@ dialog.workspace-tour { position:fixed; inset:0; width:100%; height:100dvh; max-
 .tour-menu-overview div { border-left:3px solid var(--accent); padding-left:12px; }
 .tour-menu-overview dt { font-weight:700; }
 .tour-menu-overview dd { margin:4px 0 0; color:var(--muted); font-size:.875rem; line-height:1.5; }
-.tour-route { margin-top:18px; padding:12px; background:var(--surface-soft,#f4f7f5); border:1px solid var(--line); border-radius:9px; }
-.tour-route > p { margin:0 0 6px; color:var(--muted); font-size:.75rem; font-weight:700; }
-.tour-route ol { display:flex; flex-wrap:wrap; gap:6px; list-style:none; padding:0; margin:0; font-size:.85rem; }
-.tour-route li { display:flex; align-items:center; gap:6px; }
-.tour-route li + li::before { content:"›"; color:var(--muted); }
 .tour-card .onboarding-actions .primary { max-width:76%; white-space:normal; text-align:center; }
 .tour-progress { display:flex; align-items:center; justify-content:space-between; gap:12px; color:var(--muted); font-size:.75rem; font-weight:700; }
 .tour-progress button { white-space:nowrap; }
