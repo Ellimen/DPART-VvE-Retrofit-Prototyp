@@ -72,6 +72,17 @@ test("technical findings and the decision reason populate their saved fields wit
   assert.equal(after.data.scenarios[1].technicalFinding, ""); assert.deepEqual(after.completed, []);
 });
 
+test("scenario benefits and remarks remain reviewable changes and save only to the chosen scenario", async () => {
+  seed();
+  const changes = [{ action: "setScenario", id: "option-0", field: "additionalBenefits", value: "Improved comfort." }, { action: "setScenario", id: "option-0", field: "decisionRemarks", value: "Coordinate resident access." }];
+  const proposal = await proposeFeasibilityChanges(model, user("Add improved comfort as a benefit and coordinate resident access as a remark for the first scenario."), "feasibility-5", signal(), options(changes));
+  assert.equal(study().data.scenarios[0].additionalBenefits, "");
+  assert.equal((await save(proposal.id, [0, 1])).status, 200);
+  assert.equal(study().data.scenarios[0].additionalBenefits, "Improved comfort.");
+  assert.equal(study().data.scenarios[0].decisionRemarks, "Coordinate resident access.");
+  assert.equal(study().data.scenarios[1].decisionRemarks, "");
+});
+
 test("chat cannot change completed scenario fields before explicit Reopen", async () => {
   const db = openFeasibilityDatabase();
   try { seed(); let s = db.read(); s = db.complete(s.revision, "2.1.1", true); db.complete(s.revision, "2.1.2", true); } finally { db.close(); }

@@ -12,6 +12,7 @@ export const scenarioSchema = z.strictObject({
   technicalStatus: z.enum(technicalStatuses), technicalFinding: text, specialistCheck: text,
   benefitType: z.enum(["Energy savings", "Energy generation"]),
   costBasis: z.enum(costBases).default("Additional investment"), costLow: amount, costHigh: amount, savingsLow: amount, savingsHigh: amount, estimateNote: text, source: text,
+  additionalBenefits: text.default(""), decisionRemarks: text.default(""),
 }).superRefine((row, ctx) => {
   for (const [low, high] of [["costLow", "costHigh"], ["savingsLow", "savingsHigh"]] as const) {
     if (row[low] !== null && row[high] !== null && row[low]! > row[high]!) ctx.addIssue({ code: "custom", path: [high], message: "The high estimate must be at least the low estimate." });
@@ -34,7 +35,7 @@ export function emptyFeasibility(): FeasibilityData {
   return { reviewed: false, reviewNotes: "", scenarios: [], baselineScope: "", baselineKwh: null, selectedScenarioId: "", decisionReason: "", decisionQuestions: "" };
 }
 export function newScenario(id: string): RenovationScenario {
-  return { id, title: "", measures: "", componentIds: [], technicalStatus: "Not checked", technicalFinding: "", specialistCheck: "", benefitType: "Energy savings", costBasis: "Additional investment", costLow: null, costHigh: null, savingsLow: null, savingsHigh: null, estimateNote: "", source: "" };
+  return { id, title: "", measures: "", componentIds: [], technicalStatus: "Not checked", technicalFinding: "", specialistCheck: "", benefitType: "Energy savings", costBasis: "Additional investment", costLow: null, costHigh: null, savingsLow: null, savingsHigh: null, estimateNote: "", source: "", additionalBenefits: "", decisionRemarks: "" };
 }
 export function feasibilityMissing(data: FeasibilityData, step: StepId, assessment?: Assessment): string[] {
   const rows = data.scenarios;
@@ -81,7 +82,7 @@ export function firstChangedStep(before: FeasibilityData, after: FeasibilityData
     data.scenarios.map(({ id, title, measures, componentIds }) => ({ id, title, measures, componentIds })),
     data.scenarios.map(({ id, technicalStatus, technicalFinding, specialistCheck }) => ({ id, technicalStatus, technicalFinding, specialistCheck })),
     [data.scenarios.map(({ id, benefitType, costBasis, costLow, costHigh, savingsLow, savingsHigh, estimateNote, source }) => ({ id, benefitType, costBasis, costLow, costHigh, savingsLow, savingsHigh, estimateNote, source }))],
-    [data.selectedScenarioId, data.decisionReason, data.decisionQuestions],
+    [data.selectedScenarioId, data.decisionReason, data.decisionQuestions, data.scenarios.map(({ id, additionalBenefits, decisionRemarks }) => ({ id, additionalBenefits, decisionRemarks }))],
   ];
   const old = segments(before), next = segments(after);
   const index = old.findIndex((value, i) => JSON.stringify(value) !== JSON.stringify(next[i]));
@@ -92,7 +93,7 @@ export function feasibilityContext(data: FeasibilityData) {
   const preferred = data.scenarios.find(row => row.id === data.selectedScenarioId);
   const ordered = preferred ? [preferred, ...data.scenarios.filter(row => row.id !== preferred.id)] : data.scenarios;
   const result = { reviewed: data.reviewed, reviewNotes: data.reviewNotes.slice(0, 250),
-    scenarioCount: data.scenarios.length, preferredScenario: preferred?.title.slice(0, 100) ?? null, scenarios: ordered.slice(0, 8).map(row => ({ ...row, title: row.title.slice(0, 100), componentIds: row.componentIds.slice(0, 4), measures: row.measures.slice(0, 120), technicalFinding: row.technicalFinding.slice(0, 100), specialistCheck: row.specialistCheck.slice(0, 100), estimateNote: row.estimateNote.slice(0, 100), source: row.source.slice(0, 80) })),
+    scenarioCount: data.scenarios.length, preferredScenario: preferred?.title.slice(0, 100) ?? null, scenarios: ordered.slice(0, 8).map(row => ({ ...row, title: row.title.slice(0, 100), componentIds: row.componentIds.slice(0, 4), measures: row.measures.slice(0, 120), technicalFinding: row.technicalFinding.slice(0, 100), specialistCheck: row.specialistCheck.slice(0, 100), estimateNote: row.estimateNote.slice(0, 100), source: row.source.slice(0, 80), additionalBenefits: (row.additionalBenefits ?? "").slice(0, 120), decisionRemarks: (row.decisionRemarks ?? "").slice(0, 120) })),
     selectedScenarioId: data.selectedScenarioId, decisionReason: data.decisionReason.slice(0, 400), decisionQuestions: data.decisionQuestions.slice(0, 200) };
   while (JSON.stringify(result).length > 3000 && result.scenarios.length) result.scenarios.pop();
   return result;
