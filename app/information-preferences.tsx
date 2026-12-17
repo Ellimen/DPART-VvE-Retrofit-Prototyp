@@ -17,7 +17,6 @@ export function InformationPreferences({ value, onChange, prefix }: {
       <legend>Would you like AI suggestions?</legend>
       <label className="preference-option"><input type="radio" name={prefix + "-delivery"} checked={value.delivery === "auto"} onChange={() => onChange({ delivery: "auto" })} /><span><strong>Yes, show suggestions</strong><small>Show suggested questions and actions for Mr VvE in the current task.</small></span></label>
       <label className="preference-option"><input type="radio" name={prefix + "-delivery"} checked={value.delivery === "manual"} onChange={() => onChange({ delivery: "manual" })} /><span><strong>No, I will ask when needed</strong><small>Hide suggestions. You can still chat with Mr VvE at any time.</small></span></label>
-      <p className="muted">Your next to-do always updates automatically.</p>
     </fieldset>
   </div>;
 }

@@ -69,6 +69,13 @@ export type ChatInput = Pick<ChatMessage, "role" | "content" | "attachments">;
 export type ChatEvent = { type: "delta"; text: string } | { type: "done"; model: string; truncated: boolean; sources?: ChatSource[]; notice?: string; changeId?: string } | { type: "error"; error: string };
 export const emptyChat: ChatState = { active: "chat-1", threads: [{ id: "chat-1", title: "New chat", messages: [] }] };
 
+export function deleteChatThread(state: ChatState, id: string): ChatState {
+  const threads = state.threads.filter(thread => thread.id !== id);
+  if (threads.length === state.threads.length) return state;
+  if (!threads.length) return structuredClone(emptyChat);
+  return { active: state.active === id ? threads[0].id : state.active, threads };
+}
+
 export function readChatState(raw: string | null): ChatState {
   try {
     const value = JSON.parse(raw ?? "null");
