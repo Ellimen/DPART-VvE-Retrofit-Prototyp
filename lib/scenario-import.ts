@@ -1,5 +1,6 @@
 import type { ChatInput } from "./chat-model.ts";
 import type { ChangeSource } from "./chat-change-evidence.ts";
+import { allChangeDocuments } from "./chat-change-evidence.ts";
 import { openKnowledge } from "./chat-knowledge.ts";
 import { ValidationError } from "./assessment-model.ts";
 import type { FeasibilityData } from "./feasibility-model.ts";
@@ -18,7 +19,7 @@ export function scenarioImportOptions(sources: ChangeSource[], messages: ChatInp
   const latest = messages.at(-1), attachments = latest?.role === "user" ? latest.attachments ?? [] : [];
   const attached = documents.filter(source => attachments.some(file => file.documentId === source.id || file.name === source.title));
   const named = documents.filter(source => latest?.content.toLocaleLowerCase().includes(source.title.toLocaleLowerCase()));
-  const selected = attached.length ? attached : named.length ? named : /all (?:uploaded )?(?:documents|files)|alle (?:dateien|dokumente)/i.test(latest?.content ?? "") ? documents : documents.slice(0, 1);
+  const selected = allChangeDocuments(latest?.content ?? "") ? documents : attached.length ? attached : named.length ? named : documents.slice(0, 1);
   const db = openKnowledge();
   const options: ScenarioOption[] = [];
   try {

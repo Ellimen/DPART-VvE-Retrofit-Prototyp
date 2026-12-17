@@ -760,6 +760,30 @@ fieldset p {
   padding:3px;
 }
 
+.chat-thread-row {
+  display:flex;
+  align-items:center;
+  gap:4px;
+  min-width:0;
+}
+
+.chat-thread-row .thread-button {
+  flex:1;
+  min-width:0;
+}
+
+.chat-thread-delete {
+  flex:none;
+}
+
+.chat-delete-actions {
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:flex-end;
+  gap:10px;
+  margin-top:24px;
+}
+
 .thread-button {
   display:block;
   background:transparent;
@@ -1471,7 +1495,7 @@ fieldset p {
   .vivi-chat:not(.vivi-floating) .chat-layout { grid-template-columns:minmax(0,1fr); }
   .vivi-chat:not(.vivi-floating) .chat-history { max-height:170px; }
   .vivi-chat:not(.vivi-floating) #chat-threads { display:flex; max-height:65px; overflow:auto; }
-  .vivi-chat:not(.vivi-floating) .thread-button { flex:none; max-width:210px; }
+  .vivi-chat:not(.vivi-floating) .chat-thread-row { flex:none; max-width:250px; }
   .vivi-chat:not(.vivi-floating) .chat-conversation { height:70dvh; min-height:500px; }
 }
 

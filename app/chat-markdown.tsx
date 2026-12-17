@@ -1,5 +1,6 @@
 import { Fragment, type ReactNode } from "react";
 import { Lexer, type MarkedToken } from "marked";
+import { finalAnswer } from "../lib/ollama-response";
 type Token = ReturnType<typeof Lexer.lex>[number];
 
 // Render parser tokens as React elements. Raw HTML and image URLs never become
@@ -54,7 +55,7 @@ function render(tokens: Token[], depth = 0): ReactNode {
 }
 
 export function ChatMarkdown({ text }: { text: string }) {
-  return <div className="chat-markdown">{render(Lexer.lex(text, { gfm: true }))}</div>;
+  return <div className="chat-markdown">{render(Lexer.lex(finalAnswer(text), { gfm: true }))}</div>;
 }
 
 export function UserMessage({ text }: { text: string }) {

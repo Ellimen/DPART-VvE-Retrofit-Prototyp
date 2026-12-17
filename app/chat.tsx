@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import {
   chatContext, chatFileExtensions, chatStorageKey, stepChatStorageKey, emptyChat, isChatAttachment, jsonLines,
-  maxChatAttachments, maxChatFileBytes, maxChatUserChars, readChatState,
+  maxChatAttachments, maxChatFileBytes, maxChatUserChars, readChatState, deleteChatThread,
   type ChatAttachment, type ChatEvent, type ChatMessage,
 } from "../lib/chat-model";
 import { ChatMarkdown, UserMessage } from "./chat-markdown";
@@ -13,12 +13,14 @@ import { ChatAttachments } from "./chat-attachments";
 import type { StepQuestion } from "./task-assistant";
 import { focusAfterRender } from "./project-ui";
 import { demoResetStartEvent } from "../lib/demo-browser";
+import { Icon } from "./icons";
 
 type Configuration = { configured: boolean; model: string; message?: string; webConfigured?: boolean };
 const prompts = ["What do you know about our building?", "Explain my current step.", "Which information is still missing?"];
 
-export function VveChat({ hidden, view = "chat", detail = "compact", floating = false, focus = "", unsaved = false, onClose, questionRequest, currentTodo = "", draftSummary = "", onBusyChange, inline = false, expanded = true, onExpand, mode = "workspace" }: {
+export function VveChat({ hidden, view = "chat", detail = "compact", floating = false, focus = "", unsaved = false, onClose, questionRequest, currentTodo = "", draftSummary = "", onBusyChange, inline = false, expanded = true, onExpand, mode = "workspace", showSuggestions = true }: {
     mode?: "workspace" | "step";
+    showSuggestions?: boolean;
     inline?: boolean; expanded?: boolean; onExpand?: () => void;
     hidden: boolean; view?: string; detail?: "compact" | "detailed"; floating?: boolean;
     focus?: string; unsaved?: boolean; onClose?: () => void;
@@ -39,6 +41,9 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
   const [webEnabled, setWebEnabled] = useState(false);
   const [notice, setNotice] = useState("");
   const [storageError, setStorageError] = useState(false);
+  const [threadToDelete, setThreadToDelete] = useState<{ id: string; title: string } | null>(null);
+  const [deleteError, setDeleteError] = useState("");
+  const deleteDialog = useRef<HTMLDialogElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const fileRead = useRef<AbortController | null>(null);
@@ -202,6 +207,19 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
     setDraftText("");
     inputRef.current?.focus();
   }
+  function deleteThread() {
+    if (!threadToDelete || !loaded || pending.current || fileRead.current) return;
+    const updated = deleteChatThread(chat, threadToDelete.id);
+    try { localStorage.setItem(storageKey, JSON.stringify(updated)); }
+    catch { setDeleteError("Could not save this deletion in your browser. Try again."); return; }
+    setChat(updated);
+    setStorageError(false);
+    setDraftFiles(current => Object.fromEntries(Object.entries(current).filter(([id]) => id !== threadToDelete.id)));
+    if (chat.active === threadToDelete.id) setDraftText("");
+    setError(""); setNotice("Chat deleted."); followLatest.current = true;
+    deleteDialog.current?.close();
+    focusAfterRender(elementId("input"));
+  }
 
 
   const content = <section id={idPrefix} translate="no" className={"view vivi-chat" + (floating ? " vivi-floating" : "") + (inline ? " vivi-inline" : "")} aria-labelledby={elementId("title")} hidden={hidden}
@@ -213,7 +231,10 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
     <div className="chat-layout">
       <aside className="card chat-history" aria-labelledby={elementId("history-title")}>
         <div className="row"><h2 id={elementId("history-title")}>Mr VvE</h2><button className="secondary" type="button" onClick={createThread} disabled={busy || reading || !loaded}>New chat</button></div>
-        <div id={elementId("threads")}>{chat.threads.map(thread => <button key={thread.id} className="thread-button" type="button" title={thread.title} disabled={busy || reading} aria-current={thread.id === currentThread.id || undefined} onClick={() => { setChat(current => ({ ...current, active: thread.id })); setError(""); setNotice(""); followLatest.current = true; focusAfterRender(elementId("thread-title")); }}>{thread.title}</button>)}</div>
+        <div id={elementId("threads")}>{chat.threads.map(thread => <div key={thread.id} className="chat-thread-row">
+          <button className="thread-button" type="button" title={thread.title} disabled={busy || reading || !loaded} aria-current={thread.id === currentThread.id || undefined} onClick={() => { setChat(current => ({ ...current, active: thread.id })); setError(""); setNotice(""); followLatest.current = true; focusAfterRender(elementId("thread-title")); }}>{thread.title}</button>
+          <button className="quiet action-danger chat-thread-delete" type="button" title="Delete chat" aria-label={"Delete chat: " + thread.title} aria-haspopup="dialog" disabled={busy || reading || !loaded} onClick={() => { setThreadToDelete({ id: thread.id, title: thread.title }); setDeleteError(""); requestAnimationFrame(() => deleteDialog.current?.showModal()); }}><Icon name="trash" /></button>
+        </div>)}</div>
         {storageError && <p className="form-error" role="status">Chat history could not be saved in this browser. Keep this page open to retain this session.</p>}
         {!inline && <ChatMemory />}
       </aside>
@@ -239,7 +260,7 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
           )) : <div className="chat-empty"><h3>How can I help with your VvE?</h3><p className="muted">Ask about this screen or your building.</p></div>}
         </div>
         <div className="chat-composer">
-          {!inline && !currentThread.messages.length && !attachments.length && <div className="suggestions" aria-label="Example questions">{prompts.map(prompt => <button key={prompt} className="secondary" type="button" disabled={busy || reading || !configuration?.configured || !loaded} onClick={() => void sendQuestion(prompt)}>{prompt}</button>)}</div>}
+          {showSuggestions && !inline && !currentThread.messages.length && !attachments.length && <div className="suggestions" aria-label="Example questions">{prompts.map(prompt => <button key={prompt} className="secondary" type="button" disabled={busy || reading || !configuration?.configured || !loaded} onClick={() => void sendQuestion(prompt)}>{prompt}</button>)}</div>}
           {error && <p className="form-error chat-error" role="alert">{error}</p>}
           {inline && storageError && <p className="form-error" role="status">This step conversation could not be saved in this browser. Keep the page open to retain it.</p>}
           <p className="muted chat-status" role="status" aria-live="polite" hidden={!reading && !busy && !notice}><span>{reading ? "Reading attachment…" : busy ? "Preparing response…" : notice}</span></p>
@@ -282,6 +303,14 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
         </div>
       </section>
     </div>
+    <dialog ref={deleteDialog} aria-labelledby={elementId("delete-title")} aria-describedby={elementId("delete-description")} onClose={() => setThreadToDelete(null)}>
+      <form onSubmit={event => { event.preventDefault(); deleteThread(); }}>
+        <h2 id={elementId("delete-title")}>Delete chat?</h2>
+        <p id={elementId("delete-description")}>Delete “{threadToDelete?.title}” and all its messages? This cannot be undone.</p>
+        {deleteError && <p className="form-error" role="alert">{deleteError}</p>}
+        <div className="chat-delete-actions"><button className="secondary" type="button" autoFocus onClick={() => deleteDialog.current?.close()}>Cancel</button><button className="primary action-danger" type="submit" disabled={busy || reading || !loaded}>Delete chat</button></div>
+      </form>
+    </dialog>
   </section>;
   return content;
 }

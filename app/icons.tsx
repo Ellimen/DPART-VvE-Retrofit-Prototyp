@@ -25,6 +25,7 @@ const paths = {
   vote: <><path d="m8 3 10 5-4 8-10-5 4-8ZM9 8l2 3 4-1M5 14H3v7h18v-7h-5M8 17h8" /></>,
   save: <><path d="M4 3h13l4 4v14H3V3h1ZM7 3v6h10V3M7 21v-8h10v8" /></>,
   chevron: <path d="m8 10 4 4 4-4" />,
+  trash: <><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7" /></>,
 } satisfies Record<string, ReactNode>;
 export type IconName = keyof typeof paths;
 export function Icon({ name, className = "" }: { name: IconName; className?: string }) {

@@ -20,6 +20,9 @@ import { energyLabelState } from "../lib/energy-label";
 import { Dialog, revealChat } from "./project-ui";
 import { DemoReset } from "./demo-reset";
 import { ThemeSettings } from "./theme-settings";
+import { InformationPreferences, type InformationPreferencesValue } from "./information-preferences";
+import { WorkspaceWelcome, WorkspaceTour } from "./workspace-onboarding";
+import { needsWelcome, onboardingStorageKey } from "../lib/onboarding";
 import { demoResetStorageKey, projectStorageKey, reloadAfterDemoReset } from "../lib/demo-browser";
 
 const navigation = [["dashboard", "Dashboard"], ["workflow", "Project workflow"], ["chat", "VvE chat"]] as const;
@@ -168,9 +171,13 @@ function WorkspaceContent() {
   const [lastTask, setLastTask] = useState<View>("dashboard");
   const { dirty, draft } = useAssessment();
   const settingsDialog = useRef<HTMLDialogElement>(null);
+  const [welcomeOpen, setWelcomeOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
+  const tourOrigin = useRef({ view: "dashboard" as View, scroll: 0, chatOpen: false });
 
   useEffect(() => {
     setState(readProject());
+    setWelcomeOpen(needsWelcome(key => localStorage.getItem(key)));
     setLoaded(true);
     setView(resolveView(window.location.hash));
 
@@ -192,7 +199,7 @@ function WorkspaceContent() {
     return () => { window.removeEventListener("hashchange", navigate); window.removeEventListener("storage", resetFromAnotherTab); };
   }, []);
 
-  useEffect(() => { if (view !== "chat") setLastTask(view); }, [view]);
+  useEffect(() => { if (!tourOpen && view !== "chat") setLastTask(view); }, [view, tourOpen]);
   useEffect(() => { setStepChatOpen(false); setStepQuestion(null); setChatBusy(false); }, [view]);
 
   useEffect(() => {
@@ -206,12 +213,42 @@ function WorkspaceContent() {
 
 
   const navigationView = view === "dashboard" || view === "chat" ? view : "workflow";
+  function updatePreferences(patch: Partial<InformationPreferencesValue>) { setState(current => ({ ...current, ...patch })); }
+  const navigateTour = useCallback((target: View) => {
+    window.history.replaceState(null, "", "#" + target);
+    setView(target);
+    window.scrollTo(0, 0);
+  }, []);
+  function startTour() {
+    settingsDialog.current?.close();
+    setChatOpen(false);
+    tourOrigin.current = { view, scroll: window.scrollY, chatOpen };
+    setTourOpen(true);
+  }
+  function finishWelcome(tour: boolean) {
+    try {
+      localStorage.setItem(projectStorageKey, JSON.stringify(state));
+      localStorage.setItem(onboardingStorageKey, "complete");
+    } catch { /* The choices still apply for this visit when storage is blocked. */ }
+    setWelcomeOpen(false);
+    if (tour) startTour();
+    else requestAnimationFrame(() => document.getElementById(view + "-title")?.focus({ preventScroll: true }));
+  }
+  function finishTour() {
+    setTourOpen(false);
+    setChatOpen(tourOrigin.current.chatOpen);
+    navigateTour(tourOrigin.current.view);
+    requestAnimationFrame(() => {
+      window.scrollTo(0, tourOrigin.current.scroll);
+      document.getElementById(tourOrigin.current.view + "-title")?.focus({ preventScroll: true });
+    });
+  }
   const hasTaskAssistant = view === "workflow" || view === "feasibility" || view === "assessment" || feasibilitySteps.some(step => step.view === view);
   function openChat() { setChatOpen(true); revealChat(); }
   function openStepChat() { setStepChatOpen(true); revealChat("step-chat"); }
   function askQuestion(text: string) { setStepQuestion({ id: crypto.randomUUID(), text }); openStepChat(); }
   const stepChat = <VveChat key={"step-chat-" + view} mode="step" inline expanded={stepChatOpen} onExpand={openStepChat} hidden={false} view={view} detail={state.detail} focus={chatFocus} unsaved={dirty || Boolean(feasibility?.dirty)} questionRequest={stepQuestion} currentTodo={currentTodo} draftSummary={dirty ? draftTaskSummary(draft) : feasibility?.dirty && feasibility.draft ? JSON.stringify({ feasibility: feasibilityContext(feasibility.draft), unsaved: true }) : ""} onBusyChange={setChatBusy} />;
-  const renderAssistant = (children?: ReactNode) => <TaskAssistant key={"guidance-" + view} view={view} state={state} paused={chatBusy} onTodo={updateTodo} onAsk={askQuestion} conversation={stepChat} expanded={stepChatOpen} onToggleConversation={() => setStepChatOpen(current => !current)}>{children}</TaskAssistant>;
+  const renderAssistant = (children?: ReactNode) => <TaskAssistant key={"guidance-" + view} view={view} state={state} paused={chatBusy || tourOpen || welcomeOpen} onTodo={updateTodo} onAsk={askQuestion} conversation={stepChat} expanded={stepChatOpen} onToggleConversation={() => setStepChatOpen(current => !current)}>{children}</TaskAssistant>;
   const assistant = hasTaskAssistant ? renderAssistant() : undefined;
 
   return (
@@ -250,24 +287,22 @@ function WorkspaceContent() {
         {view !== "dashboard" && view !== "workflow" && view !== "chat" && view !== "assessment" && (
           <Feasibility key={"page-" + view} view={view} state={state} assistant={assistant} onAskField={text => { setChatFocus("Technical records in the current scenario"); askQuestion(text); }} />
         )}
-        <VveChat key="workspace-chat" hidden={hasTaskAssistant || view !== "chat" && !chatOpen} view={view === "chat" ? lastTask : view} detail={state.detail} floating={view !== "chat"} focus={chatFocus} unsaved={dirty || Boolean(feasibility?.dirty)} onClose={() => setChatOpen(false)} draftSummary={dirty ? draftTaskSummary(draft) : ""} />
+        <VveChat key="workspace-chat" hidden={hasTaskAssistant || view !== "chat" && !chatOpen} view={view === "chat" ? lastTask : view} detail={state.detail} showSuggestions={state.delivery === "auto"} floating={view !== "chat"} focus={chatFocus} unsaved={dirty || Boolean(feasibility?.dirty)} onClose={() => setChatOpen(false)} draftSummary={dirty ? draftTaskSummary(draft) : ""} />
       </main>
       <Dialog id="preferences" title="Settings" dialogRef={settingsDialog}>
         <ThemeSettings />
-        <fieldset>
-          <legend>Level of detail</legend>
-          <label><input type="radio" name="detail" checked={state.detail === "compact"} onChange={() => setState((current) => ({ ...current, detail: "compact" }))} /> Quick view</label>
-          <label><input type="radio" name="detail" checked={state.detail === "detailed"} onChange={() => setState((current) => ({ ...current, detail: "detailed" }))} /> Detailed view</label>
-        </fieldset>
-        <fieldset>
-          <legend>Show AI prompt suggestions</legend>
-          <label><input type="radio" name="delivery" checked={state.delivery === "auto"} onChange={() => setState((current) => ({ ...current, delivery: "auto" }))} /> Yes</label>
-          <label><input type="radio" name="delivery" checked={state.delivery === "manual"} onChange={() => setState((current) => ({ ...current, delivery: "manual" }))} /> No</label>
-          <p className="muted">Choose a suggested question or action to ask Mr VvE about the current task.</p>
-          <p className="muted">Your next to-do always updates automatically.</p>
-        </fieldset>
+        <InformationPreferences value={state} onChange={updatePreferences} prefix="settings" />
+        <section className="settings-introduction" aria-labelledby="settings-introduction-title">
+          <h3 id="settings-introduction-title">Workspace tour</h3>
+          <p className="muted">Take a tour of the main menu and project steps.</p>
+          <div className="onboarding-actions">
+            <button type="button" className="secondary" onClick={startTour}>Restart tour</button>
+          </div>
+        </section>
         <p className="muted">Your settings are saved in this browser.</p>
       </Dialog>
+      {welcomeOpen && <WorkspaceWelcome value={state} onChange={updatePreferences} onFinish={finishWelcome} />}
+      {tourOpen && <WorkspaceTour view={view} onNavigate={navigateTour} onFinish={finishTour} />}
     </>
   );
 }

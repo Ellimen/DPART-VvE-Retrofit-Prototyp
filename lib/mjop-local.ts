@@ -28,7 +28,7 @@ function localSettings(options: LocalImportOptions) {
 export async function checkLocalModel(signal: AbortSignal, options: LocalImportOptions) {
   const settings = localSettings(options);
   let response: Response;
-  let info: { remote_host?: string; remote_model?: string; details?: { format?: string }; capabilities?: string[]; model_info?: Record<string, unknown> };
+  let info: { remote_host?: string; remote_model?: string; details?: { format?: string }; capabilities?: string[]; model_info?: Record<string, unknown>; thinking?: { values?: unknown[] } };
   try {
     response = await (options.fetcher ?? fetch)(settings.baseUrl + "/api/show", {
       method: "POST", redirect: "error", headers: { "Content-Type": "application/json" },
@@ -48,7 +48,12 @@ export async function checkLocalModel(signal: AbortSignal, options: LocalImportO
   const maxContext = Object.entries(info.model_info ?? {}).find(([key]) => key.endsWith(".context_length"))?.[1];
   const requiredContext = options.contextTokens ?? contextTokens;
   if (typeof maxContext === "number" && maxContext < requiredContext) throw new ImportError("Choose a local model with a context window of at least " + requiredContext + " tokens.", 503);
-  return { ...settings, thinking: info.capabilities?.includes("thinking") ?? false, vision: info.capabilities?.includes("vision") ?? false };
+  const controls = Array.isArray(info.thinking?.values) ? info.thinking.values : [];
+  const thinking = (info.capabilities?.includes("thinking") ?? false) || controls.some(value => value === true || typeof value === "string");
+  // Request the native thinking channel if this model cannot disable reasoning.
+  // Otherwise older templates may put the reasoning into ordinary answer text.
+  const thinkingControl = controls.includes(false) ? false : controls.includes("low") ? "low" : controls.find(value => value === true || typeof value === "string") ?? false;
+  return { ...settings, thinking, thinkingControl: thinkingControl as boolean | string, vision: info.capabilities?.includes("vision") ?? false };
 }
 
 // No OCR or image upload: preserve physical page numbers, including blank pages.

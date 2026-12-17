@@ -92,9 +92,9 @@ test("clicking a prompt forwards its full request to the shared step-chat action
     assert.notEqual(question, prompts[0].label);
     const { Workspace } = await modules.load("app/workspace.tsx");
     const settings = renderToStaticMarkup(h(Workspace));
-    assert.match(settings, /<legend>Show AI prompt suggestions<\/legend>/);
-    assert.match(settings, /name="delivery"[^>]*checked=""\/> Yes/);
-    assert.match(settings, /name="delivery"[^>]*\/> No/);
+    assert.match(settings, /<legend>Would you like AI suggestions\?<\/legend>/);
+    assert.match(settings, /name="settings-delivery"[^>]*checked=""\/><span><strong>Yes, show suggestions/);
+    assert.match(settings, /name="settings-delivery"[^>]*\/><span><strong>No, I will ask when needed/);
     assert.doesNotMatch(settings, /Additional AI suggestions|Show automatically|Show only when requested/);
   } finally { modules.close(); }
 });

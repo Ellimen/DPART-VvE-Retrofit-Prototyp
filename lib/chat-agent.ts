@@ -1,15 +1,16 @@
 import { createHash } from "node:crypto";
 import * as z from "zod";
 import { openKnowledge } from "./chat-knowledge.ts";
+import { parseOllamaJson, thinkingOptions, type ThinkingModel } from "./ollama-response.ts";
 
-type Model = { model: string; baseUrl: string; thinking: boolean };
+type Model = ThinkingModel & { model: string; baseUrl: string };
 type Options = { fetcher?: typeof fetch };
 async function structuredTask(model: Model, system: string, text: string, signal: AbortSignal, options: Options) {
   const response = await (options.fetcher ?? fetch)(model.baseUrl + "/api/chat", {
     method: "POST", redirect: "error", signal,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      model: model.model, stream: false, format: "json", ...(model.thinking ? { think: false } : {}),
+      model: model.model, stream: false, format: "json", ...thinkingOptions(model),
       keep_alive: "5m",
       options: { num_ctx: 32768, num_predict: 512, temperature: 0 },
       messages: [{ role: "system", content: system }, { role: "user", content: text }],
@@ -18,7 +19,7 @@ async function structuredTask(model: Model, system: string, text: string, signal
   if (!response.ok) throw Error("The assistant could not prepare this request.");
   const result = await response.json();
   if (result?.remote_host || result?.remote_model || result?.done !== true || result.done_reason && result.done_reason !== "stop") throw Error("Incomplete local response.");
-  return JSON.parse(result.message?.content ?? "");
+  return parseOllamaJson(result.message?.content);
 }
 
 export async function planWebQuery(model: Model, question: string, history: string, signal: AbortSignal, options: Options = {}) {

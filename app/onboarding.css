@@ -1,0 +1,44 @@
+.workspace-welcome {
+  width:min(660px,calc(100vw - 32px));
+  border:1px solid var(--line);
+  border-radius:18px;
+  padding:28px;
+  background:var(--paper);
+  box-shadow:0 24px 80px #0003;
+}
+.workspace-welcome h2 { margin:0 0 12px; font-size:1.55rem; line-height:1.25; }
+.workspace-welcome > p { line-height:1.55; }
+.workspace-welcome .eyebrow { margin-top:0; }
+.information-preferences { margin-top:20px; }
+.information-preferences fieldset { padding:12px; }
+.information-preferences .preference-option { display:flex; align-items:flex-start; gap:10px; padding:10px; margin:4px 0; border:1px solid transparent; border-radius:9px; cursor:pointer; }
+.preference-option:has(input:checked) { background:var(--green); border-color:var(--accent); }
+.preference-option input { flex:none; margin:4px 0 0; }
+.preference-option span { display:grid; gap:4px; }
+.preference-option small { color:var(--muted); line-height:1.45; font-size:.875rem; }
+.onboarding-settings-note { padding:12px 14px; background:var(--surface-soft,#f4f7f5); border-radius:9px; font-size:.9rem; }
+.onboarding-actions { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-top:22px; }
+.onboarding-storage-note { margin-bottom:0; text-align:center; }
+.settings-introduction { border-top:1px solid var(--line); padding-top:16px; }
+.settings-introduction h3 { margin:0 0 8px; }
+.settings-introduction .onboarding-actions { justify-content:flex-start; margin-top:12px; flex-wrap:wrap; }
+dialog.workspace-tour { position:fixed; inset:0; width:100%; height:100dvh; max-width:none; max-height:none; margin:0; padding:0; border:0; background:transparent; overflow:hidden; }
+.workspace-tour::backdrop { background:transparent; }
+.tour-shade { position:fixed; inset:0; background:#0b1e2580; pointer-events:none; }
+.tour-shade:has(+ .tour-highlight) { background:transparent; }
+.tour-highlight { position:fixed; border:3px solid var(--accent); border-radius:12px; box-shadow:0 0 0 100vmax #0b1e2580; pointer-events:none; }
+.tour-card { position:absolute; right:24px; bottom:24px; width:min(440px,calc(100% - 48px)); max-height:calc(100dvh - 48px); overflow:auto; padding:24px; border:1px solid var(--line); border-radius:16px; color:var(--ink); background:var(--paper); box-shadow:0 12px 48px #0004; }
+.tour-card h2 { margin:12px 0; font-size:1.35rem; }
+.tour-card p { line-height:1.6; margin-bottom:0; }
+.tour-menu-overview { display:grid; gap:12px; margin:18px 0; }
+.tour-menu-overview div { border-left:3px solid var(--accent); padding-left:12px; }
+.tour-menu-overview dt { font-weight:700; }
+.tour-menu-overview dd { margin:4px 0 0; color:var(--muted); font-size:.875rem; line-height:1.5; }
+.tour-card .onboarding-actions .primary { max-width:76%; white-space:normal; text-align:center; }
+.tour-progress { display:flex; align-items:center; justify-content:space-between; gap:12px; color:var(--muted); font-size:.75rem; font-weight:700; }
+.tour-progress button { white-space:nowrap; }
+@media (max-width:600px) {
+  .workspace-welcome { padding:18px; }
+  .workspace-welcome .onboarding-actions { flex-direction:column-reverse; align-items:stretch; }
+  .tour-card { right:12px; bottom:12px; width:calc(100% - 24px); max-height:60dvh; padding:18px; }
+}

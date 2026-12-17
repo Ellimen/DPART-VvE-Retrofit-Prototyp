@@ -1,3 +1,5 @@
+import { finalAnswer } from "./ollama-response.ts";
+
 export const chatStorageKey = "vve-local-chat-v1";
 export const stepChatStorageKey = (view: string) => chatStorageKey + "-step-" + view;
 export const maxChatUserChars = 100000;
@@ -69,6 +71,13 @@ export type ChatInput = Pick<ChatMessage, "role" | "content" | "attachments">;
 export type ChatEvent = { type: "delta"; text: string } | { type: "done"; model: string; truncated: boolean; sources?: ChatSource[]; notice?: string; changeId?: string } | { type: "error"; error: string };
 export const emptyChat: ChatState = { active: "chat-1", threads: [{ id: "chat-1", title: "New chat", messages: [] }] };
 
+export function deleteChatThread(state: ChatState, id: string): ChatState {
+  const threads = state.threads.filter(thread => thread.id !== id);
+  if (threads.length === state.threads.length) return state;
+  if (!threads.length) return structuredClone(emptyChat);
+  return { active: state.active === id ? threads[0].id : state.active, threads };
+}
+
 export function readChatState(raw: string | null): ChatState {
   try {
     const value = JSON.parse(raw ?? "null");
@@ -83,7 +92,7 @@ export function readChatState(raw: string | null): ChatState {
       const messages = thread.messages.filter((m): m is ChatMessage => m && typeof m.id === "string" && !messageIds.has(m.id) && (messageIds.add(m.id), true) && ["user", "assistant"].includes(m.role) && typeof m.content === "string" && [undefined, "complete", "generating", "stopped", "error"].includes(m.status)).map(m => ({
         id: m.id,
         role: m.role,
-        content: m.content,
+        content: m.role === "assistant" ? finalAnswer(m.content) : m.content,
         status: m.status === "generating" ? "stopped" as const : m.status,
         ...(m.role === "assistant" && typeof m.changeId === "string" && /^(?:study-)?change-[a-f0-9-]{36}$/.test(m.changeId) ? { changeId: m.changeId } : {}),
         ...(Array.isArray(m.sources) ? { sources: m.sources.filter(s => s && typeof s.title === "string" && typeof s.kind === "string") } : {}),
