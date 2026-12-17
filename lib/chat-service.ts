@@ -150,13 +150,14 @@ export function createChatHandlers(options: ChatOptions = {}) {
         ...(lastQuestion.length > 40000 ? ["Your long message is stored in full; this answer uses selected passages."] : []),
       ];
       let changeReview: Awaited<ReturnType<typeof proposeBuildingChanges>> = null;
+      let changeFailure = "";
       if (data.prepareChanges) {
         try { changeReview = useFeasibilityPlanner(data.messages, data.context?.view)
           ? await proposeFeasibilityChanges(model, data.messages, data.context?.view ?? "feasibility", signal, { ...options, evidence: { retrieved, documentIds } })
           : await proposeBuildingChanges(model, data.messages, retrieved, signal, options); }
         catch (error) {
           signal.throwIfAborted();
-          notices.push(error instanceof ValidationError ? error.message : "A change preview could not be prepared. No values were changed. Please retry with the target field or scenario.");
+          changeFailure = error instanceof ValidationError ? error.message : "A change preview could not be prepared. No values were changed. Please retry with the target field or scenario.";
         }
       }
       const responseStyle = responseInstruction(detail);
@@ -175,7 +176,7 @@ export function createChatHandlers(options: ChatOptions = {}) {
       const boundedMessages = boundedModelHistory(modelMessages, Math.max(1500, 90000 - prompt.length));
       if (boundedMessages.length < modelMessages.length || boundedMessages.some((message, index) => message.content !== modelMessages[modelMessages.length - boundedMessages.length + index].content)) notices.push("Earlier conversation text was shortened for this answer; your attached documents remain searchable.");
       const bufferAnswer = model.thinking && model.thinkingControl !== false;
-      upstream = changeReview ? new Response(JSON.stringify({ message: { content: "Review the proposed changes below, then choose **Save selected changes** to apply them." }, done: true, done_reason: "stop" }) + "\n") : await (options.fetcher ?? fetch)(model.baseUrl + "/api/chat", { method: "POST", redirect: "error", headers: { "Content-Type": "application/json" }, signal,
+      upstream = changeReview || changeFailure ? new Response(JSON.stringify({ message: { content: changeFailure || "Review the proposed changes below, then choose **Save selected changes** to apply them." }, done: true, done_reason: "stop" }) + "\n") : await (options.fetcher ?? fetch)(model.baseUrl + "/api/chat", { method: "POST", redirect: "error", headers: { "Content-Type": "application/json" }, signal,
         body: JSON.stringify({ model: model.model, stream: true, ...thinkingOptions(model), keep_alive: "5m", options: { num_ctx: 32768, num_predict: bufferAnswer ? 8192 : detail === "detailed" ? 2048 : 1024 }, messages: [{ role: "system", content: prompt }, ...boundedMessages] }),
       });
       if (!upstream.ok || !upstream.body) throw new Error("Provider unavailable");
@@ -206,7 +207,7 @@ export function createChatHandlers(options: ChatOptions = {}) {
                 }
               }
               if (chars >= maxChatAnswerChars) {
-                emit({ type: "done", model: model.model, truncated: chars >= maxChatAnswerChars || chunk.done_reason === "length", sources: changeReview ? [] : sources, notice: notices.join(" "), ...(changeReview ? { changeId: changeReview.id } : {}) }); finished = true; break;
+                emit({ type: "done", model: model.model, truncated: chars >= maxChatAnswerChars || chunk.done_reason === "length", sources: changeReview || changeFailure ? [] : sources, notice: notices.join(" "), ...(changeReview ? { changeId: changeReview.id } : {}) }); finished = true; break;
               }
               if (chunk.done === true) {
                 if (bufferAnswer) {
@@ -215,15 +216,15 @@ export function createChatHandlers(options: ChatOptions = {}) {
                   chars = delta.length;
                   if (delta) emit({ type: "delta", text: delta });
                   if (answer.length >= maxChatAnswerChars) {
-                    emit({ type: "done", model: model.model, truncated: true, sources: changeReview ? [] : sources, notice: notices.join(" "), ...(changeReview ? { changeId: changeReview.id } : {}) }); finished = true; break;
+                    emit({ type: "done", model: model.model, truncated: true, sources: changeReview || changeFailure ? [] : sources, notice: notices.join(" "), ...(changeReview ? { changeId: changeReview.id } : {}) }); finished = true; break;
                   }
                 }
                 if (!chars || chunk.done_reason && !["stop", "length"].includes(chunk.done_reason)) throw new Error("Empty or incomplete response");
                 if (chunk.done_reason !== "length") {
-                  try { if (!stepMode) await (options.remember ?? rememberUserDetails)(model, lastQuestion, signal, options); }
+                  try { if (!stepMode && !changeFailure) await (options.remember ?? rememberUserDetails)(model, lastQuestion, signal, options); }
                   catch { /* An optional memory must never prevent an answer from completing. */ }
                 }
-                emit({ type: "done", model: model.model, truncated: chunk.done_reason === "length", sources: changeReview ? [] : sources, notice: notices.join(" "), ...(changeReview ? { changeId: changeReview.id } : {}) }); finished = true; break;
+                emit({ type: "done", model: model.model, truncated: chunk.done_reason === "length", sources: changeReview || changeFailure ? [] : sources, notice: notices.join(" "), ...(changeReview ? { changeId: changeReview.id } : {}) }); finished = true; break;
               }
               if (chunk.done !== false) throw new Error("Missing stream status");
             }

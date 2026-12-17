@@ -22,6 +22,19 @@ const model = { model: "qwen3:14b", baseUrl: "http://127.0.0.1:11434", thinking:
 const study = () => { const db = openFeasibilityDatabase(); try { return db.read(); } finally { db.close(); } };
 const additions = options => options.map(option => ({ action: "addScenario", title: option.key + " " + (option.key === "S0" ? "Maintenance baseline" : "Renovation"), sourceOption: option.id, measures: option.heading, componentIds: [] }));
 const reply = changes => Response.json({ done: true, done_reason: "stop", message: { content: JSON.stringify({ requested: true, changes }) } });
+test("the four-option document import requests direct JSON and gives the model the actual output schema", async () => {
+  const preview = await proposeFeasibilityChanges({ ...model, thinking: true, thinkingControl: true }, messages("Use that scenarios"), "feasibility-2", new AbortController().signal, { fetcher: async (_, init) => {
+    const body = JSON.parse(init.body), task = JSON.parse(body.messages[1].content);
+    assert.equal(body.think, false);
+    assert.deepEqual(task.outputSchema, body.format);
+    assert.match(task.responseMode, /only the JSON.*no_think/);
+    return reply(additions(task.expectedSourceOptions));
+  } });
+  assert.equal(preview.changes.length, 4);
+  assert.deepEqual(preview.importCoverage.options, ["S0", "S1", "S2", "S3"]);
+  assert.equal(study().data.scenarios.length, 0);
+});
+
 test("missing baseline S0 triggers correction and all four options remain separate in the preview and save", async () => {
   let calls = 0;
   const before = study();

@@ -31,9 +31,114 @@ const options = changes => ({ fetcher: async () => reply(changes) });
 const add = title => ({ action: "addScenario", title, measures: "Assess roof insulation alongside the planned roof maintenance; verify the roof build-up first.", componentIds: ["roof"] });
 const save = (id, selected, headers) => POST(new Request("http://localhost/api/chat/changes", { method: "POST", headers, body: JSON.stringify({ id, selected }) }));
 
+test("2.1.4 updates the existing scenarios from a multi-option PDF without requiring new scenario imports", async () => {
+  seed();
+  const roof = "S2 Roof insulation: gross budget EUR 345,122.";
+  const baseline = "S0 Maintenance only: gross budget EUR 98,050.";
+  const source = [baseline, "S1 Hybrid heating: gross budget EUR 175,200.", roof, "S3 Envelope: gross budget EUR 604,802."].join("\n");
+  const messages = [{ role: "user", content: "Use the documented costs for these scenarios.", attachments: [{ name: "Energy scenarios.pdf", text: source, truncated: false }] }];
+  const changes = [["option-0", 345122, roof], ["option-1", 98050, baseline]].flatMap(([id, value, quote]) => ["costLow", "costHigh"].map(field => ({ action: "setScenario", id, field, value, evidence: [{ field, source: "attachment-0", quote }] })));
+  const before = study();
+  const preview = await proposeFeasibilityChanges(model, messages, "feasibility-4", signal(), options(changes));
+  assert.equal(preview.changes.length, 4);
+  assert.deepEqual(study(), before);
+  const saved = await save(preview.id, [0, 1, 2, 3]);
+  assert.equal(saved.status, 200);
+  const rows = study().data.scenarios;
+  assert.equal(rows.length, 2);
+  assert.deepEqual(rows.map(row => [row.costLow, row.costHigh, row.costBasis]), [[345122, 345122, "Total investment"], [98050, 98050, "Total investment"]]);
+});
+
+test("scenario provider failures and timeouts surface an actionable message without repeating the request", async () => {
+  const before = study();
+  for (const [failure, expected] of [
+    [() => new Response("PRIVATE_PROVIDER_ERROR", { status: 500 }), /could not start the scenario preview/],
+    [() => { throw new DOMException("PRIVATE_TIMEOUT", "TimeoutError"); }, /two-minute request limit/],
+    [() => { throw new TypeError("PRIVATE_CONNECTION"); }, /could not be reached/],
+  ]) {
+    let calls = 0;
+    await assert.rejects(() => proposeFeasibilityChanges(model, user("Suggest renovation scenarios."), "feasibility-2", signal(), { fetcher: async () => { calls++; return failure(); } }), error => {
+      assert.match(error.message, expected);
+      assert.doesNotMatch(error.message, /PRIVATE/);
+      return true;
+    });
+    assert.equal(calls, 1);
+    assert.deepEqual(study(), before);
+  }
+});
+
+test("the figure index guides a corrected citation while unsupported passages still fail validation", async () => {
+  seed();
+  const source = "Building background. ".repeat(90) + "\nS2 Roof insulation gross budget EUR 175,200.\n";
+  const messages = [{ role: "user", content: "Use the documented cost for Roof insulation.", attachments: [{ name: "Costs.pdf", text: source, truncated: false }] }];
+  let calls = 0;
+  const preview = await proposeFeasibilityChanges(model, messages, "feasibility-4", signal(), { fetcher: async (_, init) => {
+    const body = JSON.parse(init.body), task = JSON.parse(body.messages[1].content);
+    const valid = task.figurePassages.find(row => row.value === 175200);
+    assert.ok(valid?.passages.length);
+    const passage = ++calls === 1 ? "p0" : valid.passages[0];
+    if (calls > 1) assert.match(task.correction, /Missing support for costLow/);
+    return reply([{ action: "setScenario", id: "option-0", field: "costLow", value: 175200, evidence: [{ field: "costLow", passage }] }]);
+  } });
+  assert.equal(calls, 2);
+  assert.match(preview.changes[0].quote, /175,200/);
+  assert.equal(study().data.scenarios[0].costLow, null);
+});
+
+test("short model aliases update the original saved scenario IDs without changing their identity", async () => {
+  seed();
+  const originalId = "study-change-12345678-1234-4234-8234-123456789012-0";
+  const db = openFeasibilityDatabase();
+  try { const current = db.read(); current.data.scenarios[0].id = originalId; current.data.selectedScenarioId = originalId; db.save(current.revision, current.buildingRevision, current.data); } finally { db.close(); }
+  const content = "Set the cost for Roof insulation to 90000.";
+  const preview = await proposeFeasibilityChanges(model, user(content), "feasibility-4", signal(), { fetcher: async (_, init) => {
+    const body = JSON.parse(init.body), task = JSON.parse(body.messages[1].content);
+    assert.equal(task.study.scenarios[0].id, "scenario-1");
+    assert.equal(task.study.selectedScenarioId, "scenario-1");
+    assert.doesNotMatch(JSON.stringify(body.format), /12345678/);
+    return reply([{ action: "setScenario", id: "scenario-1", field: "costLow", value: 90000, evidence: [{ field: "costLow", source: "user-0", quote: content }] }]);
+  } });
+  const saved = await save(preview.id, [0]);
+  assert.equal(saved.status, 200);
+  assert.equal(study().data.scenarios[0].id, originalId);
+  assert.equal(study().data.scenarios[0].costLow, 90000);
+  assert.equal(study().data.scenarios[1].costLow, null);
+});
+
+test("a costs-only request cannot silently put euro savings into the energy fields", async () => {
+  seed();
+  const before = study();
+  await assert.rejects(() => proposeFeasibilityChanges(model, [{ role: "user", content: "Use the costs from this PDF.", attachments: [{ name: "Costs.pdf", text: "Annual electricity use 17,800 kWh. Annual cost saving EUR 2,582.", truncated: false }] }], "feasibility-4", signal(), { fetcher: async (_, init) => {
+    const body = JSON.parse(init.body);
+    const item = body.format.properties.changes.items;
+    const fields = (item.oneOf ?? item.anyOf ?? [item]).flatMap(row => row.properties.field.enum ?? [row.properties.field.const]);
+    assert.ok(fields.includes("costLow"));
+    assert.ok(!fields.some(field => ["savingsLow", "savingsHigh", "benefitType"].includes(field)));
+    return reply([{ action: "setScenario", id: "option-0", field: "savingsLow", value: 2582, evidence: [{ field: "savingsLow", source: "attachment-0", quote: "Annual electricity use 17,800 kWh. Annual cost saving EUR 2,582." }] }]);
+  } }), /unrelated fields/);
+  assert.deepEqual(study(), before);
+});
+
+test("a failed scenario preview is shown directly instead of generating misleading import instructions", async () => {
+  let generation = false;
+  const handlers = createChatHandlers({ retrieve: () => [], remember: async () => {}, fetcher: async (url, init) => {
+    if (url.endsWith("/api/show")) return Response.json({ details: { format: "gguf" }, capabilities: ["completion"], model_info: { "qwen.context_length": 40960 } });
+    if (JSON.parse(init.body).stream) generation = true;
+    return new Response("PRIVATE_PROVIDER_ERROR", { status: 500 });
+  } });
+  const response = await handlers.POST(new Request("http://localhost/api/chat", { method: "POST", body: JSON.stringify({ messages: user("Use the scenario costs from the PDF."), prepareChanges: true, context: { view: "feasibility-4", detail: "compact" } }) }));
+  const result = []; for await (const event of jsonLines(response.body)) result.push(event);
+  const answer = result.filter(event => event.type === "delta").map(event => event.text).join("");
+  assert.match(answer, /could not start the scenario preview/);
+  assert.match(answer, /No values were changed/);
+  assert.doesNotMatch(answer, /PRIVATE|Add these|Save selected changes/);
+  assert.equal(result.at(-1).changeId, undefined);
+  assert.equal(generation, false);
+});
+
 test("scenario previews accept reasoning-prefixed JSON from a thinking model", async () => {
   const preview = await proposeFeasibilityChanges({ ...model, thinking: true, thinkingControl: true }, user("Please draft a roof insulation scenario."), "feasibility-2", signal(), { fetcher: async (_, init) => {
-    assert.equal(JSON.parse(init.body).think, true);
+    assert.equal(JSON.parse(init.body).think, false);
     return Response.json({ done: true, done_reason: "stop", message: { content: '<think>Private reasoning</think>' + JSON.stringify({ requested: true, changes: [add("Roof insulation")] }) } });
   } });
   assert.match(preview.id, /^study-change-/);
