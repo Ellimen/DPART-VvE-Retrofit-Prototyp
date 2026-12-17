@@ -5,6 +5,11 @@ import { ValidationError } from "./assessment-model.ts";
 export type ChangeSource = { id: string; title: string; text: string; image: boolean; complete: boolean };
 export const quoteText = (text: string) => text.normalize("NFKC").replace(/\s+/g, " ").trim();
 
+export function allChangeDocuments(text: string) {
+  return !/\b(?:not|nicht|geen)\s+(?:all|alle|both|beide)\b/i.test(text)
+    && /\b(?:all|both|alle|beide)\s+(?:(?:the|uploaded|attached|previous|hochgeladenen|angeh.ngten)\s+)*(?:documents?|files?|attachments?|pdfs?|dateien|dokumente)\b/i.test(text);
+}
+
 /** Models select passage IDs; the server keeps the exact source wording. */
 export function changePassages(sources: ChangeSource[]) {
   const passages: { id: string; source: string; quote: string }[] = [];
@@ -35,11 +40,20 @@ export function changeSources(messages: ChatInput[], retrieved: KnowledgeSource[
   const recent = messages.slice(-5);
   const sources: ChangeSource[] = recent.flatMap((message, index) => message.role === "user" ? [{ id: "user-" + index, title: "Your message", text: message.content.slice(-4000), image: false, complete: message.content.length <= 4000 }] : []);
   const attached = messages.flatMap(message => message.role === "user" ? message.attachments ?? [] : []);
+  const latest = messages.findLast(message => message.role === "user");
+  const currentFiles = latest?.attachments ?? [];
+  const previousFiles = messages.findLast(message => message.role === "user" && message.attachments?.length)?.attachments ?? [];
+  const combine = allChangeDocuments(latest?.content ?? "");
   const found = retrieved.filter(row => row.kind === "document").flatMap(row => { const id = row.id.match(/^doc-[a-f0-9]{64}/)?.[0]; return id ? [id] : []; });
-  const ids = [...new Set([...found, ...documentIds, ...attached.flatMap(row => row.documentId ? [row.documentId] : [])])].reverse().slice(0, 6);
+  const candidates = [...new Set([...found, ...documentIds, ...attached.flatMap(row => row.documentId ? [row.documentId] : [])])].reverse();
   const query = "scenario option investment budget cost additional gross savings generation renovation kosten szenario investering besparing " + (recent.at(-1)?.content ?? "").slice(-1000);
   const db = openKnowledge();
   try {
+    const text = latest?.content.toLocaleLowerCase() ?? "";
+    const namedFiles = attached.filter(file => text.includes(file.name.toLocaleLowerCase()));
+    const namedIds = candidates.filter(id => { const doc = db.get(id); return doc?.kind === "document" && text.includes(doc.title.toLocaleLowerCase()); });
+    const selected = combine ? attached : currentFiles.length ? currentFiles : namedFiles.length ? namedFiles : namedIds.length ? [] : previousFiles;
+    const ids = (combine ? candidates : currentFiles.length || selected.length ? [...new Set(selected.flatMap(file => file.documentId ? [file.documentId] : []))] : namedIds.length ? namedIds : documentIds.length ? documentIds.slice(-1) : found.slice(0, 1)).slice(0, 6);
     let remaining = 44000 - sources.reduce((sum, row) => sum + row.text.length, 0);
     for (const id of ids) {
       const doc = db.get(id);
@@ -51,7 +65,7 @@ export function changeSources(messages: ChatInput[], retrieved: KnowledgeSource[
       sources.push({ id, title: doc.title, text, complete, image: /\.(?:png|jpe?g|webp)$/i.test(doc.title) });
       remaining -= text.length;
     }
-    for (const [index, attachment] of attached.filter(row => !row.documentId).slice(-3).entries()) {
+    for (const [index, attachment] of selected.filter(row => !row.documentId).slice(-3).entries()) {
       if (remaining < 1000) break;
       const text = attachment.text.slice(0, Math.min(12000, remaining)); remaining -= text.length;
       sources.push({ id: "attachment-" + index, title: attachment.name, text, image: /\.(?:png|jpe?g|webp)$/i.test(attachment.name), complete: !attachment.truncated && text.length === attachment.text.length });
