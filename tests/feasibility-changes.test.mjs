@@ -31,6 +31,15 @@ const options = changes => ({ fetcher: async () => reply(changes) });
 const add = title => ({ action: "addScenario", title, measures: "Assess roof insulation alongside the planned roof maintenance; verify the roof build-up first.", componentIds: ["roof"] });
 const save = (id, selected, headers) => POST(new Request("http://localhost/api/chat/changes", { method: "POST", headers, body: JSON.stringify({ id, selected }) }));
 
+test("scenario previews accept reasoning-prefixed JSON from a thinking model", async () => {
+  const preview = await proposeFeasibilityChanges({ ...model, thinking: true, thinkingControl: true }, user("Please draft a roof insulation scenario."), "feasibility-2", signal(), { fetcher: async (_, init) => {
+    assert.equal(JSON.parse(init.body).think, true);
+    return Response.json({ done: true, done_reason: "stop", message: { content: '<think>Private reasoning</think>' + JSON.stringify({ requested: true, changes: [add("Roof insulation")] }) } });
+  } });
+  assert.match(preview.id, /^study-change-/);
+  assert.equal(study().data.scenarios.length, 0, "preparation never saves without selection");
+});
+
 test("scenarios use the actual 1.3 inventory, remain previews and save only selected alternatives", async () => {
   const before = study(); let context;
   const preview = await proposeFeasibilityChanges(model, user("Kannst du selbst Szenarios aus 1.3 erstellen?"), "feasibility-2", signal(), { fetcher: async (_, init) => { const request = JSON.parse(init.body); context = JSON.parse(request.messages[1].content); assert.doesNotMatch(JSON.stringify(request.format), /\"baselineScope\"|\"baselineKwh\"/); assert.equal("baselineScope" in context.study, false); assert.equal("baselineKwh" in context.study, false); return reply([add("Roof insulation"), add("Maintenance baseline")]); } });

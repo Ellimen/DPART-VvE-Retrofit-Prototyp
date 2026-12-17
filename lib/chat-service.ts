@@ -11,6 +11,7 @@ import { ValidationError } from "./assessment-model.ts";
 import { responseInstruction } from "./chat-answer.ts";
 import { feasibilitySteps } from "../app/prototype.ts";
 import { feasibilityGuide } from "./feasibility-guide.ts";
+import { finalAnswer, thinkingOptions } from "./ollama-response.ts";
 import {
   jsonLines, maxChatUserChars, maxChatAnswerChars, maxChatContextChars, maxChatMessages,
   maxChatRequestBytes, maxChatAttachments, maxChatAttachmentNameChars, maxChatAttachmentTextChars,
@@ -61,6 +62,7 @@ const input = z.strictObject({
 });
 const system = [
   "You are Mr VvE, the renovation assistant inside the VvE workspace. Always answer in English by default, including when a user writes in German or Dutch. Switch language only if the user explicitly asks for another language. Use Markdown.",
+  "Your visible response must contain only the final answer for the user. Do not narrate internal deliberation, reproduce thinking markers or expose raw JSON field names. Explain saved information in ordinary language.",
   "Every building and renovation case in this application is in the Netherlands. Use Dutch VvE terminology, Dutch energy labels, Dutch rules and Dutch funding schemes regardless of the user's language. Prefer official Dutch sources such as RVO, Rijksoverheid and energielabel.nl. Do not recommend German programmes, German authorities or German energy-label definitions.",
   "Help with Dutch homeowners associations and renovation, explain the current screen and building fields, and use the retrieved workspace evidence below.",
   "For questions about my/available components or linking a scenario, consult Available building components and use only its exact recorded names and locations. A category such as Installations is not itself a selectable component. Never present generic examples (Heating system, HVAC, Boiler) as existing entries without evidence. If the inventory is complete and no suitable component exists, say so directly; if incomplete, do not claim absence. A General entry is not evidence of heating equipment and should not be recommended as a substitute just because it is available. Component links in 2.1.2 are optional: leave them empty or add the actual affected heating/installation component in 1.3 when known. The scenario control is Building components in scope (optional), a set of checkboxes, not an Applies to dropdown. Short questions like Which component? refer to the scenario discussed in this step conversation; acknowledge thanks without inventing a new instruction or reversing a supported finding.",
@@ -115,6 +117,11 @@ export function createChatHandlers(options: ChatOptions = {}) {
         if (error instanceof ChatBodyLimitError) return Response.json({ error: "The conversation is too large. Try a shorter message or fewer attachments." }, { status: 413, headers });
         return Response.json({ error: invalidChatMessage(error) }, { status: 400, headers });
       }
+      data.messages = data.messages.flatMap<z.infer<typeof message>>(entry => {
+        if (entry.role !== "assistant") return [entry];
+        const content = finalAnswer(entry.content);
+        return content.trim() ? [{ ...entry, content }] : [];
+      });
       signal.throwIfAborted();
       const model = await checkLocalModel(signal, settings());
       const lastQuestion = data.messages.at(-1)!.content;
@@ -153,9 +160,11 @@ export function createChatHandlers(options: ChatOptions = {}) {
         }
       }
       const responseStyle = responseInstruction(detail);
-      const modelMessages = data.messages.map((item, index) => messageForModel(index === data.messages.length - 1 && item.role === "user"
-        ? { ...item, content: (item.content.trim() || "Summarize the attached documents and answer using their contents.") + "\n\n" + responseStyle }
-        : item));
+      const modelMessages = data.messages.map((item, index) => {
+        return messageForModel(index === data.messages.length - 1 && item.role === "user"
+          ? { ...item, content: (item.content.trim() || "Summarize the attached documents and answer using their contents.") + "\n\n" + responseStyle }
+          : item);
+      });
       const prompt = system        + "\nComplete application guide and workflow: " + JSON.stringify(appGuide)
         + (stepTask ? "\nThis is the separate step-guidance conversation. Its history belongs only to this step, not the general VvE chat. Interpret short follow-ups such as 'how?', 'what does that mean?' or 'what do I need?' in relation to the CURRENT STEP TASK below. The current task takes precedence over older tasks discussed in this conversation. Explain the immediate next action using the relevant saved or explicitly unsaved data. Do not divert to an old chat topic or assign work from later stages.\nCURRENT STEP TASK: " + JSON.stringify(stepTask) : "")
         + "\nCurrent screen (user interface context): " + JSON.stringify(data.context ?? { view: "chat" })
@@ -165,15 +174,16 @@ export function createChatHandlers(options: ChatOptions = {}) {
         + "\nCurrent response style, overriding the verbosity of earlier assistant messages:\n" + responseStyle;
       const boundedMessages = boundedModelHistory(modelMessages, Math.max(1500, 90000 - prompt.length));
       if (boundedMessages.length < modelMessages.length || boundedMessages.some((message, index) => message.content !== modelMessages[modelMessages.length - boundedMessages.length + index].content)) notices.push("Earlier conversation text was shortened for this answer; your attached documents remain searchable.");
+      const bufferAnswer = model.thinking && model.thinkingControl !== false;
       upstream = changeReview ? new Response(JSON.stringify({ message: { content: "Review the proposed changes below, then choose **Save selected changes** to apply them." }, done: true, done_reason: "stop" }) + "\n") : await (options.fetcher ?? fetch)(model.baseUrl + "/api/chat", { method: "POST", redirect: "error", headers: { "Content-Type": "application/json" }, signal,
-        body: JSON.stringify({ model: model.model, stream: true, ...(model.thinking ? { think: false } : {}), keep_alive: "5m", options: { num_ctx: 32768, num_predict: detail === "detailed" ? 2048 : 1024 }, messages: [{ role: "system", content: prompt }, ...boundedMessages] }),
+        body: JSON.stringify({ model: model.model, stream: true, ...thinkingOptions(model), keep_alive: "5m", options: { num_ctx: 32768, num_predict: bufferAnswer ? 8192 : detail === "detailed" ? 2048 : 1024 }, messages: [{ role: "system", content: prompt }, ...boundedMessages] }),
       });
       if (!upstream.ok || !upstream.body) throw new Error("Provider unavailable");
       const source = upstream.body;
       const encoder = new TextEncoder();
       const stream = new ReadableStream<Uint8Array>({
         async start(output) {
-          let chars = 0, finished = false, cancelled = false;
+          let chars = 0, finished = false, cancelled = false, buffered = "";
           const closeForAbort = () => { cancelled = request.signal.aborted || controller.signal.aborted; };
           signal.addEventListener("abort", closeForAbort, { once: true });
           const emit = (event: ChatEvent) => output.enqueue(encoder.encode(JSON.stringify(event) + "\n"));
@@ -185,7 +195,10 @@ export function createChatHandlers(options: ChatOptions = {}) {
               if (chunk.done && chunk.done_reason && !["stop", "length"].includes(chunk.done_reason)) throw new Error("Incomplete response");
               const text = chunk.message?.content;
               if (text !== undefined && typeof text !== "string") throw new Error("Invalid response text");
-              if (text) {
+              if (text && bufferAnswer) {
+                buffered += text;
+                if (buffered.length > maxChatAnswerChars * 4) throw new Error("Response too large");
+              } else if (text) {
                 const delta = text.slice(0, maxChatAnswerChars - chars);
                 if (delta) {
                   chars += delta.length;
@@ -196,6 +209,15 @@ export function createChatHandlers(options: ChatOptions = {}) {
                 emit({ type: "done", model: model.model, truncated: chars >= maxChatAnswerChars || chunk.done_reason === "length", sources: changeReview ? [] : sources, notice: notices.join(" "), ...(changeReview ? { changeId: changeReview.id } : {}) }); finished = true; break;
               }
               if (chunk.done === true) {
+                if (bufferAnswer) {
+                  const answer = finalAnswer(buffered);
+                  const delta = answer.slice(0, maxChatAnswerChars);
+                  chars = delta.length;
+                  if (delta) emit({ type: "delta", text: delta });
+                  if (answer.length >= maxChatAnswerChars) {
+                    emit({ type: "done", model: model.model, truncated: true, sources: changeReview ? [] : sources, notice: notices.join(" "), ...(changeReview ? { changeId: changeReview.id } : {}) }); finished = true; break;
+                  }
+                }
                 if (!chars || chunk.done_reason && !["stop", "length"].includes(chunk.done_reason)) throw new Error("Empty or incomplete response");
                 if (chunk.done_reason !== "length") {
                   try { if (!stepMode) await (options.remember ?? rememberUserDetails)(model, lastQuestion, signal, options); }

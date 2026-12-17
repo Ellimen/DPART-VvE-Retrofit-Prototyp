@@ -18,17 +18,20 @@ export function statedEnergyLabel(recent: ChatInput[]): { value: string; source:
   const message = recent[index];
   if (!message || message.role !== "user" || message.content.length > 500 || message.attachments?.length) return null;
   const quote = message.content.trim();
-  if (/\?/.test(quote) && !edit.test(quote) || /^(?:do i|do we|can i|can we|habe ich|haben wir|heb ik)\b/i.test(quote)) return null;
+  // Interpret this common typo only in an explicit label-change request.
+  const intent = quote.replace(/\bcage(?=\s+(?:(?:the|my|our)\s+)?energy\s+label\b)/gi, "change");
+  if (/\?/.test(quote) && !edit.test(intent) || /^(?:do i|do we|can i|can we|habe ich|haben wir|heb ik)\b/i.test(quote)) return null;
   if (uncertain.test(quote) || /\b(?:not|nicht|kein\w*|geen)\b/i.test(quote)) return null;
-  // Uppercase bare letters avoid mistaking the English article "a" for label A.
-  const matches = [...quote.matchAll(/(?<![\p{L}\p{N}+])(?:[Aa]\+{1,4}|[A-G])(?![\p{L}\p{N}+])/gu)];
+  // Lowercase "a" needs a clear value position to avoid treating an article as A.
+  const labelText = quote.replace(/(\b(?:to|is|ist|auf|naar|op)\s+)([a-g])(?=\+|[.!?,;:]|\s*$)/gi, (_, prefix: string, value: string) => prefix + value.toUpperCase());
+  const matches = [...labelText.matchAll(/(?<![\p{L}\p{N}+])(?:[Aa]\+{1,4}|[A-Gb-g])(?![\p{L}\p{N}+])/gu)];
   const values = [...new Set(matches.map(match => match[0].toUpperCase()))];
   if (values.length !== 1 || !energyLabels.some(label => label === values[0])) return null;
   const context = [...recent.slice(Math.max(0, index - 2), index), ...(confirming ? recent.slice(index + 1) : [])].map(item => item.content).join(" ");
   const hasTopic = topic.test(quote) || topic.test(context);
   if (!hasTopic) return null;
   const bare = quote.replace(matches[0][0], "").replace(/[\s.!:;()😊🙂👍]+/gu, "") === "";
-  if (!(statement.test(quote) || bare || topic.test(quote) && edit.test(quote))) return null;
+  if (!(statement.test(quote) || bare || topic.test(quote) && edit.test(intent))) return null;
   // A combined edit must go through the general planner so no other field is lost.
   if (/\b(?:and|und|en)\b/i.test(quote) || /\d/.test(quote)) return null;
   return { value: values[0], source: "user-" + index, quote };
