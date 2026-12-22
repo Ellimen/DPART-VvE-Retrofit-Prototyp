@@ -1,5 +1,6 @@
+import { projectDatabasePath } from "./project-db.ts";
 import { mkdirSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { buildingId, emptyAssessment, newAssessment, type Assessment } from "./assessment-model.ts";
 import { type MjopAvailability, ValidationError } from "./assessment-model.ts";
@@ -9,7 +10,7 @@ export class RevisionConflict extends Error {}
 
 // SQLite rows contain ordinary typed columns, including individual extra properties.
 // JSON is used only for HTTP transport, never as the database storage model.
-export function openAssessmentDatabase(path = process.env.VVE_DATABASE_PATH ?? join(process.cwd(), "data", "vve.sqlite")) {
+export function openAssessmentDatabase(path = projectDatabasePath()) {
   if (path !== ":memory:") mkdirSync(dirname(resolve(path)), { recursive: true });
   const db = new DatabaseSync(path);
   db.exec("CREATE TABLE IF NOT EXISTS workflow_completion (step TEXT PRIMARY KEY, revision INTEGER NOT NULL) STRICT");
@@ -142,8 +143,7 @@ export function openAssessmentDatabase(path = process.env.VVE_DATABASE_PATH ?? j
     return answer;
   }
   function completion() {
-    const saved = read();
-    return db.prepare("SELECT revision FROM workflow_completion WHERE step='1.3'").get()?.revision === saved.building.revision;
+    return Boolean(db.prepare("SELECT 1 FROM workflow_completion w JOIN buildings b ON b.revision = w.revision WHERE w.step = '1.3' AND b.id = ?").get(buildingId));
   }
   function setCompletion(revision: number, complete: boolean) {
     db.exec("BEGIN IMMEDIATE");

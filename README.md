@@ -34,7 +34,7 @@ Keep Ollama running, then start the application:
 npm run dev
 ```
 
-Open **[http://localhost:3000](http://localhost:3000)**. Start with **Project workflow → 1.3 Assess the building**, then continue to **2.1 Study feasibility**. Save form changes before reloading the page.
+Open **[http://localhost:3000](http://localhost:3000)**. On **Dashboard**, rename the existing project or select **New project**. Open a project’s workflow or chat from its card. The project selector in the header lets you switch projects. Each tab can work on a different project. Start with **Project workflow → 1.3 Assess the building**, then continue to **2.1 Study feasibility**. Save form changes before reloading the page.
 
 If Ollama is not already running as an app or service, run `ollama serve` in another terminal. Restart the Next.js server after changing `.env.local`. If port 3000 is occupied, use `npm run dev -- --port 3001`.
 
@@ -47,11 +47,15 @@ npm start
 
 ## Data and checks
 
-The app creates `data/vve.sqlite` automatically. Project data, extracted document text, images and AI change proposals are stored there; chat histories and display settings are saved in the browser. Use **Dashboard → Demo tools → Reset demo** to clear the workspace. Back up the database before resetting it.
+The app keeps the original project and project list in `data/vve.sqlite` and additional projects in `data/vve.sqlite.projects/`. Existing installations keep their building and chats. Each project has its own workflow, extracted documents, images and AI change proposals. Chat histories are separate per project and browser. Display and suggestion preferences apply to the browser.
+
+After completing 2.1, download the editable Word decision brief from the study overview or step 2.1.5.
+
+Stop the application and back up the entire `data/` directory before a reset or migration. **Dashboard → Demo tools → Reset demo** clears the active project. Resetting the original project also clears this browser’s preferences.
 
 ```bash
 npm test
 npm run typecheck
 ```
 
-For setup problems, use the [AI guide](docs/AI.md#troubleshooting). The [architecture diagram](docs/ARCHITECTURE.md) shows the application, local AI and storage connections. This research prototype uses one shared workspace per server and should be run privately.
+For setup problems, use the [AI guide](docs/AI.md#troubleshooting). The [architecture diagram](docs/ARCHITECTURE.md) shows the application, local AI and storage connections. Everyone with access to this server can open all projects. Run this research prototype privately.

@@ -1,3 +1,4 @@
+import { MoreInformation } from "./more-information";
 import type { Assessment, Maintenance } from "../lib/assessment-model";
 import { maintenanceReferenceYear, plannedMaintenanceCosts, scenarioMaintenanceCosts } from "../lib/scenario-maintenance";
 import { Icon } from "./icons";
@@ -6,7 +7,7 @@ import { buildingReviewHref } from "../lib/building-review-navigation";
 const money = (amount: number | null) => amount === null ? "Unknown" : new Intl.NumberFormat("en-GB", { style: "currency", currency: "EUR", minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(amount);
 
 function MaintenanceRows({ rows, detailed }: { rows: Maintenance[]; detailed: boolean }) {
-  return <ul className="maintenance-cost-rows">{rows.map(row => <li key={row.id}><div><a className="maintenance-record-link" href={buildingReviewHref(row.componentId, row.id)} title="Open this maintenance entry in 2.1.1">{row.action || "Unnamed maintenance work"}</a>{detailed && row.source && <details className="summary-source"><summary>Source</summary><p>{row.source}</p></details>}</div><span>{row.year ?? "Year unknown"}</span><span>{money(row.cost)}</span></li>)}</ul>;
+  return <ul className="maintenance-cost-rows">{rows.map(row => <li key={row.id}><div><a className="maintenance-record-link" href={buildingReviewHref(row.componentId, row.id)} title="Open this maintenance entry in 2.1.1">{row.action || "Unnamed maintenance work"}</a>{row.source && <MoreInformation className="summary-source" title="Source" preload={detailed}><p>{row.source}</p></MoreInformation>}</div><span>{row.year ?? "Year unknown"}</span><span>{money(row.cost)}</span></li>)}</ul>;
 }
 
 function MaintenanceFilter({ active, onToggle }: { active: boolean; onToggle: () => void }) {
@@ -35,7 +36,7 @@ export function ScenarioMaintenanceCosts({ building, componentIds, detailed, upc
     {costs.count > 0 && <>
       {unassigned && <p className="muted"><a href="#unassigned-maintenance-costs">Whole-building and unassigned work</a> is shown separately and is not included in these component totals.</p>}
       <p className="maintenance-cost-hint">{costBasis === "Additional investment" ? "Use this as a reference when estimating additional investment. Check which planned work this scenario would actually replace." : "Compare planned maintenance with the scenario budget. These costs are not automatically deducted."}</p>
-      {detailed && <p className="muted">Only recorded entries are shown, without projecting repeat cycles or adjusting prices. Maintenance totals are not automatically deducted from renovation estimates; timing and scope must match.</p>}
+      <details><summary>How totals are calculated</summary><p className="muted">Only recorded entries are shown, without projecting repeat cycles or adjusting prices. Maintenance totals are not automatically deducted from renovation estimates; timing and scope must match.</p></details>
     </>}
   </div></details>;
 }

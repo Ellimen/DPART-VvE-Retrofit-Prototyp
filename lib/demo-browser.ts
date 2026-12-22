@@ -1,3 +1,4 @@
+import { originalProject, projectKey, projectApiUrl } from "./project.ts";
 import { chatStorageKey } from "./chat-model.ts";
 import { themeStorageKey } from "./theme.ts";
 import { onboardingStorageKey } from "./onboarding.ts";
@@ -13,18 +14,19 @@ export function reloadAfterDemoReset(location: Pick<Location, "hash" | "reload">
   location.reload();
 }
 
-export function clearDemoBrowserData(storage: Storage) {
+export function clearDemoBrowserData(storage: Storage, id = originalProject) {
+  const chat = projectKey(id, chatStorageKey);
   const keys = Array.from({ length: storage.length }, (_, index) => storage.key(index));
-  for (const key of keys) if (key === projectStorageKey || key === themeStorageKey || key === onboardingStorageKey || key === chatStorageKey || key?.startsWith(chatStorageKey + "-step-")) storage.removeItem(key);
+  for (const key of keys) if ((id === originalProject && (key === projectStorageKey || key === themeStorageKey || key === onboardingStorageKey)) || key === chat || key?.startsWith(chat + "-step-")) storage.removeItem(key);
 }
 
-export async function resetDemoFromBrowser(fetcher: typeof fetch, storage: Storage) {
-  const response = await fetcher("/api/demo-reset", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ confirmation: "RESET" }) });
+export async function resetDemoFromBrowser(fetcher: typeof fetch, storage: Storage, id = originalProject) {
+  const response = await fetcher(id === originalProject ? "/api/demo-reset" : projectApiUrl(id, "/api/demo-reset"), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ confirmation: "RESET" }) });
   const result = await response.json();
   if (!response.ok || result.reset !== true) throw new Error(result.error || "Could not reset the demo. Try again.");
   try {
-    clearDemoBrowserData(storage);
-    storage.setItem(demoResetStorageKey, crypto.randomUUID());
+    clearDemoBrowserData(storage, id);
+    storage.setItem(projectKey(id, demoResetStorageKey), crypto.randomUUID());
   } catch {
     throw new Error("Saved demo data was deleted, but this browser's chats and settings could not be cleared. Allow browser storage and try Reset demo again.");
   }

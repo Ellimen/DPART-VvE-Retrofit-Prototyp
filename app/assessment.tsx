@@ -46,7 +46,7 @@ export function ConditionScoreField({ value, onChange, onHelp, detailed = true }
       <option className="rating-tone-unknown" value="">Unknown</option>
       {conditionLabels.map((_, index) => <option className={"rating-tone-" + conditionTone(index + 1)} key={index + 1} value={index + 1}>{conditionDescription(index + 1)}</option>)}
     </select></Field>
-    {detailed && <p id={helpId} className="muted">1 is excellent; 6 is very poor. Use an inspection score, or leave this Unknown. Keep ratings from another scale in Notes.</p>}
+    <details className="step-about"><summary>Condition scale</summary><p id={helpId} className="muted">1 is excellent and 6 is very poor. Use an inspection score, or leave this Unknown. Keep ratings from another scale in Notes.</p></details>
   </div>;
 }
 function Select<T extends string>({ label, value, options, onChange, onHelp }: { label: string; value: T; options: readonly T[]; onChange: (value: T) => void; onHelp?: () => void }) {
@@ -111,6 +111,8 @@ export function BuildingAssessment({ detail = "compact", assistant, onAskField }
   const detailed = detail === "detailed";
   const { draft, setDraft, record, loading, saving, error, dirty, save, reload, discard, assessmentComplete, completeAssessment } = useAssessment();
   const [tab, setTab] = useState<Tab>("Building");
+  const [listOpen, setListOpen] = useState(true);
+  const [groupsOpen, setGroupsOpen] = useState(true);
   const [componentFilter, setComponentFilter] = useState<GroupFilter>("all");
   const [maintenanceFilter, setMaintenanceFilter] = useState<GroupFilter>("all");
   const [componentSort, setComponentSort] = useState<ComponentSort>("default");
@@ -128,7 +130,9 @@ export function BuildingAssessment({ detail = "compact", assistant, onAskField }
     root.scrollIntoView({ block: "center", behavior: "instant" });
   }, [navigation]);
   function openCheck(target: AssessmentTarget) {
+    setListOpen(true);
     setTab(target.section);
+    setGroupsOpen(true);
     setNewEntryId(null);
     if (target.section === "Components") setComponentFilter("all");
     setNavigation(current => ({ target, token: (current?.token ?? 0) + 1 }));
@@ -147,6 +151,7 @@ export function BuildingAssessment({ detail = "compact", assistant, onAskField }
   }
   function add<K extends "components" | "maintenance" | "energy" | "notes" | "properties">(key: K, row: Assessment[K][number]) {
     if (assessmentComplete) return;
+    setListOpen(true);
     setNewEntryId(row.id);
     setDraft((current) => current && ({ ...current, [key]: [...current[key], row] }));
   }
@@ -180,7 +185,7 @@ export function BuildingAssessment({ detail = "compact", assistant, onAskField }
   const renderToolbar = (id: string) => b ? <div className="assessment-toolbar card task-toolbar" id={id} tabIndex={-1}><a className="secondary task-back" href="#workflow"><Icon name="arrowLeft" />Back to project workflow</a><div className="assessment-buttons"><button type="submit" form="building-assessment-form" className="primary action-save" disabled={assessmentComplete || saving || !dirty}><Icon name="save" />Save building data</button>{dirty && <button className="secondary action-danger" type="button" disabled={saving} onClick={discard}>Discard edits</button>}<button type="button" className={assessmentComplete ? "primary action-danger" : "primary action-save"} disabled={saving || dirty || (!assessmentComplete && !ready)} onClick={() => void completeAssessment(!assessmentComplete)}>{assessmentComplete ? "Reopen 1.3" : "Complete 1.3"}</button></div></div> : null;
   return (
     <section id="assessment" className="view phase-view" data-phase="1" aria-labelledby="assessment-title">
-      <div className="step-context"><div className="phase-context"><Icon name="building" /><span>Phase 1 · Onboarding</span></div><p className="eyebrow">1.3 · BUILDING RECORD</p></div>
+      <div className="step-context"><a className="phase-context" href="#workflow" title="Back to project workflow"><Icon name="arrowLeft" /><span>Phase 1 · Onboarding</span></a><p className="eyebrow">1.3 · BUILDING RECORD</p></div>
       <div className="view-heading"><div><h1 id="assessment-title" tabIndex={-1}>Assess the building</h1><p className="subtitle">Record the building’s condition, maintenance and energy use. Step 2.1.1 uses your saved information.</p></div></div>
       {draft && b && !loading && renderToolbar("building-record-tools")}
       {typeof assistant === "function" ? assistant(<AssessmentCompletion checks={checks} complete={assessmentComplete} dirty={dirty} saving={saving} onOpen={openCheck} />) : <>{assistant}<AssessmentCompletion checks={checks} complete={assessmentComplete} dirty={dirty} saving={saving} onOpen={openCheck} /></>}
@@ -189,19 +194,21 @@ export function BuildingAssessment({ detail = "compact", assistant, onAskField }
       {error && <div className="card form-error" role="alert"><p>{error}</p><button className={draft ? "secondary action-danger" : "secondary"} type="button" onClick={() => void reload()}>{draft ? "Reload saved record and discard edits" : "Try loading again"}</button></div>}
       {draft && !loading && !assessmentComplete && <MjopImport detail={detail} onApplied={() => { setTab("Building"); requestAnimationFrame(() => { document.getElementById("building-record-tools")?.focus(); document.getElementById("building-record-tools")?.scrollIntoView({ block: "start" }); }); }} />}
       {assessmentComplete && <p className="task-readonly-note" role="status">This step is completed. Choose Reopen 1.3 above to edit the building data.</p>}
-      {draft && b && !loading && <TaskEditScope readOnly={assessmentComplete}><form id="building-assessment-form" className="assessment-form" onInvalidCapture={(event) => { const parent = (event.target as HTMLElement).closest("details"); if (parent) parent.open = true; }} onSubmit={(event) => { event.preventDefault(); if (!assessmentComplete) void save(); }}>
+      {draft && b && !loading && <TaskEditScope readOnly={assessmentComplete}><form id="building-assessment-form" className="assessment-form" onInvalidCapture={(event) => { setListOpen(true); const parent = (event.target as HTMLElement).closest("details"); if (parent) parent.open = true; }} onSubmit={(event) => { event.preventDefault(); if (!assessmentComplete) void save(); }}>
         <fieldset className="assessment-editable" disabled={saving}><legend className="sr-only">Building assessment</legend>
         <div className="assessment-layout">
           <nav className="assessment-tabs" aria-label="Building assessment sections">{tabs.map((name) => {
             const count = name === "Building" ? undefined : name === "Notes" ? visibleNotes.notes.length : name === "Extra properties" ? extraProperties.length : draft[name === "Components" ? "components" : name === "Maintenance" ? "maintenance" : "energy"].length;
-            return <Fragment key={name}><button type="button" className={tab === name ? "secondary selected" : "secondary"} aria-current={tab === name ? "true" : undefined} onClick={() => { setNewEntryId(null); setTab(name); if (name === "Components") setComponentFilter("all"); if (name === "Maintenance") setMaintenanceFilter("all"); }}><Icon name={sectionIcons[name]} /><span>{name}</span>{count !== undefined && <span className="count-badge">{count}</span>}</button>
-              {tab === name && name === "Components" && <GroupNavigation section="Components" selected={componentFilter} total={draft.components.length} counts={groupCounts(draft.components, componentGroup)} onSelect={group => { setNewEntryId(null); setComponentFilter(group); }} />}
-              {tab === name && name === "Maintenance" && <GroupNavigation section="Maintenance" selected={maintenanceFilter} total={draft.maintenance.length} counts={groupCounts(draft.maintenance, row => maintenanceGroup(row, draft.components))} onSelect={group => { setNewEntryId(null); setMaintenanceFilter(group); }} />}
+            const grouped = name === "Components" || name === "Maintenance";
+            return <Fragment key={name}><button type="button" aria-expanded={grouped ? tab === name && groupsOpen : undefined} className={tab === name ? "secondary selected" : "secondary"} aria-current={tab === name ? "true" : undefined} onClick={() => {
+              if (grouped && tab === name) { setGroupsOpen(open => !open); return; }
+              setGroupsOpen(true); setListOpen(true); setNewEntryId(null); setTab(name); if (name === "Components") setComponentFilter("all"); if (name === "Maintenance") setMaintenanceFilter("all"); }}><Icon name={sectionIcons[name]} /><span>{name}</span>{count !== undefined && <span className="count-badge">{count}</span>}{grouped && <Icon name="chevron" className="group-toggle" />}</button>
+              {groupsOpen && tab === name && name === "Components" && <GroupNavigation section="Components" selected={componentFilter} total={draft.components.length} counts={groupCounts(draft.components, componentGroup)} onSelect={group => { setListOpen(true); setNewEntryId(null); setComponentFilter(group); }} />}
+              {groupsOpen && tab === name && name === "Maintenance" && <GroupNavigation section="Maintenance" selected={maintenanceFilter} total={draft.maintenance.length} counts={groupCounts(draft.maintenance, row => maintenanceGroup(row, draft.components))} onSelect={group => { setListOpen(true); setNewEntryId(null); setMaintenanceFilter(group); }} />}
             </Fragment>;
-          })}<p className="muted assessment-nav-hint">{(detailed ? "Detailed view" : "Quick view") + " · open an entry to " + (assessmentComplete ? "view" : "edit")}</p></nav>
+          })}</nav>
           <section className="card assessment-panel" aria-labelledby="assessment-panel-title">
-            <h2 id="assessment-panel-title" className="section-title"><Icon name={activeGroupLabel ? buildingGroupIcons[activeGroup] : sectionIcons[tab]} />{tab}{activeGroupLabel && <span className="assessment-group-title">/ {activeGroupLabel}</span>}</h2>
-            {detailed && <p className="muted">{assessmentComplete ? "Open an entry to view the saved details and sources." : tab === "Building" ? "Start with the building details. Add assessment and source information below." : "Open an entry to edit its details and sources. Leave unknown values empty."}</p>}
+            <h2 id="assessment-panel-title" className="section-title"><Icon name={activeGroupLabel ? buildingGroupIcons[activeGroup] : sectionIcons[tab]} />{tab}{activeGroupLabel && <span className="assessment-group-title">/ {activeGroupLabel}</span>}{(tab === "Components" || tab === "Maintenance") && <button className="quiet list-disclosure" type="button" aria-expanded={listOpen} onClick={() => setListOpen(!listOpen)}>{listOpen ? "Collapse list" : "Show list"}<Icon name="chevron" /></button>}</h2>
             {tab === "Building" && <>
               <div className="assessment-fields building-identity" id="assessment-building-identity">
                 <Text label="Name" value={b.name} onChange={(name) => updateBuilding({ name })} />
@@ -225,7 +232,7 @@ export function BuildingAssessment({ detail = "compact", assistant, onAskField }
               </details>}
             </>}
             {tab === "Components" && <>
-              <RecordList key={"components-" + detail + componentFilter + navigation?.token} initialRowId={newEntryId ?? navigation?.target.rowId} rows={components} detailed={detailed} label="Components" alwaysSearch toolbar={sortControl("Components")} describe={componentSearchText}>{(r) => <Entry id={"assessment-component-" + r.id} key={r.id + detail} title={r.name || "New component"} summary={<><span className="component-meta">{[buildingGroups.find(group => group.id === componentGroup(r))!.label, r.location].filter(Boolean).join(" · ")}</span>{" "}<ConditionBadge value={r.condition} inline /></>} icon={buildingGroupIcons[componentGroup(r)]} detailed={detailed} isNew={r.id === newEntryId} onRemove={() => remove("components", r.id)}>
+              <div hidden={!listOpen}><RecordList key={"components-" + detail + componentFilter + navigation?.token} initialRowId={newEntryId ?? navigation?.target.rowId} rows={components} detailed={detailed} label="Components" alwaysSearch toolbar={sortControl("Components")} describe={componentSearchText}>{(r) => <Entry id={"assessment-component-" + r.id} key={r.id + detail} title={r.name || "New component"} summary={<><span className="component-meta">{[buildingGroups.find(group => group.id === componentGroup(r))!.label, r.location].filter(Boolean).join(" · ")}</span>{" "}<ConditionBadge value={r.condition} inline /></>} icon={buildingGroupIcons[componentGroup(r)]} detailed={detailed} isNew={r.id === newEntryId} onRemove={() => remove("components", r.id)}>
                 <Text label="Component name" value={r.name} required onChange={(name) => updateRow("components", r.id, { name })} />
                 <CategoryField value={r.group} automatic={componentGroup({ ...r, group: undefined })} onChange={group => updateRow("components", r.id, group ? withComponentCategory(r, group) : { group: undefined })} onAsk={onAskField} />
                 <Text label="Location" value={r.location} onChange={(location) => updateRow("components", r.id, { location })} />
@@ -237,21 +244,21 @@ export function BuildingAssessment({ detail = "compact", assistant, onAskField }
                 <Text label="Source reference" value={r.source} onChange={(source) => updateRow("components", r.id, { source })} />
                 <div className="field-wide"><Text label="Open checks and notes" multiline value={r.notes} onChange={(notes) => updateRow("components", r.id, { notes })} /></div>
                 </OptionalFields>
-              </Entry>}</RecordList>
+              </Entry>}</RecordList></div>
               {!components.length && <p>{componentFilter === "all" ? "No components recorded yet." : "No components in this group. Choose All to see every component."}</p>}
               <button id="assessment-component-add" type="button" className="secondary" disabled={assessmentComplete || draft.components.length >= assessmentRecordLimits.components} onClick={() => add("components", newComponentInGroup(componentFilter, crypto.randomUUID()))}>Add component</button>
-              {detailed && <p className="muted section-help">Add a separate entry for each roof, façade section or installation. Removing a component keeps its related notes and maintenance under the whole building.</p>}
+              <details className="step-about"><summary>How to record components</summary><p className="muted section-help">Add a separate entry for each roof, façade section or installation. Removing a component keeps its related notes and maintenance under the whole building.</p></details>
             </>}
             {tab === "Maintenance" && <>
-              <RecordList key={"maintenance-" + detail + maintenanceFilter} initialRowId={newEntryId ?? undefined} rows={maintenance} detailed={detailed} label="Maintenance" alwaysSearch toolbar={sortControl("Maintenance")} describe={r => maintenanceSearchText(r, draft.components)}>{(r) => <Entry id={"assessment-maintenance-" + r.id} key={r.id + detail} title={r.action || "New maintenance item"} summary={["Applies to: " + (draft.components.find(component => component.id === r.componentId)?.name || "Whole building / unassigned"), r.year ?? "Year unknown", r.cost === null ? "Cost unknown" : euros.format(r.cost)].join(" · ")} icon={buildingGroupIcons[maintenanceGroup(r, draft.components)]} detailed={detailed} isNew={r.id === newEntryId} onRemove={() => remove("maintenance", r.id)}>
+              <div hidden={!listOpen}><RecordList key={"maintenance-" + detail + maintenanceFilter} initialRowId={newEntryId ?? undefined} rows={maintenance} detailed={detailed} label="Maintenance" alwaysSearch toolbar={sortControl("Maintenance")} describe={r => maintenanceSearchText(r, draft.components)}>{(r) => <Entry id={"assessment-maintenance-" + r.id} key={r.id + detail} title={r.action || "New maintenance item"} summary={["Applies to: " + (draft.components.find(component => component.id === r.componentId)?.name || "Whole building / unassigned"), r.year ?? "Year unknown", r.cost === null ? "Cost unknown" : euros.format(r.cost)].join(" · ")} icon={buildingGroupIcons[maintenanceGroup(r, draft.components)]} detailed={detailed} isNew={r.id === newEntryId} onRemove={() => remove("maintenance", r.id)}>
                 <MaintenanceFields item={r} components={draft.components} onAsk={onAskField} onChange={item => updateRow("maintenance", r.id, item)} />
-              </Entry>}</RecordList>
+              </Entry>}</RecordList></div>
               {!maintenance.length && <p>{maintenanceFilter === "all" ? "No maintenance items recorded yet." : "No maintenance items in this group. Choose All to see every item."}</p>}
               <button type="button" className="secondary" disabled={assessmentComplete || draft.maintenance.length >= assessmentRecordLimits.maintenance} onClick={() => add("maintenance", newMaintenanceInGroup(maintenanceFilter, crypto.randomUUID()))}>Add maintenance item</button>
             </>}
             {tab === "Energy" && <>
               <div className="assessment-fields"><EnergyLabelField assessment={draft} onChange={updateEnergyLabel} onReviewIndividual={() => setTab("Extra properties")} onAsk={onAskField} /></div>
-              {detailed && <p className="muted">For 1.3, complete at least one consumption record with its start and end dates and scope. Sources are optional. An energy label or advice text is separate from consumption.</p>}
+              <details className="step-about"><summary>What counts as an energy record?</summary><p className="muted">For 1.3, complete at least one consumption record with its start and end dates and scope. Sources are optional. An energy label or advice text is separate from consumption.</p></details>
               <RecordList key={"energy-" + detail + navigation?.token} initialRowId={navigation?.target.rowId} rows={draft.energy} detailed={detailed} label="Energy" describe={(r) => [r.carrier,r.scope,r.periodStart,r.periodEnd].join(" ")}>{(r) => <Entry id={"assessment-energy-" + r.id} key={r.id + detail} title={r.carrier + " · " + r.scope} summary={(r.amount === null ? "Consumption unknown" : r.amount + " " + r.unit) + " · " + (r.periodStart || "Period unknown")} icon={sectionIcons["Energy"]} detailed={detailed} isNew={r.id === newEntryId} onRemove={() => remove("energy", r.id)}>
                 <Select label="Energy carrier" value={r.carrier} options={energyCarriers} onChange={(carrier) => updateRow("energy", r.id, { carrier, unit: r.unit === "m³" && carrier !== "Gas" ? "kWh" : r.unit })} />
                 <Select label="Consumption scope" value={r.scope} options={energyScopes} onChange={(scope) => updateRow("energy", r.id, { scope })} />
@@ -272,7 +279,7 @@ export function BuildingAssessment({ detail = "compact", assistant, onAskField }
               </div></details>
             </>}
             {tab === "Notes" && <>
-              {detailed && <p>Record access restrictions, unusual details and questions that need an answer.</p>}
+              <details className="step-about"><summary>What to include</summary><p>Record access restrictions, unusual details and questions that need an answer.</p></details>
               <RecordList key={"notes-" + detail} rows={visibleNotes.notes} detailed={detailed} label="Notes" describe={(r) => r.text}>{(r) => <Entry key={r.id + detail} title={r.text || "New note"} summary={draft.components.find((c) => c.id === r.componentId)?.name || "Whole building"} icon={sectionIcons["Notes"]} detailed={detailed} isNew={r.id === newEntryId} onRemove={() => remove("notes", r.id)}>
                 <ComponentSelect onAsk={onAskField} value={r.componentId} components={draft.components} onChange={(componentId) => updateRow("notes", r.id, { componentId })} />
                 <div className="field-wide"><Text label="Note" multiline required value={r.text} onChange={(text) => updateRow("notes", r.id, { text })} /></div>
@@ -284,7 +291,7 @@ export function BuildingAssessment({ detail = "compact", assistant, onAskField }
               <button type="button" className="secondary" disabled={assessmentComplete || draft.notes.length >= assessmentRecordLimits.notes} onClick={() => add("notes", { id: crypto.randomUUID(), componentId: "", text: "", source: "" } satisfies BuildingNote)}>Add note</button>
             </>}
             {tab === "Extra properties" && <>
-              {detailed && <p>Add a building-specific fact, such as a courtyard width or a special roof access arrangement.</p>}
+              <details className="step-about"><summary>Which properties can I add?</summary><p>Add a building-specific fact, such as a courtyard width or a special roof access arrangement.</p></details>
               <RecordList key={"properties-" + detail} rows={extraProperties} detailed={detailed} label="Extra properties" describe={(r) => [r.name,r.valueText,r.valueNumber,r.unit].join(" ")}>{(r) => <Entry key={r.id + detail} title={r.name || "New extra property"} summary={isEnergyRatingName(r.name) ? <><EnergyLabelBadge value={r.valueText ?? r.valueNumber} />{r.unit && " " + r.unit}</> : String(r.valueNumber ?? r.valueText ?? "Value unknown") + (r.unit ? " " + r.unit : "")} icon={sectionIcons["Extra properties"]} detailed={detailed} isNew={r.id === newEntryId} onRemove={() => remove("properties", r.id)}>
                 <Text label="Property name" value={r.name} required onChange={(name) => updateRow("properties", r.id, { name })} />
                 <ComponentSelect onAsk={onAskField} value={r.componentId} components={draft.components} onChange={(componentId) => updateRow("properties", r.id, { componentId })} />

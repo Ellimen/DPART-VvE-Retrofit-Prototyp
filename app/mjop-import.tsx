@@ -1,5 +1,7 @@
 "use client";
 
+import { MoreInformation } from "./more-information";
+import { useProject } from "./project-context";
 import { useEffect, useRef, useState } from "react";
 import { applyMjopImport, importCandidates } from "../lib/mjop-import";
 import { maxPdfBytes, maxPdfPages, type ImportPreview, type ImportDiagnostics } from "../lib/mjop-schema";
@@ -10,6 +12,7 @@ import { PdfProposals } from "./pdf-proposals";
 type Configuration = { configured: boolean; provider: string; model: string; message?: string };
 
 export function MjopImport({ onApplied, detail = "compact" }: { onApplied: () => void; detail?: "compact" | "detailed" }) {
+  const project = useProject();
   const detailed = detail === "detailed";
   const { draft, setDraft, loading, saving, answerMjop } = useAssessment();
   const [configuration, setConfiguration] = useState<Configuration | null>(null);
@@ -31,7 +34,7 @@ export function MjopImport({ onApplied, detail = "compact" }: { onApplied: () =>
   async function checkConfiguration() {
     setConfigError("");
     try {
-      const response = await fetch("/api/mjop-import", { cache: "no-store" });
+      const response = await project.request("/api/mjop-import", { cache: "no-store" });
       if (!response.ok) throw new Error("Could not check the import configuration.");
       setConfiguration(await response.json());
     } catch { setConfigError("Could not check whether AI import is configured. Please retry."); }
@@ -53,7 +56,7 @@ export function MjopImport({ onApplied, detail = "compact" }: { onApplied: () =>
     setBusy(true);
     try {
       const body = new FormData(); body.append("file", file);
-      const response = await fetch("/api/mjop-import", { method: "POST", body, signal: currentController.signal });
+      const response = await project.request("/api/mjop-import", { method: "POST", body, signal: currentController.signal });
       const data = await response.json();
       if (!response.ok) { setDiagnostics(data.diagnostics ?? null); throw new Error(data.error ?? "The PDF analysis failed."); }
       if (currentController.signal.aborted) return;
@@ -99,8 +102,8 @@ export function MjopImport({ onApplied, detail = "compact" }: { onApplied: () =>
   return <details className="card mjop-import" aria-labelledby="mjop-import-title">
     <summary><Icon name="chevron" className="import-disclosure-arrow" /><h2 id="mjop-import-title" className="section-title"><Icon name="upload" />Import building information from PDF</h2></summary>
     <div className="mjop-import-content">
-    {detailed && <p>Choose a PDF, review the extracted information, then add your selection to this building.</p>}
-    {detailed && <p className="muted">Analysis uses the local model on the app's computer. Scanned pages need searchable text (OCR). Keep the original PDF to check sources. Only applied and saved values become part of the building record.</p>}
+    <MoreInformation title="How PDF import works" preload={detailed}><p>Choose a PDF, review the extracted information, then add your selection to this building.</p>
+    <p className="muted">Analysis uses the local model on the app's computer. Scanned pages need searchable text (OCR). Keep the original PDF to check sources. Only applied and saved values become part of the building record.</p></MoreInformation>
     {!configuration && !configError && <p role="status">Checking import availability…</p>}
     {configError && <p role="alert">{configError} <button type="button" className="quiet" onClick={() => void checkConfiguration()}>Retry</button></p>}
     {configuration && !configuration.configured && <p role="alert">PDF analysis is currently unavailable. <button type="button" className="quiet" disabled={busy} onClick={() => void checkConfiguration()}>Try again</button></p>}
@@ -110,7 +113,7 @@ export function MjopImport({ onApplied, detail = "compact" }: { onApplied: () =>
     </form>
     <p className="import-message" role="status" aria-live="polite" ref={statusRef} tabIndex={-1}>{busy ? "" : message}</p>
     {error && <div className="form-error import-error" role="alert">{error}</div>}
-    {detailed && diagnostics && <details className="import-section">
+    {diagnostics && <details className="import-section">
       <summary>Import diagnostics</summary>
       <p>{diagnostics.provider} · {diagnostics.model} · Stage: <strong>{diagnostics.stage}</strong>{diagnostics.section !== undefined && <> · Section {diagnostics.section} of {diagnostics.sectionCount}</>}{diagnostics.pages?.length ? <> · PDF {diagnostics.pages.length === 1 ? "page" : "pages"} {diagnostics.pages.join(", ")}</> : null}{diagnostics.attempt !== undefined && <> · Attempt {diagnostics.attempt} of {diagnostics.maxAttempts}</>}</p>
       <ul>{diagnostics.issues.map((issue, i) => <li key={i}><code>{issue.path}</code>: {issue.message} <span className="muted">({issue.code})</span></li>)}</ul>

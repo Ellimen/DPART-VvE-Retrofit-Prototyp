@@ -1,10 +1,12 @@
 "use client";
 
+import { useProject } from "./project-context";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Assessment, MjopAvailability } from "../lib/assessment-model";
 import { isDemoResetReload } from "../lib/demo-browser";
 
 function useBuildingRecord() {
+  const project = useProject();
   const [record, setRecord] = useState<Assessment | null>(null);
   const [draft, setDraft] = useState<Assessment | null>(null);
   const [loading, setLoading] = useState(true);
@@ -21,7 +23,7 @@ function useBuildingRecord() {
     if (!record) return;
     const controller = new AbortController();
     setMjopLoading(true);
-    void fetch("/api/assessment/mjop", { cache: "no-store", signal: controller.signal }).then(async response => {
+    void project.request("/api/assessment/mjop", { cache: "no-store", signal: controller.signal }).then(async response => {
       if (!response.ok) throw Error("Could not load your MJOP answer.");
       const result = await response.json();
       if (!controller.signal.aborted) { setMjopAvailability(result.answer); setMjopError(""); }
@@ -34,7 +36,7 @@ function useBuildingRecord() {
     if (assessmentComplete) { setMjopError("Reopen 1.3 before changing its MJOP answer."); return false; }
     setMjopSaving(true); setMjopError("");
     try {
-      const response = await fetch("/api/assessment/mjop", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ answer }) });
+      const response = await project.request("/api/assessment/mjop", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ answer }) });
       const result = await response.json();
       if (!response.ok) throw Error(result.error);
       setMjopAvailability(result.answer);
@@ -48,7 +50,7 @@ function useBuildingRecord() {
     setLoading(true);
     setError("");
     try {
-      const response = await fetch("/api/assessment", { cache: "no-store" });
+      const response = await project.request("/api/assessment", { cache: "no-store" });
       if (!response.ok) throw new Error("Could not load the building record.");
       const data: Assessment = await response.json();
       setRecord(data);
@@ -63,7 +65,7 @@ function useBuildingRecord() {
     setAssessmentComplete(false);
     if (!record) return;
     const controller = new AbortController();
-    void fetch("/api/assessment/completion", { cache: "no-store", signal: controller.signal }).then(response => response.ok ? response.json() : null).then(result => {
+    void project.request("/api/assessment/completion", { cache: "no-store", signal: controller.signal }).then(response => response.ok ? response.json() : null).then(result => {
       if (!controller.signal.aborted && version === completionVersion.current && result?.revision === record.building.revision) setAssessmentComplete(Boolean(result.complete));
     }).catch(() => {});
     return () => controller.abort();
@@ -82,7 +84,7 @@ function useBuildingRecord() {
     setError("");
     setSavedMessage("");
     try {
-      const response = await fetch("/api/assessment", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(draft) });
+      const response = await project.request("/api/assessment", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(draft) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "Could not save the building record.");
       setRecord(data);
@@ -98,7 +100,7 @@ function useBuildingRecord() {
     if (dirty || saving || loading) throw new Error("Save or discard your unsaved building edits before applying chat changes.");
     setSaving(true);
     try {
-      const response = await fetch("/api/chat/changes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, selected }) });
+      const response = await project.request("/api/chat/changes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, selected }) });
       const result = await response.json();
       if (!response.ok) {
         if (response.status === 409) await reload();
@@ -113,7 +115,7 @@ function useBuildingRecord() {
     setSaving(true); setError("");
     completionVersion.current++;
     try {
-      const response = await fetch("/api/assessment/completion", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ revision: record.building.revision, complete }) });
+      const response = await project.request("/api/assessment/completion", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ revision: record.building.revision, complete }) });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error);
       setAssessmentComplete(result.complete);

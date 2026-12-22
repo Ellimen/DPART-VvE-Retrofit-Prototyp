@@ -21,7 +21,7 @@ export const workspaceTourSteps: WorkspaceTourStep[] = [
   {
     id: "dashboard", view: "dashboard", target: "#dashboard .project-hero",
     title: "Dashboard: your starting point",
-    text: "Choose Dashboard in the top menu to return here. This page brings together your building information and progress. Next open step is a shortcut to the task where you can continue.",
+    text: "Choose Dashboard in the top menu to return here. Each project has its own building, progress and chats. Use New project to add one. Choose a project above or open its next step from the card.",
     nextLabel: "Find Project workflow",
   },
   {
@@ -45,7 +45,7 @@ export const workspaceTourSteps: WorkspaceTourStep[] = [
   {
     id: "assessment", view: "assessment", target: "#assessment .assessment-tabs", fallbackTarget: "#assessment .view-heading",
     title: "Use the sections within the building record",
-    text: "You are now inside step 1.3. The section menu lets you switch between Building, Components, Maintenance, Energy and other records. If you have a maintenance plan (MJOP), you can upload it and review the extracted information. The Back to project workflow button above the form returns you to the map.",
+    text: "You are now inside step 1.3. The section menu lets you switch between Building, Components, Maintenance, Energy and other records. If you have a maintenance plan (MJOP), you can upload it and review the extracted information. The timeline at the top shows the previous and next tasks. Select the phase name to return to the workflow map.",
     nextLabel: "Back to project workflow",
   },
   {
@@ -75,6 +75,6 @@ export const workspaceTourSteps: WorkspaceTourStep[] = [
   {
     id: "settings", view: "chat", target: ".top .settings",
     title: "Settings are beside the main menu",
-    text: "The Settings button is next to the three main menu items. Open it to change Quick or Detailed view, turn AI suggestions on or off, or change the appearance. Restart tour lets you take this tour again. Finishing now returns you to the page where you started.",
+    text: "The Settings button is next to the three main menu items. Open it to change the appearance or turn AI suggestions on or off. Expand details inside a task whenever you need more information. Restart tour lets you take this tour again. Finishing now returns you to the page where you started.",
   },
 ];

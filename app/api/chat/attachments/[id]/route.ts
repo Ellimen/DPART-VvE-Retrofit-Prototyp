@@ -1,6 +1,9 @@
+import { inProject } from "../../../../../lib/project-db.ts";
 import { chatImageResponse } from "../../../../../lib/chat-assets.ts";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+async function handleGET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
   return chatImageResponse((await params).id);
 }
+
+export const GET = inProject(handleGET);

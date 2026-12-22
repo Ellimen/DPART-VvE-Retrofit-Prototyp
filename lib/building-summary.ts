@@ -1,7 +1,7 @@
 import type { Maintenance, Component } from "./assessment-model.ts";
 
 export const componentSortOptions = [
-  { value: "default", label: "Default order" },
+  { value: "default", label: "Order added" },
   { value: "date-asc", label: "Maintenance year (oldest first)" },
   { value: "date-desc", label: "Maintenance year (newest first)" },
   { value: "condition-desc", label: "Condition (worst first)" },

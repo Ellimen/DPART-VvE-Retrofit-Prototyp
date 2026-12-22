@@ -135,6 +135,7 @@ test("assessment and saved review honour Quick view with real building data and 
     for (const html of [quick, detailed]) { assert.ok(!html.includes("Set up the local model")); assert.ok(!html.includes("ollama pull")); assert.ok(!html.includes("Start a new building")); }
     const review = renderToStaticMarkup(h(BuildingReview, { detail: "compact", initialSection: "components", initialGroup: "all" }));
     assert.match(review, /Information to check/); assert.ok(!review.includes('class="reading-group" open'));
-    assert.match(review, /Components and their maintenance/); assert.match(review, /Replace roof covering/); assert.doesNotMatch(review, /Source/);
+    assert.match(review, /Components and their maintenance/); assert.match(review, /Replace roof covering/); assert.match(review, /<details class="summary-source">/);
+    assert.doesNotMatch(review, /<details class="summary-source"[^>]* open/);
   } finally { isolated.close(); }
 });

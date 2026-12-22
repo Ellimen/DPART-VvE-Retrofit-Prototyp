@@ -1,5 +1,6 @@
 "use client";
 
+import { useProject } from "./project-context";
 import { useId, useRef, useState } from "react";
 import { attachmentImageUrl, type ChatAttachment } from "../lib/chat-model";
 
@@ -8,7 +9,7 @@ function fileSize(bytes?: number) {
 }
 function AttachmentCard({ file, onPreview, onRemove, disabled }: { file: ChatAttachment; onPreview: () => void; onRemove?: () => void; disabled?: boolean }) {
   const [unavailable, setUnavailable] = useState(false);
-  const image = attachmentImageUrl(file);
+  const image = useProject().asset(attachmentImageUrl(file));
   const extension = file.name.split(".").at(-1)?.toUpperCase() ?? "FILE";
   const name = /^Screenshot-\d+-\d+\.(png|jpe?g|webp)$/i.test(file.name) ? "Screenshot" : file.name;
   return <li className={"chat-file-card" + (image ? " has-image" : "")}>
@@ -22,8 +23,9 @@ export function ChatAttachments({ files, onRemove, disabled = false }: { files: 
   const [selected, setSelected] = useState<ChatAttachment | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const id = useId();
+  const project = useProject();
   return <>
     <ul className="chat-files" aria-label={onRemove ? "Files to send" : "Attached files"}>{files.map((file, i) => <AttachmentCard key={(file.assetId ?? file.documentId ?? file.name) + i} file={file} disabled={disabled} onRemove={onRemove ? () => onRemove(i) : undefined} onPreview={() => { setSelected(file); requestAnimationFrame(() => dialog.current?.showModal()); }} />)}</ul>
-    <dialog id={id} ref={dialog} aria-labelledby={id + "-title"}><div className="dialog-head"><h2 id={id + "-title"}>{selected?.name ?? "Image preview"}</h2><button className="quiet" type="button" onClick={() => dialog.current?.close()}>Close</button></div>{selected && <img className="chat-image-full" src={attachmentImageUrl(selected)} alt={selected.name} />}</dialog>
+    <dialog id={id} ref={dialog} aria-labelledby={id + "-title"}><div className="dialog-head"><h2 id={id + "-title"}>{selected?.name ?? "Image preview"}</h2><button className="quiet" type="button" onClick={() => dialog.current?.close()}>Close</button></div>{selected && <img className="chat-image-full" src={project.asset(attachmentImageUrl(selected))} alt={selected.name} />}</dialog>
   </>;
 }

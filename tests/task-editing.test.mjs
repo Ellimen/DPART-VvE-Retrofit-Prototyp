@@ -55,7 +55,7 @@ test("completed feasibility pages lock editable data while keeping reading, help
         assert.doesNotMatch(help, /disabled/);
       }
       if (index === 4) {
-        const download = html.match(/<button[^>]*>Download decision brief<\/button>/)[0];
+        const download = html.match(/<button[^>]*>(?:<svg[\s\S]*?<\/svg>)?Download decision brief \(Word\)<\/button>/)[0];
         assert.doesNotMatch(download, /disabled/);
       }
     }

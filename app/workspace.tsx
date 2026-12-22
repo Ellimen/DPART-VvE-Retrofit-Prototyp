@@ -10,12 +10,14 @@ import { AssessmentProvider, useAssessment } from "./assessment-state";
 import { FeasibilityProvider, useFeasibility } from "./feasibility-state";
 import { feasibilityContext } from "../lib/feasibility-model";
 import {
-  feasibilitySteps, initialProject, nextWorkspaceStep, nextWorkflowStep, phases, resolveView, workflowNotes,
+  feasibilitySteps, initialProject, nextWorkflowStep, phases, resolveView, workflowNotes,
   type ProjectState, type StepId, type View,
 } from "./prototype";
 import { Icon, phaseIcons } from "./icons";
 import { CompletionMark, FlowArrow } from "./workflow-visuals";
-import { EnergyLabelBadge } from "./rating-badges";
+import { ProjectList, ProjectSwitcher, useProjectDirectory, type Directory } from "./projects";
+import { useProject } from "./project-context";
+import { TaskTimeline, WorkflowHint } from "./task-timeline";
 import { energyLabelState } from "../lib/energy-label";
 import { Dialog, revealChat } from "./project-ui";
 import { DemoReset } from "./demo-reset";
@@ -37,8 +39,7 @@ function readProject(): ProjectState {
   try {
     const saved: Partial<ProjectState> | null = JSON.parse(localStorage.getItem(projectStorageKey) ?? "null");
     return {
-      completed: feasibilitySteps.filter((step) => saved?.completed?.includes(step.id)).map((step) => step.id),
-      detail: saved?.detail === "detailed" ? "detailed" : "compact",
+      ...initialProject,
       delivery: saved?.delivery === "manual" ? "manual" : "auto",
     };
   } catch {
@@ -46,58 +47,30 @@ function readProject(): ProjectState {
   }
 }
 
-export function Dashboard({ state }: { state: ProjectState }) {
-  const { record, loading, assessmentComplete } = useAssessment();
-  const next = nextWorkspaceStep(assessmentComplete, state.completed);
-  const building = record?.building;
-
+export function Dashboard({ state, directory }: { state: ProjectState; directory?: Directory }) {
+  const { record, loading, assessmentComplete, error } = useAssessment();
+  const study = useFeasibility();
+  const { id } = useProject();
+  const name = directory?.active?.name || record?.building.name.trim() || "Renovation project";
   return (
     <section id="dashboard" className="view" aria-labelledby="dashboard-title">
-      <p className="eyebrow">{[building?.name, building?.city].filter(Boolean).join(" · ") || "Your building"}</p>
-      <h1 id="dashboard-title" tabIndex={-1}>Dashboard</h1>
-      <div className="dashboard-project">
-        <article className="project-hero">
-          <div className="project-intro">
-            <span className="status demo">{building?.isExample === false ? "Building record" : "Fictional example"}</span>
-            <h2>Your building overview</h2>
-            <p>Building information and renovation progress in one place.</p>
-            <a className="primary" href="#workflow">Open project workflow</a>
-          </div>
-          <dl className="project-facts">
-            <div><dt>Homes</dt><dd>{building ? building.homes ?? "Unknown" : "Loading…"}</dd></div>
-            <div><dt>Building record</dt><dd>{record ? record.components.length + " components" : "Loading…"}</dd></div>
-            <div><dt>Recorded energy label</dt><dd>{record ? <EnergyLabelBadge value={energyLabelState(record).display} /> : "Loading…"}</dd></div>
-          </dl>
-        </article>
-        <section className="card dashboard-next" aria-labelledby="dashboard-next-title">
-          <div className="row">
-            <h2 id="dashboard-next-title">Next open step</h2>
-          </div>
-          {loading || !record ? <p role="status">Loading your next step…</p> : next ? (
-            <>
-              <h3>{next.id} · {next.title}</h3>
-              <p>{next.description}</p>
-              <a className="quiet" href={"#" + next.view}>Open step</a>
-            </>
-          ) : (
-            <>
-              <p>No open steps in the current workspace.</p>
-            </>
-          )}
-        </section>
-      </div>
-      <DemoReset />
+      <ProjectList directory={directory} loading={loading || Boolean(study?.loading)} loadError={error || study?.error}
+        active={{ id, name, buildingName: record?.building.name ?? "", city: record?.building.city ?? "",
+          homes: record?.building.homes ?? null, componentCount: record?.components.length ?? 0,
+          energyLabel: record ? energyLabelState(record).display : "", assessmentComplete, completed: state.completed }} />
+      <DemoReset name={name} />
     </section>
   );
 }
 
-export function Workflow({ completed, assistant }: { completed: StepId[]; assistant?: ReactNode }) {
+export function Workflow({ completed, assistant, projectName }: { completed: StepId[]; assistant?: ReactNode; projectName?: string }) {
+  const [hoveredStep, setHoveredStep] = useState("");
   const { record, assessmentComplete } = useAssessment();
   const studyComplete = assessmentComplete && feasibilitySteps.every(item => completed.includes(item.id));
   const nextId = nextWorkflowStep(assessmentComplete, completed)?.id;
   return (
     <section id="workflow" className="view" aria-labelledby="workflow-title">
-      <p className="eyebrow">{record?.building.name || "Your building"} · Retrofit project</p>
+      <p className="eyebrow">{projectName || record?.building.name || "Your building"} · Retrofit project</p>
       <h1 id="workflow-title" tabIndex={-1}>Project workflow</h1>
       {assistant}
       <ul className="workflow-legend" aria-label="Votes and optional steps">
@@ -115,11 +88,13 @@ export function Workflow({ completed, assistant }: { completed: StepId[]; assist
               </div>
               <ol className="workflow-steps" aria-label={"Phase " + (index + 1) + " steps"}>
                 {steps.map((step, stepIndex) => (
-                  <li key={step.id} data-workflow-step={step.id} aria-current={step.id === nextId ? "step" : undefined} className={(step.id === "2.1" || step.id === "1.3" ? "workflow-available" : "workflow-row") + (step.id === nextId ? " workflow-next" : "")}>
+                  <li key={step.id} data-workflow-step={step.id} aria-current={step.id === nextId ? "step" : undefined} className={(step.id === "2.1" || step.id === "1.3" ? "workflow-available" : "workflow-row") + (step.id === nextId ? " workflow-next" : "")} id={"workflow-step-" + step.id} tabIndex={-1}
+                    onPointerEnter={event => { if (workflowNotes[step.id] && event.pointerType === "mouse") setHoveredStep(step.id); }}
+                    onPointerLeave={() => setHoveredStep("")}>
                     {step.id === "2.1" || step.id === "1.3" ? (
                       <>
                         <a className="workflow-task-link" href={step.id === "2.1" ? "#feasibility" : "#assessment"}>
-                          <span className="step-id">{step.id}</span><span>{step.title}</span>
+                          <span className="step-id">{step.id}</span><span>{step.title}</span><span className="open-arrow" aria-hidden="true">→</span>
                           {(step.id === "1.3" ? assessmentComplete : studyComplete) && <CompletionMark />}
                         </a>
                         <p className="workflow-description">{step.description}</p>
@@ -133,6 +108,7 @@ export function Workflow({ completed, assistant }: { completed: StepId[]; assist
                           </span>}
                           <strong className="workflow-step-title"><span>{step.title}</span>{step.completed && <CompletionMark label={step.id + " completed"} />}</strong>
                           <p className="workflow-description">{step.description}</p>
+                          {workflowNotes[step.id] && <WorkflowHint note={workflowNotes[step.id]} hover={hoveredStep === step.id} dismiss={() => setHoveredStep("")} />}
                         </div>
                       </>
                     )}
@@ -145,11 +121,6 @@ export function Workflow({ completed, assistant }: { completed: StepId[]; assist
           </div>
         ))}
       </div>
-      <aside className="card workflow-notes" aria-label="Notes on the renovation process">
-        {workflowNotes.map((note) => (
-          <div key={note.title}><h2>{note.title}</h2><p>{note.text}</p></div>
-        ))}
-      </aside>
     </section>
   );
 }
@@ -160,7 +131,8 @@ function WorkspaceContent() {
   const feasibility = useFeasibility();
   const state = { ...preferences, completed: feasibility?.completed ?? preferences.completed };
   const [loaded, setLoaded] = useState(false);
-  const [chatOpen, setChatOpen] = useState(false);
+  const directory = useProjectDirectory(view === "dashboard");
+  const project = useProject();
   const [stepChatOpen, setStepChatOpen] = useState(false);
   const [chatFocus, setChatFocus] = useState("");
   const [chatBusy, setChatBusy] = useState(false);
@@ -169,29 +141,35 @@ function WorkspaceContent() {
   const currentTodo = taskMessage.view === view ? taskMessage.text : "";
   const updateTodo = useCallback((text: string) => setTaskMessage(current => current.view === view && current.text === text ? current : { view, text }), [view]);
   const [lastTask, setLastTask] = useState<View>("dashboard");
-  const { dirty, draft } = useAssessment();
+  const { dirty, draft, record, assessmentComplete } = useAssessment();
+  const projectName = directory.active?.name || record?.building.name.trim() || "Renovation project";
   const settingsDialog = useRef<HTMLDialogElement>(null);
   const [welcomeOpen, setWelcomeOpen] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
-  const tourOrigin = useRef({ view: "dashboard" as View, scroll: 0, chatOpen: false });
+  const tourOrigin = useRef({ view: "dashboard" as View, scroll: 0 });
 
   useEffect(() => {
     setState(readProject());
     setWelcomeOpen(needsWelcome(key => localStorage.getItem(key)));
     setLoaded(true);
-    setView(resolveView(window.location.hash));
+    navigate();
 
     function navigate() {
       const current = resolveView(window.location.hash);
       setView(current);
       if (current !== "chat") setChatFocus("");
       window.scrollTo(0, 0);
-      requestAnimationFrame(() => document.getElementById(current + "-title")?.focus({ preventScroll: true }));
+      requestAnimationFrame(() => {
+        const step = current === "workflow" && new URLSearchParams(window.location.hash.split("?")[1]).get("step");
+        const target = step && document.getElementById("workflow-step-" + step);
+        if (target) { target.scrollIntoView({ block: "center" }); target.focus({ preventScroll: true }); }
+        else document.getElementById(current + "-title")?.focus({ preventScroll: true });
+      });
     }
 
     window.addEventListener("hashchange", navigate);
     function resetFromAnotherTab(event: StorageEvent) {
-      if (event.key === demoResetStorageKey && event.newValue) {
+      if (event.key === project.key(demoResetStorageKey) && event.newValue) {
         reloadAfterDemoReset(window.location);
       }
     }
@@ -205,7 +183,7 @@ function WorkspaceContent() {
   useEffect(() => {
     if (!loaded) return;
     try {
-      localStorage.setItem(projectStorageKey, JSON.stringify(state));
+      localStorage.setItem(projectStorageKey, JSON.stringify({ delivery: state.delivery }));
     } catch {
       // The demo still works when browser storage is unavailable.
     }
@@ -221,13 +199,12 @@ function WorkspaceContent() {
   }, []);
   function startTour() {
     settingsDialog.current?.close();
-    setChatOpen(false);
-    tourOrigin.current = { view, scroll: window.scrollY, chatOpen };
+    tourOrigin.current = { view, scroll: window.scrollY };
     setTourOpen(true);
   }
   function finishWelcome(tour: boolean) {
     try {
-      localStorage.setItem(projectStorageKey, JSON.stringify(state));
+      localStorage.setItem(projectStorageKey, JSON.stringify({ delivery: state.delivery }));
       localStorage.setItem(onboardingStorageKey, "complete");
     } catch { /* The choices still apply for this visit when storage is blocked. */ }
     setWelcomeOpen(false);
@@ -236,7 +213,6 @@ function WorkspaceContent() {
   }
   function finishTour() {
     setTourOpen(false);
-    setChatOpen(tourOrigin.current.chatOpen);
     navigateTour(tourOrigin.current.view);
     requestAnimationFrame(() => {
       window.scrollTo(0, tourOrigin.current.scroll);
@@ -244,7 +220,6 @@ function WorkspaceContent() {
     });
   }
   const hasTaskAssistant = view === "workflow" || view === "feasibility" || view === "assessment" || feasibilitySteps.some(step => step.view === view);
-  function openChat() { setChatOpen(true); revealChat(); }
   function openStepChat() { setStepChatOpen(true); revealChat("step-chat"); }
   function askQuestion(text: string) { setStepQuestion({ id: crypto.randomUUID(), text }); openStepChat(); }
   const stepChat = <VveChat key={"step-chat-" + view} mode="step" inline expanded={stepChatOpen} onExpand={openStepChat} hidden={false} view={view} detail={state.detail} focus={chatFocus} unsaved={dirty || Boolean(feasibility?.dirty)} questionRequest={stepQuestion} currentTodo={currentTodo} draftSummary={dirty ? draftTaskSummary(draft) : feasibility?.dirty && feasibility.draft ? JSON.stringify({ feasibility: feasibilityContext(feasibility.draft), unsaved: true }) : ""} onBusyChange={setChatBusy} />;
@@ -264,15 +239,12 @@ function WorkspaceContent() {
               <a key={id} href={"#" + id} aria-current={navigationView === id ? "page" : undefined}>{label}</a>
             ))}
           </nav>
+          <ProjectSwitcher directory={directory} name={projectName} view={view} />
           <button className="secondary settings" type="button" aria-haspopup="dialog" onClick={() => settingsDialog.current?.showModal()}>
             Settings
           </button>
         </div>
       </header>
-      {view !== "chat" && !hasTaskAssistant && <button className="vivi-launcher" type="button" aria-expanded={chatOpen} aria-controls="chat" onClick={() => {
-        setChatOpen(current => !current);
-        requestAnimationFrame(() => document.getElementById("chat-input")?.focus());
-      }}>✦ Mr VvE</button>}
       <main className={"shell detail-" + state.detail} onFocusCapture={event => {
         const target = event.target as HTMLElement;
         if (target.closest("#chat, #step-chat, .task-assistant")) return;
@@ -281,13 +253,14 @@ function WorkspaceContent() {
           setChatFocus((label + (target.value ? " · Current field value: " + target.value : "")).slice(0, 500));
         }
       }}>
-        {view === "dashboard" && <Dashboard state={state} />}
-        {view === "workflow" && <Workflow completed={state.completed} assistant={assistant} />}
+        {view === "dashboard" && <Dashboard state={state} directory={directory} />}
+        {hasTaskAssistant && <TaskTimeline view={view} assessmentComplete={assessmentComplete} completed={state.completed} />}
+        {view === "workflow" && <Workflow projectName={projectName} completed={state.completed} assistant={assistant} />}
         {view === "assessment" && <BuildingAssessment detail={state.detail} assistant={renderAssistant} onAskField={text => { setChatFocus("Step 1.3 field help"); askQuestion(text); }} />}
         {view !== "dashboard" && view !== "workflow" && view !== "chat" && view !== "assessment" && (
-          <Feasibility key={"page-" + view} view={view} state={state} assistant={assistant} onAskField={text => { setChatFocus("Technical records in the current scenario"); askQuestion(text); }} />
+          <Feasibility projectName={projectName} key={"page-" + view} view={view} state={state} assistant={assistant} onAskField={text => { setChatFocus("Technical records in the current scenario"); askQuestion(text); }} />
         )}
-        <VveChat key="workspace-chat" hidden={hasTaskAssistant || view !== "chat" && !chatOpen} view={view === "chat" ? lastTask : view} detail={state.detail} showSuggestions={state.delivery === "auto"} floating={view !== "chat"} focus={chatFocus} unsaved={dirty || Boolean(feasibility?.dirty)} onClose={() => setChatOpen(false)} draftSummary={dirty ? draftTaskSummary(draft) : ""} />
+        {view !== "dashboard" && <VveChat key="workspace-chat" hidden={view !== "chat"} view={view === "chat" ? lastTask : view} detail={state.detail} showSuggestions={state.delivery === "auto"} focus={chatFocus} unsaved={dirty || Boolean(feasibility?.dirty)} draftSummary={dirty ? draftTaskSummary(draft) : ""} />}
       </main>
       <Dialog id="preferences" title="Settings" dialogRef={settingsDialog}>
         <ThemeSettings />

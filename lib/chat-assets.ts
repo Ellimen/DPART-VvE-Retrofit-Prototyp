@@ -1,12 +1,13 @@
+import { projectDatabasePath } from "./project-db.ts";
 import { createHash } from "node:crypto";
 import { mkdirSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 export const imageAssetPattern = /^image-[a-f0-9]{64}$/;
 const imageTypes = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp" } as const;
 function openAssets() {
-  const path = process.env.VVE_DATABASE_PATH ?? join(process.cwd(), "data", "vve.sqlite");
+  const path = projectDatabasePath();
   if (path !== ":memory:") mkdirSync(dirname(resolve(path)), { recursive: true });
   const db = new DatabaseSync(path);
   db.exec("PRAGMA busy_timeout = 5000; CREATE TABLE IF NOT EXISTS chat_images (id TEXT PRIMARY KEY, name TEXT NOT NULL, mime TEXT NOT NULL, bytes BLOB NOT NULL) STRICT");

@@ -20,14 +20,14 @@ export function WorkspaceWelcome({ value, onChange, onFinish }: {
   return <dialog ref={dialog} className="workspace-welcome" aria-labelledby="welcome-title" aria-describedby="welcome-description" onCancel={event => { event.preventDefault(); onFinish(false); }}>
     <p className="eyebrow">LET'S GET STARTED</p>
     <h2 id="welcome-title" tabIndex={-1} autoFocus>Welcome to your VvE workspace</h2>
-    <p id="welcome-description">Keep your building information together and prepare your renovation step by step. Choose how you would like to work.</p>
+    <p id="welcome-description">Keep your building information together and prepare your renovation step by step. Choose whether to see suggested questions while you work.</p>
     <InformationPreferences value={value} onChange={onChange} prefix="welcome" />
-    <p className="onboarding-settings-note">You can change these choices at any time in <strong>Settings</strong>. You can also restart the tour there.</p>
+    <p className="onboarding-settings-note">You can change this choice at any time in <strong>Settings</strong>. You can also restart the tour there.</p>
     <div className="onboarding-actions">
       <button type="button" className="secondary" onClick={() => onFinish(false)}>Get started without a tour</button>
       <button type="button" className="primary" onClick={() => onFinish(true)}>Take a short tour</button>
     </div>
-    <p className="muted onboarding-storage-note">Your choices are saved in this browser.</p>
+    <p className="muted onboarding-storage-note">Your preference is saved in this browser.</p>
   </dialog>;
 }
 
@@ -91,7 +91,7 @@ export function WorkspaceTourCard({ step, index, titleRef, onBack, onNext, onFin
     <h2 id="tour-title" ref={titleRef} tabIndex={-1}>{step.title}</h2>
     <p id="tour-description">{step.text}</p>
     {step.showMenuOverview && <dl className="tour-menu-overview">
-      <div><dt>Dashboard</dt><dd>Your building overview and next open step.</dd></div>
+      <div><dt>Dashboard</dt><dd>Your projects and their next open steps.</dd></div>
       <div><dt>Project workflow</dt><dd>The renovation process, building record and feasibility tasks.</dd></div>
       <div><dt>VvE chat</dt><dd>Your full conversation with Mr VvE.</dd></div>
     </dl>}

@@ -35,11 +35,12 @@ test("welcome and settings share working choices without replacing completion pr
     }
     for (const prefix of ["welcome", "settings"]) {
       const inputs = findInputs(InformationPreferences({ value: preferences, prefix, onChange: patch => { preferences = { ...preferences, ...patch }; } }));
-      inputs.filter(input => input.props.name === prefix + "-detail")[1].props.onChange();
+      assert.equal(inputs.some(input => input.props.name === prefix + "-detail"), false);
       inputs.filter(input => input.props.name === prefix + "-delivery")[1].props.onChange();
-      assert.deepEqual(preferences, { detail: "detailed", delivery: "manual", completed: ["2.1.1"] });
+      assert.deepEqual(preferences, { detail: "compact", delivery: "manual", completed: ["2.1.1"] });
       const html = renderToStaticMarkup(h(InformationPreferences, { value: preferences, prefix, onChange() {} }));
-      assert.equal((html.match(/checked=""/g) ?? []).length, 2);
+      assert.equal((html.match(/checked=""/g) ?? []).length, 1);
+      assert.doesNotMatch(html, /Quick view|Detailed view/);
     }
   } finally { modules.close(); }
 });

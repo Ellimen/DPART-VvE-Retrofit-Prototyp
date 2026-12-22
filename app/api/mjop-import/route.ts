@@ -1,3 +1,4 @@
+import { inProject } from "../../../lib/project-db.ts";
 import { createMjopImportHandlers } from "../../../lib/mjop-service.ts";
 
 export const runtime = "nodejs";
@@ -6,5 +7,5 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 1800;
 
 const handlers = createMjopImportHandlers();
-export const GET = handlers.GET;
-export const POST = handlers.POST;
+export const GET = inProject(handlers.GET);
+export const POST = inProject(handlers.POST);

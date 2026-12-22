@@ -1,3 +1,4 @@
+import { inProject } from "../../../lib/project-db.ts";
 import { openAssessmentDatabase } from "../../../lib/assessment-db.ts";
 import { readChatBody } from "../../../lib/chat-body.ts";
 
@@ -5,7 +6,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "no-store" };
 
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
   if (request.headers.get("origin") !== new URL(request.url).origin || request.headers.get("sec-fetch-site") === "cross-site") {
     return Response.json({ error: "Reset from the demo itself." }, { status: 403, headers });
   }
@@ -25,3 +26,5 @@ export async function POST(request: Request) {
     return Response.json({ error: "Could not reset the demo. Try again." }, { status: 500, headers });
   }
 }
+
+export const POST = inProject(handlePOST);

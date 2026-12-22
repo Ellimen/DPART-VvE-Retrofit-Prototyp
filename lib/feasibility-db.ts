@@ -1,11 +1,11 @@
+import { projectDatabasePath } from "./project-db.ts";
 import { DatabaseSync } from "node:sqlite";
-import { join } from "node:path";
 import { openAssessmentDatabase, RevisionConflict } from "./assessment-db.ts";
 import { buildingId, ValidationError } from "./assessment-model.ts";
 import { feasibilitySteps, type StepId } from "../app/prototype.ts";
 import { emptyFeasibility, feasibilityDataSchema, feasibilityMissing, firstChangedStep, type FeasibilityData, type FeasibilityRecord, type RenovationScenario } from "./feasibility-model.ts";
 
-export function openFeasibilityDatabase(path = process.env.VVE_DATABASE_PATH ?? join(process.cwd(), "data", "vve.sqlite")) {
+export function openFeasibilityDatabase(path = projectDatabasePath()) {
   const assessment = openAssessmentDatabase(path);
   const db = new DatabaseSync(path);
   db.exec(`PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA busy_timeout=5000;
@@ -31,17 +31,29 @@ export function openFeasibilityDatabase(path = process.env.VVE_DATABASE_PATH ?? 
   for (const column of ["additional_benefits", "decision_remarks"]) {
     if (!db.prepare("PRAGMA table_info(feasibility_scenarios)").all().some(existing => existing.name === column)) db.exec(`ALTER TABLE feasibility_scenarios ADD COLUMN ${column} TEXT NOT NULL DEFAULT ''`);
   }
-  function read(): FeasibilityRecord {
+  function progress(buildingRevision: number) {
     const row = db.prepare("SELECT * FROM feasibility_projects WHERE building_id=?").get(buildingId)!;
-    const buildingRevision = assessment.read().building.revision;
     const stale = row.reviewed_revision !== null && row.reviewed_revision !== buildingRevision;
+    const assessmentComplete = assessment.completion();
+    const saved = new Set(db.prepare("SELECT step FROM feasibility_completion WHERE building_id=?").all(buildingId).map(item => item.step));
+    const completed = stale || !assessmentComplete ? [] : feasibilitySteps.filter(step => saved.has(step.id)).map(step => step.id);
+    return { row, stale, assessmentComplete, completed };
+  }
+  function overview() {
+    const record = assessment.read();
+    const { assessmentComplete, completed } = progress(record.building.revision);
+    return { record, assessmentComplete, completed };
+  }
+  function read(): FeasibilityRecord {
+    const buildingRevision = assessment.read().building.revision;
+    const { row, stale, completed } = progress(buildingRevision);
     const scenarios = db.prepare(`SELECT id,title,measures,technical_status AS technicalStatus,technical_finding AS technicalFinding,
       specialist_check AS specialistCheck,cost_low AS costLow,cost_high AS costHigh,savings_low AS savingsLow,savings_high AS savingsHigh,
       estimate_note AS estimateNote,source,benefit_type AS benefitType,cost_basis AS costBasis,additional_benefits AS additionalBenefits,decision_remarks AS decisionRemarks FROM feasibility_scenarios WHERE building_id=? ORDER BY position`).all(buildingId).map(scenario => ({ ...scenario,
       componentIds: db.prepare("SELECT component_id FROM feasibility_component_links WHERE building_id=? AND scenario_id=? ORDER BY rowid").all(buildingId, scenario.id).map(link => link.component_id),
     })) as unknown as RenovationScenario[];
     return { revision: Number(row.revision), buildingRevision, reviewedRevision: row.reviewed_revision === null ? null : Number(row.reviewed_revision), updatedAt: String(row.updated_at),
-      completed: stale || !assessment.completion() ? [] : feasibilitySteps.filter(step => db.prepare("SELECT 1 FROM feasibility_completion WHERE building_id=? AND step=?").get(buildingId, step.id)).map(step => step.id),
+      completed,
       data: { ...emptyFeasibility(), reviewed: !stale && Boolean(row.reviewed), reviewNotes: String(row.review_notes), scenarios,
         baselineScope: String(row.baseline_scope), baselineKwh: row.baseline_kwh === null ? null : Number(row.baseline_kwh),
         selectedScenarioId: String(row.selected_scenario_id), decisionReason: String(row.decision_reason), decisionQuestions: String(row.decision_questions) } };
@@ -91,5 +103,5 @@ export function openFeasibilityDatabase(path = process.env.VVE_DATABASE_PATH ?? 
       db.exec("COMMIT"); return read();
     } catch (error) { db.exec("ROLLBACK"); throw error; }
   }
-  return { read, save, complete, close() { db.close(); assessment.close(); } };
+  return { read, overview, save, complete, close() { db.close(); assessment.close(); } };
 }

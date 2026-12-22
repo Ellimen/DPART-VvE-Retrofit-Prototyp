@@ -1,5 +1,6 @@
 "use client";
 
+import { useProject } from "./project-context";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { draftTaskSummary, noOpenTasks, assessmentTaskStatus, overviewTaskStatus } from "../lib/task-context";
 import { assessmentReadiness } from "../lib/assessment-readiness";
@@ -32,6 +33,7 @@ export function TaskAssistantCard({ todo, busy, error, complete = false, disable
   </section>;
 }
 export function TaskAssistant({ view, state, paused, onTodo, onAsk, children, conversation, expanded, onToggleConversation }: { view: string; state: ProjectState; paused: boolean; onTodo: (todo: string) => void; onAsk?: (text: string) => void; children?: ReactNode; conversation?: ReactNode; expanded?: boolean; onToggleConversation?: () => void }) {
+  const project = useProject();
   const { record, draft, dirty, loading, assessmentComplete, mjopAvailability, mjopLoading } = useAssessment();
   const feasibility = useFeasibility();
   const feasibilityStep = feasibilitySteps.find(step => step.view === view);
@@ -59,7 +61,7 @@ export function TaskAssistant({ view, state, paused, onTodo, onAsk, children, co
     setBusy(true); setError("");
     const timer = setTimeout(async () => {
       try {
-        const response = await fetch("/api/guidance", { method: "POST", headers: { "Content-Type": "application/json" }, body: payload, signal: controller.signal });
+        const response = await project.request("/api/guidance", { method: "POST", headers: { "Content-Type": "application/json" }, body: payload, signal: controller.signal });
         const data = await response.json();
         if (!response.ok || typeof data.todo !== "string") throw new Error("Could not prepare your next to-do.");
         if (controller.signal.aborted) return;

@@ -1,3 +1,4 @@
+import { inProject } from "../../../lib/project-db.ts";
 import * as z from "zod";
 import { openFeasibilityDatabase } from "../../../lib/feasibility-db.ts";
 import { RevisionConflict } from "../../../lib/assessment-db.ts";
@@ -6,7 +7,7 @@ import { ChatBodyLimitError, readChatBody } from "../../../lib/chat-body.ts";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 const headers = { "Cache-Control": "no-store" };
-export function GET() {
+function handleGET() {
   const db = openFeasibilityDatabase();
   try { return Response.json(db.read(), { headers }); } finally { db.close(); }
 }
@@ -29,5 +30,7 @@ async function mutate(request: Request, completion: boolean) {
     return Response.json({ error: message }, { status, headers });
   }
 }
-export const PUT = (request: Request) => mutate(request, false);
-export const POST = (request: Request) => mutate(request, true);
+export const PUT = inProject((request: Request) => mutate(request, false));
+export const POST = inProject((request: Request) => mutate(request, true));
+
+export const GET = inProject(handleGET);

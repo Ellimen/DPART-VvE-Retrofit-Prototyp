@@ -1,19 +1,21 @@
+import { useProject } from "./project-context";
 import { useState } from "react";
 type Entry = { id: string; title: string; kind: string; characters: number };
 
 export function ChatMemory() {
+  const project = useProject();
   const [entries, setEntries] = useState<Entry[]>([]);
   const [error, setError] = useState("");
   async function load() {
     try {
-      const response = await fetch("/api/chat/knowledge", { cache: "no-store" });
+      const response = await project.request("/api/chat/knowledge", { cache: "no-store" });
       if (!response.ok) throw Error();
       setEntries(await response.json()); setError("");
     } catch { setError("Could not load saved knowledge."); }
   }
   async function remove(id: string) {
     try {
-      const response = await fetch("/api/chat/knowledge?id=" + encodeURIComponent(id), { method: "DELETE" });
+      const response = await project.request("/api/chat/knowledge?id=" + encodeURIComponent(id), { method: "DELETE" });
       if (!response.ok) throw Error();
       await load();
     } catch { setError("Could not remove this entry."); }

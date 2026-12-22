@@ -1,3 +1,4 @@
+import { MoreInformation } from "./more-information";
 import { Icon, type IconName } from "./icons";
 import { FlowArrow } from "./workflow-visuals";
 import { feasibilitySteps, type StepId } from "./prototype";
@@ -32,7 +33,7 @@ export function FeasibilityOverview({ data, building, completed: savedCompleted,
         <div className="feasibility-stage-status"><span className="feasibility-stage-id">{item.id}</span><span className="status">{!assessmentComplete ? "Waiting for 1.3" : done ? <><Icon name="check" />Completed</> : current ? "Current task" : "Not started"}</span></div>
         <a className="feasibility-stage-link" aria-current={current ? "step" : undefined} href={"#" + item.view}><Icon name={icons[index]} /><h3>{item.title}</h3><span aria-hidden="true">→</span></a>
         <p className="feasibility-stage-output">{outputs[index]}</p>{current && <p className="muted feasibility-stage-next">{missing[0] || "Save your data and complete this step."}</p>}
-        {detailed && <details className="step-about"><summary>Purpose and requirements</summary><StepExplanation id={item.id} /></details>}
+        <MoreInformation title="Purpose and requirements" preload={detailed}><StepExplanation id={item.id} /></MoreInformation>
         {index < feasibilitySteps.length - 1 && <FlowArrow className="feasibility-step-connector" />}
       </li>;
     })}</ol>

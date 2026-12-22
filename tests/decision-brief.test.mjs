@@ -11,6 +11,9 @@ import { openAssessmentDatabase } from "../lib/assessment-db.ts";
 import { openFeasibilityDatabase } from "../lib/feasibility-db.ts";
 import { emptyFeasibility, newScenario, firstChangedStep, feasibilityMissing, feasibilityDataSchema } from "../lib/feasibility-model.ts";
 import { decisionBriefText } from "../lib/feasibility-brief.ts";
+import { decisionWord, wordMime } from "../lib/decision-word.ts";
+import { unzipSync, strFromU8 } from "fflate";
+import { DOMParser } from "@xmldom/xmldom";
 import { uiModules } from "./helpers/render-ui.mjs";
 
 const steps = ["2.1.1", "2.1.2", "2.1.3", "2.1.4", "2.1.5"];
@@ -42,6 +45,28 @@ test("the brief explains purpose, timeline, open project decisions and a vote th
   assert.ok(exactBrief.includes("| Total investment | 98,050 EUR |"));
   assert.ok(exactBrief.includes("| Annual energy savings | 2,582 kWh/year |"));
   assert.doesNotMatch(exactBrief, /98,050[-–]98,050|2,582[-–]2,582/);
+});
+
+test("Word download is an editable document with the same estimates, remarks and project name", () => {
+  const name = "De Hoek <A> & façade 🏘";
+  const zip = unzipSync(decisionWord(newAssessment(), studyData(), name));
+  const parts = {};
+  for (const [file, bytes] of Object.entries(zip)) {
+    const parser = new DOMParser({ onError(level, message) { assert.fail(level + " in " + file + " " + message); } });
+    parts[file] = parser.parseFromString(strFromU8(bytes), "application/xml");
+  }
+  assert.ok(strFromU8(zip["[Content_Types].xml"]).includes(wordMime + ".main+xml"));
+  assert.match(strFromU8(zip["_rels/.rels"]), /Target="word\/document.xml"/);
+  assert.ok(parts["word/footer1.xml"]);
+  const document = parts["word/document.xml"];
+  assert.equal(document.getElementsByTagName("w:tbl").length, 2);
+  const text = document.documentElement.textContent;
+  assert.ok(text.includes(name));
+  assert.ok(text.includes("40,000–60,000 EUR"));
+  assert.ok(text.includes("10,000–15,000 kWh/year"));
+  assert.ok(text.includes("Low: 0 EUR; high: Not estimated"));
+  assert.match(text, /Coordinate access with residents/);
+  assert.doesNotMatch(text, /PRIVATE-SOURCE-MUST-NOT-APPEAR/);
 });
 
 test("legacy scenario records gain optional notes without reopening earlier steps or losing estimates", () => {

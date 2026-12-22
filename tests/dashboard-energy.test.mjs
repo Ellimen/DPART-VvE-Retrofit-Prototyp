@@ -42,7 +42,8 @@ test("after completing 1.3 the dashboard shows only the first unfinished feasibi
   assert.doesNotMatch(html, /href="#assessment"|2.1.1|Current step/);
   assert.equal(nextWorkspaceStep(true, feasibilitySteps.map(step => step.id)), undefined);
   const done = await dashboard(true, feasibilitySteps.map(step => step.id));
-  assert.match(done, /No open steps in the current workspace/);
+  assert.match(done, /2\.1 completed/);
+  assert.match(done, /href="#feasibility-5">Review decision brief/);
   assert.doesNotMatch(done, /Open the decision brief/);
 });
 
