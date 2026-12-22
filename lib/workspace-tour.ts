@@ -45,7 +45,7 @@ export const workspaceTourSteps: WorkspaceTourStep[] = [
   {
     id: "assessment", view: "assessment", target: "#assessment .assessment-tabs", fallbackTarget: "#assessment .view-heading",
     title: "Use the sections within the building record",
-    text: "You are now inside step 1.3. The section menu lets you switch between Building, Components, Maintenance, Energy and other records. If you have a maintenance plan (MJOP), you can upload it and review the extracted information. The timeline at the top shows the previous and next tasks. Select the phase name to return to the workflow map.",
+    text: "You are now inside step 1.3. The section menu lets you switch between Building, Components, Maintenance, Energy and other records. If you have a maintenance plan (MJOP), you can upload it and review the extracted information. The bottom bar shows the nearby tasks and keeps the save, discard and completion actions available while you scroll. Select Project workflow or the phase name to return to the workflow map.",
     nextLabel: "Back to project workflow",
   },
   {

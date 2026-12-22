@@ -34,7 +34,7 @@ Keep Ollama running, then start the application:
 npm run dev
 ```
 
-Open **[http://localhost:3000](http://localhost:3000)**. On **Dashboard**, rename the existing project or select **New project**. Open a project’s workflow or chat from its card. The project selector in the header lets you switch projects. Each tab can work on a different project. Start with **Project workflow → 1.3 Assess the building**, then continue to **2.1 Study feasibility**. Save form changes before reloading the page.
+Open **[http://localhost:3000](http://localhost:3000)**. On **Dashboard**, rename the existing project or select **New project**. Open a project’s workflow or chat from its card. The project selector in the header lets you switch projects. Each tab can work on a different project. Start with **Project workflow → 1.3 Assess the building**, then continue to **2.1 Study feasibility**. Use the fixed bottom bar to move between tasks, save or discard edits, and complete or reopen a step. Save form changes before reloading the page.
 
 If Ollama is not already running as an app or service, run `ollama serve` in another terminal. Restart the Next.js server after changing `.env.local`. If port 3000 is occupied, use `npm run dev -- --port 3001`.
 

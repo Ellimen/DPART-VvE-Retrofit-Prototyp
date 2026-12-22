@@ -2,6 +2,7 @@
 import { MoreInformation } from "./more-information";
 import { useRef, type ReactNode } from "react";
 import { Icon } from "./icons";
+import { TaskFooter } from "./task-timeline";
 import { Field, TaskEditScope } from "./assessment-field";
 import { OptionalFields } from "./optional-fields";
 import { BuildingReview } from "./assessment";
@@ -73,11 +74,7 @@ export function Feasibility({ view, state, assistant, onAskField, projectName }:
   return <section id={view} className="view phase-view" data-phase="2" aria-labelledby={view + "-title"}>
     <div className="step-context"><a className="phase-context" href="#workflow" title="Back to project workflow"><Icon name="arrowLeft" /><span>Phase 2 · In-depth</span></a><p className="eyebrow">{step?.id ?? "2.1"}</p></div>
     <div className="view-heading"><div><h1 id={view + "-title"} tabIndex={-1}>{step?.title ?? "Study feasibility"}</h1>{detailed && step?.id !== "2.1.1" && <p className="subtitle">{step?.description ?? "Develop your scenarios, compare their feasibility and prepare a decision for further study."}</p>}</div></div>
-    <div className="assessment-toolbar card task-toolbar">
-      <a className="secondary task-back" href={step ? "#feasibility" : "#workflow"}><Icon name="arrowLeft" />{step ? "Back to 2.1" : "Back to project workflow"}</a>
-      {finished && (!step || step.id === "2.1.5") && download}
-      {step && data && <div className="assessment-buttons"><button type="submit" form="feasibility-editor" className="primary action-save" disabled={complete || store?.loading || store?.saving || !store?.dirty}><Icon name="save" />Save feasibility data</button>{store?.dirty && <button className="secondary action-danger" type="button" disabled={store.loading || store.saving} onClick={store.discard}>Discard edits</button>}<button type="button" className={complete ? "primary action-danger" : "primary action-save"} disabled={store?.loading || store?.saving || store?.dirty || building.dirty || !building.assessmentComplete || !complete && (!earlierDone || !!missing.length)} onClick={() => void store?.complete(step.id, !complete)}>{complete ? "Reopen " : "Complete "}{step.id}</button></div>}
-    </div>
+    {finished && (!step || step.id === "2.1.5") && <div className="brief-download">{download}</div>}
     {step && <MoreInformation title="Purpose and requirements of this step" preload={detailed}><StepExplanation id={step.id} /></MoreInformation>}
     {assistant}
     {!building.assessmentComplete && <p className="example-output">Save and complete <a href="#assessment">1.3 Assess the building</a> before completing feasibility steps. You can already prepare your scenarios here.</p>}
@@ -86,7 +83,7 @@ export function Feasibility({ view, state, assistant, onAskField, projectName }:
     {!store && <p role="status">Loading the feasibility workspace…</p>}
     {data && <div className="feasibility-grid feasibility-single"><div className="feasibility-main">
       {!step ? <FeasibilityOverview data={data} building={building.record} assessmentComplete={building.assessmentComplete && !building.loading} completed={store.dirty && store.record ? store.completed.filter(id => feasibilitySteps.findIndex(item => item.id === id) < firstChangedStep(store.record!.data, data)) : store.completed} detailed={detailed} dirty={store.dirty} /> : <>
-      {complete && <p className="task-readonly-note" role="status">This step is completed. Choose Reopen {step.id} above to edit its data.</p>}
+      {complete && <p className="task-readonly-note" role="status">This step is completed. Choose Reopen {step.id} in the bottom bar to edit its data.</p>}
       <TaskEditScope readOnly={complete}><form ref={editor} id="feasibility-editor" onSubmit={event => { event.preventDefault(); if (!complete) void store.save(); }}>
         <fieldset className="assessment-editable" disabled={store.loading || store.saving}><legend className="sr-only">{step.title}</legend>
           {step.id === "2.1.1" && <section className="card"><BuildingReview detail={state.detail} /><div className="review-confirmation"><h3>Does this summary match your building?</h3><a className="secondary" href="#assessment">Edit building data in 1.3</a><OptionalFields title="Review notes (optional)"><div className="field-wide"><Text label="Review notes and information to check" value={data.reviewNotes} onChange={reviewNotes => update({ reviewNotes })} /></div></OptionalFields><label className="feasibility-confirm"><input type="checkbox" checked={data.reviewed} disabled={complete || building.dirty} onChange={event => update({ reviewed: event.target.checked })} /> I reviewed the saved building, maintenance and energy information, including any unknown or outdated details.</label></div></section>}
@@ -114,5 +111,12 @@ export function Feasibility({ view, state, assistant, onAskField, projectName }:
       </form></TaskEditScope>
       </>}
     </div></div>}
+    <TaskFooter view={view} assessmentComplete={building.assessmentComplete} completed={store?.completed ?? state.completed}>
+      {step && <>
+        <button type="submit" form="feasibility-editor" className="primary action-save" disabled={complete || !data || !store || store.loading || store.saving || !store.dirty} title={complete ? "Reopen the completed step to edit it." : store?.saving ? "Saving data." : !store?.dirty ? "There are no unsaved changes." : "Save feasibility data."}><Icon name="save" />Save feasibility data</button>
+        <button className="secondary action-danger" type="button" disabled={!store?.dirty || store.loading || store.saving} onClick={() => store?.discard()} title={store?.dirty ? "Discard unsaved feasibility edits." : "There are no unsaved changes."}>Discard edits</button>
+        <button type="button" className={complete ? "primary action-danger" : "primary action-save"} disabled={!data || !store || store.loading || store.saving || store.dirty || building.dirty || !building.assessmentComplete || !complete && (!earlierDone || !!missing.length)} title={store?.dirty || building.dirty ? "Save or discard your edits first." : !building.assessmentComplete ? "Complete 1.3 first." : !complete && !earlierDone ? "Complete the earlier tasks first." : !complete && missing.length ? missing[0] : undefined} onClick={() => void store?.complete(step.id, !complete)}>{complete ? "Reopen " : "Complete "}{step.id}</button>
+      </>}
+    </TaskFooter>
   </section>;
 }

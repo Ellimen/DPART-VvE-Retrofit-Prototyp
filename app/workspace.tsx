@@ -17,7 +17,7 @@ import { Icon, phaseIcons } from "./icons";
 import { CompletionMark, FlowArrow } from "./workflow-visuals";
 import { ProjectList, ProjectSwitcher, useProjectDirectory, type Directory } from "./projects";
 import { useProject } from "./project-context";
-import { TaskTimeline, WorkflowHint } from "./task-timeline";
+import { TaskFooter, WorkflowHint } from "./task-timeline";
 import { energyLabelState } from "../lib/energy-label";
 import { Dialog, revealChat } from "./project-ui";
 import { DemoReset } from "./demo-reset";
@@ -64,7 +64,6 @@ export function Dashboard({ state, directory }: { state: ProjectState; directory
 }
 
 export function Workflow({ completed, assistant, projectName }: { completed: StepId[]; assistant?: ReactNode; projectName?: string }) {
-  const [hoveredStep, setHoveredStep] = useState("");
   const { record, assessmentComplete } = useAssessment();
   const studyComplete = assessmentComplete && feasibilitySteps.every(item => completed.includes(item.id));
   const nextId = nextWorkflowStep(assessmentComplete, completed)?.id;
@@ -88,9 +87,7 @@ export function Workflow({ completed, assistant, projectName }: { completed: Ste
               </div>
               <ol className="workflow-steps" aria-label={"Phase " + (index + 1) + " steps"}>
                 {steps.map((step, stepIndex) => (
-                  <li key={step.id} data-workflow-step={step.id} aria-current={step.id === nextId ? "step" : undefined} className={(step.id === "2.1" || step.id === "1.3" ? "workflow-available" : "workflow-row") + (step.id === nextId ? " workflow-next" : "")} id={"workflow-step-" + step.id} tabIndex={-1}
-                    onPointerEnter={event => { if (workflowNotes[step.id] && event.pointerType === "mouse") setHoveredStep(step.id); }}
-                    onPointerLeave={() => setHoveredStep("")}>
+                  <li key={step.id} data-workflow-step={step.id} aria-current={step.id === nextId ? "step" : undefined} className={(step.id === "2.1" || step.id === "1.3" ? "workflow-available" : "workflow-row") + (step.id === nextId ? " workflow-next" : "")} id={"workflow-step-" + step.id} tabIndex={-1}>
                     {step.id === "2.1" || step.id === "1.3" ? (
                       <>
                         <a className="workflow-task-link" href={step.id === "2.1" ? "#feasibility" : "#assessment"}>
@@ -106,9 +103,8 @@ export function Workflow({ completed, assistant, projectName }: { completed: Ste
                           {step.marker && <span className={"workflow-kind marker " + step.marker}>
                             {step.marker !== "conditional" && <Icon name="vote" />}{markerLabels[step.marker]}
                           </span>}
-                          <strong className="workflow-step-title"><span>{step.title}</span>{step.completed && <CompletionMark label={step.id + " completed"} />}</strong>
+                          <strong className="workflow-step-title"><span>{step.title}</span>{step.completed && <CompletionMark label={step.id + " completed"} />}{workflowNotes[step.id] && <WorkflowHint note={workflowNotes[step.id]} phase={index + 1} />}</strong>
                           <p className="workflow-description">{step.description}</p>
-                          {workflowNotes[step.id] && <WorkflowHint note={workflowNotes[step.id]} hover={hoveredStep === step.id} dismiss={() => setHoveredStep("")} />}
                         </div>
                       </>
                     )}
@@ -121,6 +117,7 @@ export function Workflow({ completed, assistant, projectName }: { completed: Ste
           </div>
         ))}
       </div>
+      <TaskFooter view="workflow" assessmentComplete={assessmentComplete} completed={completed} />
     </section>
   );
 }
@@ -254,9 +251,8 @@ function WorkspaceContent() {
         }
       }}>
         {view === "dashboard" && <Dashboard state={state} directory={directory} />}
-        {hasTaskAssistant && <TaskTimeline view={view} assessmentComplete={assessmentComplete} completed={state.completed} />}
         {view === "workflow" && <Workflow projectName={projectName} completed={state.completed} assistant={assistant} />}
-        {view === "assessment" && <BuildingAssessment detail={state.detail} assistant={renderAssistant} onAskField={text => { setChatFocus("Step 1.3 field help"); askQuestion(text); }} />}
+        {view === "assessment" && <BuildingAssessment completed={state.completed} detail={state.detail} assistant={renderAssistant} onAskField={text => { setChatFocus("Step 1.3 field help"); askQuestion(text); }} />}
         {view !== "dashboard" && view !== "workflow" && view !== "chat" && view !== "assessment" && (
           <Feasibility projectName={projectName} key={"page-" + view} view={view} state={state} assistant={assistant} onAskField={text => { setChatFocus("Technical records in the current scenario"); askQuestion(text); }} />
         )}

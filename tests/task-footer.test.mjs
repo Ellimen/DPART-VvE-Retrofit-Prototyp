@@ -1,0 +1,125 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { createElement as h } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { newAssessment } from "../lib/assessment-model.ts";
+import { emptyFeasibility, newScenario } from "../lib/feasibility-model.ts";
+import { uiModules } from "./helpers/render-ui.mjs";
+
+function controls(html) {
+  const match = html.match(/<footer class="task-footer"[^>]*>[\s\S]*?<\/footer>/);
+  assert.ok(match, "the task has a footer");
+  assert.equal((html.match(/<footer class="task-footer"/g) ?? []).length, 1);
+  return match[0];
+}
+
+function action(html, label) {
+  const buttons = html.match(/<button\b[^>]*>[\s\S]*?<\/button>/g) ?? [];
+  const button = buttons.find(value => value.endsWith(label + "</button>"));
+  assert.ok(button, "missing " + label);
+  return button.slice(0, button.indexOf(">") + 1);
+}
+
+function fixture({ dirty = false, complete = false, loading = false } = {}) {
+  const record = newAssessment(); record.building.address = "Teststraat 1";
+  const data = { ...emptyFeasibility(), reviewed: true, scenarios: [
+    { ...newScenario("roof"), title: "Roof", measures: "Roof insulation", componentIds: ["roof"] },
+  ] };
+  const study = { revision: 1, buildingRevision: 1, reviewedRevision: 1, data, completed: complete ? ["2.1.1", "2.1.2"] : ["2.1.1"] };
+  return uiModules({
+    [resolve("app/assessment-state.tsx")]: `const data=${JSON.stringify(record)};export const useAssessment=()=>({draft:data,record:data,loading:${loading},saving:false,dirty:${dirty},assessmentComplete:${complete},setDraft(){},save(){},discard(){},completeAssessment(){},reload(){}});`,
+    [resolve("app/feasibility-state.tsx")]: `const record=${JSON.stringify(study)};export const useFeasibility=()=>({record,draft:record.data,completed:record.completed,loading:${loading},saving:false,dirty:${dirty},setDraft(){},save(){},discard(){},complete(){},reload(){}});`,
+  });
+}
+
+test("the assessment footer keeps actions visible and uses real disabled states", async () => {
+  for (const props of [{}, { dirty: true }, { complete: true }, { loading: true }]) {
+    const modules = fixture(props);
+    try {
+      const { BuildingAssessment } = await modules.load("app/assessment.tsx");
+      const html = renderToStaticMarkup(h(BuildingAssessment));
+      const bar = controls(html);
+      assert.match(bar, /href="#workflow"/);
+      assert.match(bar, /aria-label="Project timeline"/);
+      const save = action(bar, "Save building data"), discard = action(bar, "Discard edits");
+      assert.match(save, /form="building-assessment-form"/);
+      assert.equal(save.includes('disabled=""'), !props.dirty);
+      assert.equal(discard.includes('disabled=""'), !props.dirty);
+      assert.equal(action(bar, props.complete ? "Reopen 1.3" : "Complete 1.3").includes('disabled=""'), !!(props.dirty || props.loading));
+      if (!props.loading) {
+        assert.ok(html.indexOf('id="building-assessment-form"') < html.indexOf('<footer class="task-footer"'));
+        assert.ok(html.lastIndexOf("</form>", html.indexOf('<footer class="task-footer"')) >= html.indexOf('id="building-assessment-form"'));
+      }
+    } finally { modules.close(); }
+  }
+});
+
+test("feasibility tasks keep both overview links and the same footer with the proper submit target", async () => {
+  const modules = fixture({ dirty: true });
+  try {
+    const { Feasibility } = await modules.load("app/feasibility.tsx");
+    const state = { detail: "compact", completed: ["2.1.1"], delivery: "manual" };
+    const bar = controls(renderToStaticMarkup(h(Feasibility, { state, view: "feasibility-2" })));
+    assert.match(bar, /href="#workflow"/);
+    assert.match(bar, /href="#feasibility"/);
+    assert.match(action(bar, "Save feasibility data"), /form="feasibility-editor"/);
+    assert.doesNotMatch(action(bar, "Save feasibility data"), /disabled/);
+    assert.doesNotMatch(action(bar, "Discard edits"), /disabled/);
+    assert.match(action(bar, "Complete 2.1.2"), /disabled/);
+    assert.doesNotMatch(controls(renderToStaticMarkup(h(Feasibility, { state, view: "feasibility" }))), /Save feasibility data|Discard edits|Complete 2\.1\.2/);
+  } finally { modules.close(); }
+});
+
+test("timeline items retain their individual phase at transitions and distinguish completion from the current task", async () => {
+  const modules = uiModules();
+  try {
+    const { TaskTimeline } = await modules.load("app/task-timeline.tsx");
+    const html = renderToStaticMarkup(h(TaskTimeline, { view: "assessment", assessmentComplete: true, completed: [] }));
+    assert.match(html, /data-phase="1" data-task="D1"/);
+    assert.match(html, /data-phase="1" data-task="1.3" aria-current="step"/);
+    assert.match(html, /data-phase="2" data-task="2.1"/);
+    assert.match(html, /data-task="1\.3"[\s\S]*?aria-label="Completed"/);
+    assert.equal((html.match(/aria-current="step"/g) ?? []).length, 1);
+    const next = renderToStaticMarkup(h(TaskTimeline, { view: "feasibility", assessmentComplete: true, completed: [] }));
+    assert.match(next, /data-phase="1" data-task="1.3"/);
+    assert.match(next, /data-phase="2" data-task="2.1" aria-current="step"/);
+    assert.match(next, /data-phase="2" data-task="2.1.1"/);
+  } finally { modules.close(); }
+});
+
+test("the workflow hint is a labelled i button without any visible inline explanation", async () => {
+  const modules = uiModules();
+  try {
+    const { WorkflowHint } = await modules.load("app/task-timeline.tsx");
+    const html = renderToStaticMarkup(h(WorkflowHint, { note: { title: "Funding", text: "Get the quotes first." }, phase: 3 }));
+    assert.match(html, /class="workflow-info-button"[^>]+aria-label="More information: Funding"[^>]+aria-expanded="false"/);
+    assert.match(html, /<span aria-hidden="true">i<\/span><\/button>/);
+    assert.match(html, /class="sr-only"[^>]+>Get the quotes first\.<\/span>/);
+    assert.doesNotMatch(html, /class="workflow-info-popover"/);
+  } finally { modules.close(); }
+});
+
+test("floating hints stay within the viewport and flip above the icon near the bottom", async () => {
+  const modules = uiModules();
+  try {
+    const { hintPosition } = await modules.load("app/task-timeline.tsx");
+    const size = { width: 300, height: 100 }, viewport = { width: 800, height: 600 };
+    assert.deepEqual(hintPosition({ top: 50, bottom: 76, right: 750 }, size, viewport), { left: 450, top: 82 });
+    assert.deepEqual(hintPosition({ top: 540, bottom: 566, right: 795 }, size, viewport), { left: 488, top: 434 });
+    assert.deepEqual(hintPosition({ top: 50, bottom: 76, right: 40 }, size, viewport), { left: 12, top: 82 });
+    const mobile = hintPosition({ top: 260, bottom: 286, right: 160 }, { width: 296, height: 400 }, { width: 320, height: 520 });
+    assert.ok(mobile.left >= 12 && mobile.left + 296 <= 308);
+    assert.ok(mobile.top >= 12 && mobile.top + 400 <= 508);
+  } finally { modules.close(); }
+});
+
+test("the footer reserves scroll space and disabled buttons remain neutral on hover in either theme", () => {
+  const css = readFileSync(resolve("app/project-workspace.css"), "utf8");
+  assert.match(css, /\.task-footer\s*\{[^}]*position:fixed;\s*inset:auto 0 0;/);
+  assert.match(css, /\.shell:has\(\.task-footer\)\s*\{[^}]*padding-bottom:calc\(var\(--task-footer-height/);
+  assert.match(css, /scroll-padding-bottom:calc\(var\(--task-footer-height/);
+  assert.match(css, /button\[class\]:disabled:hover\s*\{[^}]*cursor:not-allowed;[^}]*border:1px dashed/);
+  assert.match(css, /:root\[data-theme="dark"\] button\[class\]:disabled:hover\s*\{[^}]*border:1px dashed/);
+});

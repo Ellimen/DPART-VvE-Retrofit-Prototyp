@@ -109,7 +109,7 @@ test("category and component-link fields expose Grounds and the origin of the co
   assert.match(link, /From this building&#x27;s components/); assert.match(link, /Ask Mr VvE/);
 });
 
-test("the parent Back action shares the save toolbar above the separate chat form", async () => {
+test("the parent Back action shares the fixed footer below the separate chat and assessment forms", async () => {
   const record = completeRecord();
   const isolated = uiModules({ [resolve("app/assessment-state.tsx")]: `const data=${JSON.stringify(record)};export function useAssessment(){return {record:data,draft:data,loading:false,saving:false,error:"",dirty:false,mjopAvailability:"no",setDraft(){},save(){},reload(){},discard(){},completeAssessment(){}};}` });
   try {
@@ -118,7 +118,9 @@ test("the parent Back action shares the save toolbar above the separate chat for
     const { TaskAssistantCard } = await isolated.load("app/task-assistant.tsx");
     const html = renderToStaticMarkup(h(BuildingAssessment, { assistant: checks => h(TaskAssistantCard, { todo: noOpenTasks, settled: true, busy: false, error: "", disabled: false, onRefresh() {} }, checks, h(VveChat, { inline: true, hidden: false, expanded: false })) }));
     const toolbar = html.indexOf('id="building-record-tools"'), chat = html.indexOf('id="chat"'), form = html.indexOf('id="building-assessment-form"');
-    assert.ok(toolbar >= 0 && toolbar < chat && chat < form);
+    assert.ok(toolbar >= 0 && chat < form && form < toolbar);
+    assert.ok(html.lastIndexOf("</form>", toolbar) > form, "save controls stay outside the form and submit it by ID");
+    assert.match(html.slice(toolbar), /aria-label="Project timeline"/);
     assert.ok(html.indexOf("</form>") < form, "the chat form ends before the assessment form begins");
     assert.doesNotMatch(html, /Review in 2.1.1|task-assistant-question|Ready to complete/);
     assert.match(html, /form="building-assessment-form"/);

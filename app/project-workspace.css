@@ -50,30 +50,63 @@
   .projects-grid .dashboard-project:only-child .project-facts { border:0; align-content:center; }
 }
 
-/* Show nearby tasks directly under the main menu. */
-.shell:has(.task-timeline) { padding-top:18px; }
-.task-timeline { margin:0 0 24px; }
-.task-timeline ol { list-style:none; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); padding:0; margin:0; gap:22px; }
+/* Phase colours also identify tasks when moving between renovation stages. */
+[data-phase="1"] { --phase-solid:#245a96; --phase-soft:#dceafe; --phase-line:#91b5e3; }
+[data-phase="2"] { --phase-solid:#146451; --phase-soft:#dcefe4; --phase-line:#88c2a8; }
+[data-phase="3"] { --phase-solid:#89530d; --phase-soft:#ffebc6; --phase-line:#d8aa55; }
+[data-phase="4"] { --phase-solid:#70469a; --phase-soft:#ebdfff; --phase-line:#bca2dc; }
+:root[data-theme="dark"] [data-phase="1"] { --phase-soft:#263e5a; --phase-line:#577da8; }
+:root[data-theme="dark"] [data-phase="2"] { --phase-soft:#20483a; --phase-line:#4e9478; }
+:root[data-theme="dark"] [data-phase="3"] { --phase-soft:#4d3920; --phase-line:#a77c40; }
+:root[data-theme="dark"] [data-phase="4"] { --phase-soft:#423055; --phase-line:#8d6cae; }
+
+/* Navigation and form actions remain visible, including on long task pages. */
+:root:has(.task-footer) { scroll-padding-bottom:calc(var(--task-footer-height,180px) + 16px); }
+.shell:has(.task-footer) { padding-bottom:calc(var(--task-footer-height,180px) + 32px); }
+.task-footer {
+  position:fixed; inset:auto 0 0; z-index:20;
+  background:var(--paper); color:var(--ink); border-top:1px solid var(--control-line,#a6bcb5);
+  box-shadow:0 -5px 24px #102e2826; max-height:55dvh; overflow-y:auto; overscroll-behavior:contain;
+}
+.task-footer-inner {
+  display:flex; flex-wrap:wrap; align-items:center; gap:12px;
+  max-width:1640px; margin:auto; padding:10px clamp(12px,2vw,32px) calc(10px + env(safe-area-inset-bottom,0px));
+}
+.task-footer-links,.task-footer-actions { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+.task-footer-links { flex:0 0 auto; }
+.task-footer-actions { margin-left:auto; justify-content:flex-end; max-width:100%; }
+.task-footer-links a,.task-footer-actions button { min-height:40px; margin:0; padding:9px 11px; font-size:.875rem; white-space:nowrap; width:auto; }
+.task-footer .task-back .icon { width:17px; height:17px; }
+.task-footer .task-timeline { flex:1 1 0; min-width:0; }
+#workflow .task-footer-inner { max-width:1050px; }
+.task-timeline { margin:0; }
+.task-timeline ol { list-style:none; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); padding:0; margin:0; gap:12px; }
 .task-timeline li { position:relative; min-width:0; }
 .task-timeline li + li::before {
-  content:""; position:absolute; width:22px; top:50%; right:100%; border-top:2px solid var(--control-line,#a7beb6);
+  content:""; position:absolute; width:12px; top:50%; right:100%; border-top:2px solid var(--control-line,#a7beb6);
 }
-.task-timeline li > :is(a,div) {
-  display:flex; flex-direction:column; height:100%; gap:3px; padding:12px 16px; border-radius:10px;
-  border:1px solid var(--control-line,#b3c9c1); background:var(--paper); color:var(--ink); text-decoration:none;
+.task-timeline li > :is(a,.timeline-current) {
+  display:flex; flex-direction:column; justify-content:center; height:100%; min-height:62px; gap:3px; padding:8px 10px; border-radius:9px;
+  border:1px solid var(--phase-line); border-left:4px solid var(--phase-solid); background:var(--phase-soft); color:var(--phase); text-decoration:none;
 }
-.task-timeline li[aria-current] > :is(a,div) {
-  border-color:var(--accent); background:var(--green); box-shadow:inset 4px 0 var(--accent);
+.task-timeline li[aria-current] > :is(a,.timeline-current) {
+  border-color:var(--phase-solid); background:var(--phase-solid); color:white;
+  box-shadow:0 2px 6px #102e2826;
 }
-.timeline-label { display:flex; align-items:center; gap:7px; color:var(--muted); font-size:.875rem; line-height:1.25; font-weight:600; }
-.timeline-task { font-weight:650; overflow-wrap:anywhere; }
+.timeline-label { display:flex; align-items:center; gap:5px; font-size:.75rem; line-height:1.2; font-weight:650; }
+.timeline-task { font-size:.875rem; line-height:1.28; font-weight:650; overflow-wrap:anywhere; }
 .timeline-task strong { margin-right:4px; }
 .task-timeline a .timeline-task,.phase-context span,.feasibility-stage-link h3,.workflow-task-link > span:nth-child(2) {
   text-decoration:underline; text-decoration-thickness:1px; text-underline-offset:.2em;
 }
-.task-timeline a .timeline-task,.timeline-check,.task-timeline li[aria-current] .timeline-label { color:var(--accent); }
-.timeline-check .icon { width:17px; height:17px; vertical-align:middle; margin-left:6px; }
-.task-timeline a:hover { border-color:var(--accent); background:var(--green); }
+.timeline-check { color:var(--positive-text,#135b4b); }
+.task-timeline [aria-current] .timeline-check { color:white; }
+.timeline-check .icon { width:15px; height:15px; vertical-align:middle; margin-left:5px; }
+.task-timeline a:hover { outline:2px solid var(--phase); outline-offset:-2px; }
+.task-timeline li > .workflow-hint { position:absolute; top:6px; right:6px; }
+.task-timeline li:has(> .workflow-hint) > :is(a,.timeline-current) { padding-right:34px; }
+.brief-download { margin:0 0 14px; }
+
 .step-context .phase-context { padding:9px 14px; font-size:1.075rem; line-height:1.4; text-decoration:none; }
 .step-context .eyebrow,.phase-head .phase-label p { font-size:1.02rem; font-weight:750; letter-spacing:.045em; }
 .step-context .phase-context:hover { border-color:var(--phase); }
@@ -86,10 +119,48 @@
 .open-arrow { margin-left:auto; }
 .phase .workflow-task-link .workflow-completed { margin-left:0; }
 .workflow-steps > li:focus { outline:3px solid var(--phase); outline-offset:5px; border-radius:8px; }
-.workflow-hint { margin:4px 6px; }
-.workflow-hint button { text-align:left; font-size:.9rem; padding:5px 0; color:var(--phase); }
-.workflow-hint p { display:none; font-size:.9rem; padding:10px; margin:4px 0; background:var(--phase-soft); border-radius:6px; }
-.workflow-hint[data-open="true"] p { display:block; }
+/* The icon is the only visible hint control. Its bubble is rendered outside
+   the workflow cards so their overflow and the neighbouring cards cannot clip it. */
+.workflow-hint { display:inline-flex; align-items:center; flex:none; }
+.workflow-info-button {
+  display:inline-grid; place-items:center; padding:0; width:26px; height:26px;
+  border:1px solid var(--phase-line,var(--control-line)); border-radius:50%;
+  color:var(--phase,var(--accent)); background:var(--paper); font-size:.92rem; font-weight:800;
+  line-height:1; font-family:inherit; flex:none;
+}
+.workflow-info-button:hover,.workflow-info-button[aria-expanded="true"] { color:white; border-color:var(--phase-solid,var(--primary-bg)); background:var(--phase-solid,var(--primary-bg)); }
+.workflow-info-popover {
+  position:fixed; left:12px; top:12px; visibility:hidden; z-index:60;
+  width:min(340px,calc(100vw - 24px)); max-height:calc(100dvh - 24px); overflow:auto;
+  color:var(--ink); background:var(--paper); border:1px solid var(--phase-line);
+  border-top:4px solid var(--phase-solid); padding:14px 16px; border-radius:10px;
+  box-shadow:0 8px 30px #10232b42; font-size:.95rem; line-height:1.5;
+}
+.workflow-info-popover strong { color:var(--phase); display:block; font-size:1rem; }
+.workflow-info-popover p { margin:6px 0 0; color:var(--ink); }
+
+/* Stronger phase identification throughout the workflow. */
+.phase-head,.phase.active .phase-head { background:var(--phase-solid); border-top-color:var(--phase-solid); color:white; }
+.phase-head p,.phase.active .phase-head p,.phase-head h2 { color:white; }
+.phase .step-id { color:var(--phase); }
+.phase .workflow-steps > li.workflow-row { background:color-mix(in srgb,var(--phase-soft) 52%,var(--paper)); border-radius:8px; }
+.phase .workflow-steps > li.workflow-next { border-color:var(--phase-line); background:var(--phase-soft); box-shadow:inset 4px 0 var(--phase-solid); }
+.phase .workflow-task-link { border-color:var(--phase-line); border-left:4px solid var(--phase-solid); }
+.phase .workflow-completed { color:var(--positive-text,#135b4b); }
+.feasibility-stage-card.is-current { border-color:var(--phase-line); box-shadow:inset 4px 0 var(--phase-solid); }
+.feasibility-stage-card .feasibility-stage-id { color:var(--phase); background:var(--phase-soft); }
+.feasibility-stage-card.is-current .feasibility-stage-id { color:white; background:var(--phase-solid); }
+.task-footer-links .task-back:hover { color:var(--accent); background:var(--green); }
+
+/* Disabled actions use a consistent neutral, dashed treatment in both themes.
+   The text remains readable and hover cannot make the control look available. */
+button:disabled,button[class]:disabled,button:disabled:hover,button[class]:disabled:hover {
+  cursor:not-allowed; opacity:1; color:#59636d; background:#e9ebee; border:1px dashed #9aa5ae;
+  text-decoration:none; box-shadow:none; filter:none;
+}
+:root[data-theme="dark"] button:disabled,:root[data-theme="dark"] button[class]:disabled,:root[data-theme="dark"] button[class]:disabled:hover {
+  color:#aab8c0; background:#293238; border:1px dashed #687984;
+}
 .feasibility-stage-card .feasibility-stage-link {
   padding:10px; border:1px solid var(--phase-line); background:var(--phase-soft); color:var(--phase); border-radius:8px;
 }
@@ -131,13 +202,6 @@ a[href]:not(.primary,.secondary,.brand) { text-underline-offset:3px; }
   .top .project-switcher { grid-row:2; grid-column:1/-1; display:flex; align-items:center; gap:10px; }
   .top nav { grid-row:3; display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:5px; }
   .top nav a { padding:9px 5px; font-size:.875rem; text-align:center; overflow-wrap:anywhere; }
-  .task-timeline ol { gap:6px; }
-  .task-timeline li + li::before { width:6px; }
-  .task-timeline li > :is(a,div) { padding:9px; gap:5px; }
-  .timeline-label { font-size:.8rem; gap:3px; flex-wrap:wrap; }
-  .timeline-task { font-size:.875rem; line-height:1.35; }
-  .timeline-task strong { display:block; }
-  .task-timeline { margin-bottom:16px; }
   .projects-grid .project-facts,.projects-grid .project-hero,.projects-grid .dashboard-next { padding:16px; }
   .projects-grid .project-facts dt { font-size:.8rem; }
 }
@@ -145,3 +209,25 @@ a[href]:not(.primary,.secondary,.brand) { text-underline-offset:3px; }
 .section-title:has(.list-disclosure) { flex-wrap: wrap; }
 .list-disclosure { margin-left: auto; font-size: .95rem; }
 .list-disclosure[aria-expanded="false"] .icon { transform: rotate(-90deg); }
+
+@media (max-width:1280px) {
+  .task-footer .task-timeline { order:-1; flex:1 0 100%; }
+  .task-footer-inner { gap:8px; }
+}
+@media (max-width:680px) {
+  .task-footer-inner { padding:7px 10px calc(7px + env(safe-area-inset-bottom,0px)); gap:6px; }
+  .task-footer .task-footer-links,.task-footer-actions { gap:5px; }
+  .task-footer-actions { margin-left:auto; }
+  .task-footer-links a,.task-footer-actions button { min-height:36px; font-size:.8rem; padding:7px 9px; gap:4px; }
+  .task-timeline ol { gap:5px; }
+  .task-timeline li + li::before { width:5px; }
+  .task-timeline li > :is(a,.timeline-current) { min-height:56px; padding:6px 7px; border-left-width:3px; }
+  .timeline-label { font-size:.7rem; gap:3px; flex-wrap:wrap; }
+  .timeline-task { font-size:.8rem; line-height:1.25; }
+  .timeline-task strong { display:block; }
+  .task-timeline li > .workflow-hint { top:3px; right:3px; }
+  .task-timeline li:has(> .workflow-hint) > :is(a,.timeline-current) { padding-right:30px; }
+}
+@media (max-height:430px) {
+  .task-footer { max-height:48dvh; }
+}
