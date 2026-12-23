@@ -249,7 +249,7 @@ a[href]:not(.primary,.secondary,.brand) { text-underline-offset:3px; }
 .assessment-tabs button:not(.selected):hover,.thread-button:hover { border-color:var(--accent); background:var(--green); }
 .assessment-tabs .group-toggle { flex-shrink:0; width:17px; height:17px; }
 .assessment-tabs [aria-expanded="false"] .group-toggle { transform:rotate(-90deg); }
-.assessment-tabs .secondary { gap:6px; padding-inline:9px; }
+.assessment-tabs .secondary { gap:9px; padding-inline:12px; }
 .assessment-tabs button > span:not(.count-badge) { min-width:0; overflow-wrap:anywhere; }
 .step-about > summary,.demo-tools > summary,.assessment-completion > summary,.summary-source > summary,.summary-extra > summary {
   font-weight:650; color:var(--accent); text-decoration:underline; text-underline-offset:3px; width:fit-content;
@@ -346,4 +346,29 @@ a[href]:not(.primary,.secondary,.brand) { text-underline-offset:3px; }
   .scenario-workspace { grid-template-columns:minmax(0,1fr); gap:18px; }
   .scenario-sidebar ul { max-height:240px; overflow:auto; padding:3px; }
   .scenario-panel { border-left:0; border-top:1px solid var(--phase-line); padding:18px 0 0; }
+}
+
+/* Building editors and saved-building review use the same sidebar surfaces as scenarios. */
+.assessment-layout,.building-review-layout {
+  grid-template-columns:minmax(200px,255px) minmax(0,1fr); column-gap:24px;
+}
+.assessment-tabs > button.secondary,.summary-navigation > div > button:not(.assessment-subgroup) {
+  display:flex; align-items:center; justify-content:flex-start; gap:9px;
+  width:100%; min-width:0; padding:12px; text-align:left; color:var(--ink);
+  border:1px solid var(--phase-line); border-radius:9px; background:var(--paper); box-shadow:none;
+}
+.assessment-tabs > button.selected,.summary-navigation > div > button.selected:not(.assessment-subgroup) {
+  border-color:var(--phase); background:var(--phase-soft); color:var(--phase); box-shadow:inset 4px 0 var(--phase);
+}
+.assessment-tabs > button.secondary:hover,.summary-navigation > div > button:not(.assessment-subgroup):hover {
+  border-color:var(--phase); background:var(--phase-soft);
+}
+.assessment-layout > .assessment-panel,.building-review-layout > .summary-panel {
+  min-width:0; border-left:1px solid var(--phase-line); padding:0 0 0 22px;
+}
+@media (max-width:900px) {
+  .assessment-layout,.building-review-layout { grid-template-columns:minmax(0,1fr); }
+  .assessment-layout > .assessment-panel,.building-review-layout > .summary-panel {
+    border-left:0; border-top:1px solid var(--phase-line); padding:18px 0 0;
+  }
 }

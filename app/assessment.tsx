@@ -194,7 +194,7 @@ export function BuildingAssessment({ completed = [], detail = "compact", assista
       {draft && !loading && !assessmentComplete && <MjopImport detail={detail} onApplied={() => { setTab("Building"); requestAnimationFrame(() => { document.getElementById("building-record-tools")?.focus({ preventScroll: true }); }); }} />}
       {draft && b && !loading && <TaskEditScope readOnly={assessmentComplete}><form id="building-assessment-form" className="assessment-form" onInvalidCapture={(event) => { setListOpen(true); const parent = (event.target as HTMLElement).closest("details"); if (parent) parent.open = true; }} onSubmit={(event) => { event.preventDefault(); if (!assessmentComplete) void save(); }}>
         <fieldset className="assessment-editable" disabled={saving}><legend className="sr-only">Building assessment</legend>
-        <div className="assessment-layout">
+        <div className="card assessment-layout">
           <nav className="assessment-tabs" aria-label="Building assessment sections">{tabs.map((name) => {
             const count = name === "Building" ? undefined : name === "Notes" ? visibleNotes.notes.length : name === "Extra properties" ? extraProperties.length : draft[name === "Components" ? "components" : name === "Maintenance" ? "maintenance" : "energy"].length;
             const grouped = name === "Components" || name === "Maintenance";
@@ -205,7 +205,7 @@ export function BuildingAssessment({ completed = [], detail = "compact", assista
               {groupsOpen && tab === name && name === "Maintenance" && <GroupNavigation section="Maintenance" selected={maintenanceFilter} total={draft.maintenance.length} counts={groupCounts(draft.maintenance, row => maintenanceGroup(row, draft.components))} onSelect={group => { setListOpen(true); setNewEntryId(null); setMaintenanceFilter(group); }} />}
             </Fragment>;
           })}</nav>
-          <section className="card assessment-panel" aria-labelledby="assessment-panel-title">
+          <section className="assessment-panel" aria-labelledby="assessment-panel-title">
             <h2 id="assessment-panel-title" className="section-title"><Icon name={activeGroupLabel ? buildingGroupIcons[activeGroup] : sectionIcons[tab]} />{tab}{activeGroupLabel && <span className="assessment-group-title">/ {activeGroupLabel}</span>}{(tab === "Components" || tab === "Maintenance") && <button className="quiet list-disclosure" type="button" aria-expanded={listOpen} onClick={() => setListOpen(!listOpen)}>{listOpen ? "Collapse list" : "Show list"}<Icon name="chevron" /></button>}</h2>
             {tab === "Building" && <>
               <div className="assessment-fields building-identity" id="assessment-building-identity">
