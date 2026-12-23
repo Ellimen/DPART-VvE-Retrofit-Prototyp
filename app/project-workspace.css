@@ -340,7 +340,7 @@ a[href]:not(.primary,.secondary,.brand) { text-underline-offset:3px; }
 .scenario-sidebar .scenario-choice:hover { border-color:var(--phase); background:var(--phase-soft); }
 .scenario-sidebar .scenario-add { width:100%; margin-top:12px; }
 .scenario-panel { min-width:0; padding-left:22px; border-left:1px solid var(--phase-line); }
-.scenario-panel > h3 { margin:0 0 16px; font-size:1.15rem; overflow-wrap:anywhere; }
+.scenario-panel > :is(h2,h3) { margin:0 0 16px; font-size:1.15rem; overflow-wrap:anywhere; }
 .scenario-empty { min-width:0; }
 @media (max-width:760px) {
   .scenario-workspace { grid-template-columns:minmax(0,1fr); gap:18px; }

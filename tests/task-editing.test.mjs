@@ -61,7 +61,16 @@ test("completed feasibility pages lock editable data while keeping reading, help
         assert.doesNotMatch(help, /disabled/);
       }
       if (index === 4) {
-        const download = html.match(/<button[^>]*>(?:<svg[\s\S]*?<\/svg>)?Download decision brief \(Word\)<\/button>/)[0];
+        const download = (html.match(/<button\b[^>]*>[\s\S]*?<\/button>/g) ?? []).find(button => button.endsWith("Download decision brief (Word)</button>"));
+        assert.ok(download);
+        const decisionNav = html.match(/<nav class="scenario-sidebar" aria-label="Scenario decision sections">[\s\S]*?<\/nav>/)[0];
+        assert.equal((decisionNav.match(/<button /g) ?? []).length, 4);
+        assert.equal((decisionNav.match(/aria-current="true"/g) ?? []).length, 1);
+        assert.doesNotMatch(decisionNav, /disabled/);
+        const panels = [...html.matchAll(/<section id="decision-panel-([^"]+)"[^>]*>/g)];
+        assert.equal(panels.length, 4);
+        for (const [tag, id] of panels) assert.equal(tag.includes('hidden=""'), id !== "choice");
+        assert.equal((html.match(/Download decision brief \(Word\)<\/button>/g) ?? []).length, 1);
         assert.doesNotMatch(download, /disabled/);
       }
     }

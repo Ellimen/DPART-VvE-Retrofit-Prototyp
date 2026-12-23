@@ -17,6 +17,7 @@ import { FeasibilityOverview, StepExplanation } from "./feasibility-overview";
 import { firstChangedStep } from "../lib/feasibility-model";
 import { ScenarioMaintenanceCosts, UnassignedMaintenanceCosts } from "./scenario-maintenance-costs";
 import { useUpcomingWorkFilter } from "./upcoming-work-filter";
+import { DecisionWorkspace, type DecisionSection } from "./decision-workspace";
 import { ScenarioWorkspace } from "./scenario-workspace";
 import { ScenarioComponents } from "./scenario-components";
 import { ScenarioTechnicalRecords } from "./scenario-technical-records";
@@ -46,6 +47,7 @@ export function Feasibility({ view, state, assistant, onAskField, projectName }:
   const index = step ? feasibilitySteps.indexOf(step) : -1;
   const data = store?.draft;
   const [localScenarioId, setLocalScenarioId] = useState("");
+  const [decisionSection, setDecisionSection] = useState<DecisionSection>("choice");
   const activeScenarioId = store?.activeScenarioId || localScenarioId;
   function selectScenario(id: string) { setLocalScenarioId(id); store?.setActiveScenarioId?.(id); }
   const detailed = state.detail === "detailed";
@@ -82,7 +84,7 @@ export function Feasibility({ view, state, assistant, onAskField, projectName }:
   const download = <button type="button" className="primary" disabled={!building.record || !data?.selectedScenarioId || !data.decisionReason.trim()} onClick={downloadBrief}><Icon name="arrowDown" />Download decision brief (Word)</button>;
   return <section id={view} className="view phase-view" data-phase="2" aria-labelledby={view + "-title"}>
     <div className="view-heading"><div className="step-context"><a className="phase-context" href="#workflow" title="Back to project workflow"><Icon name="arrowLeft" /><span>Phase 2 · In-depth</span></a><p className="eyebrow">{step?.id ?? "2.1"}</p><h1 id={view + "-title"} tabIndex={-1}>{step?.title ?? "Study feasibility"}</h1></div>{detailed && step?.id !== "2.1.1" && <p className="subtitle">{step?.description ?? "Develop your scenarios, compare their feasibility and prepare a decision for further study."}</p>}</div>
-    {finished && (!step || step.id === "2.1.5") && <div className="brief-download">{download}</div>}
+    {finished && !step && <div className="brief-download">{download}</div>}
     {assistant}
     {step && <MoreInformation title="Purpose and requirements of this step" preload={detailed}><StepExplanation id={step.id} /></MoreInformation>}
     {!building.assessmentComplete && <p className="example-output">Save and complete <a href="#assessment">1.3 Assess the building</a> before completing feasibility steps. You can already prepare your scenarios here.</p>}
@@ -108,11 +110,13 @@ export function Feasibility({ view, state, assistant, onAskField, projectName }:
             <UnassignedMaintenanceCosts building={building.record} detailed={detailed} upcomingOnly={upcomingOnly} onToggleUpcoming={toggleUpcomingWork} />
             {!!data.scenarios.length && <Comparison data={data} />}
           </section>}
-          {step.id === "2.1.5" && <section className="card"><h2>Proposed scenario for further study</h2><div className="assessment-fields"><Field label="Preferred scenario"><select value={data.selectedScenarioId} onChange={event => update({ selectedScenarioId: event.target.value })}><option value="">Choose a scenario</option>{data.scenarios.map(row => <option key={row.id} value={row.id} disabled={row.technicalStatus === "Not feasible"}>{row.title || "Unnamed scenario"}{row.technicalStatus === "Not feasible" ? " · Not feasible" : ""}</option>)}</select></Field><div className="field-wide"><Text label="Reason for the proposed choice" value={data.decisionReason} onChange={decisionReason => update({ decisionReason })} /></div><div className="field-wide"><Text label="Questions for the owners meeting (optional)" value={data.decisionQuestions} onChange={decisionQuestions => update({ decisionQuestions })} /></div></div>
-            <h3>Scenario benefits and remarks (optional)</h3><p className="muted">Add the points you want to include in the decision brief for each scenario.</p>
-            {data.scenarios.map(row => <details className="feasibility-scenario" key={"decision-notes-" + row.id}><summary><span><strong>{row.title || "Unnamed scenario"}</strong></span><Icon name="chevron" /></summary><div className="assessment-fields"><div className="field-wide"><Text label="Additional benefits (optional)" value={row.additionalBenefits ?? ""} onChange={additionalBenefits => updateScenario(row.id, { additionalBenefits })} /></div><div className="field-wide"><Text label="Additional remarks (optional)" value={row.decisionRemarks ?? ""} onChange={decisionRemarks => updateScenario(row.id, { decisionRemarks })} /></div></div></details>)}
-            <Comparison data={data} /><p className="example-output">At D2, the owners vote on a scenario for further development or decide not to proceed with any scenario. This brief is a preliminary scenario draft.</p><details className="building-group"><summary><Icon name="note" /><span>Decision brief preview</span><Icon name="chevron" /></summary><div className="decision-brief-preview">{building.record ? <ChatMarkdown text={decisionBriefText(building.record, data)} /> : "Loading building record."}</div></details>{!finished && download}
-          </section>}
+          {step.id === "2.1.5" && <section className="card"><DecisionWorkspace value={decisionSection} onChange={setDecisionSection} panels={{
+            choice: <div className="assessment-fields"><Field label="Preferred scenario"><select value={data.selectedScenarioId} onChange={event => update({ selectedScenarioId: event.target.value })}><option value="">Choose a scenario</option>{data.scenarios.map(row => <option key={row.id} value={row.id} disabled={row.technicalStatus === "Not feasible"}>{row.title || "Unnamed scenario"}{row.technicalStatus === "Not feasible" ? " · Not feasible" : ""}</option>)}</select></Field><div className="field-wide"><Text label="Reason for the proposed choice" value={data.decisionReason} onChange={decisionReason => update({ decisionReason })} /></div><div className="field-wide"><Text label="Questions for the owners meeting (optional)" value={data.decisionQuestions} onChange={decisionQuestions => update({ decisionQuestions })} /></div></div>,
+            remarks: <><p className="muted">Add the points you want to include in the decision brief for each scenario.</p>
+            {data.scenarios.map(row => <details className="feasibility-scenario" key={"decision-notes-" + row.id}><summary><span><strong>{row.title || "Unnamed scenario"}</strong></span><Icon name="chevron" /></summary><div className="assessment-fields"><div className="field-wide"><Text label="Additional benefits (optional)" value={row.additionalBenefits ?? ""} onChange={additionalBenefits => updateScenario(row.id, { additionalBenefits })} /></div><div className="field-wide"><Text label="Additional remarks (optional)" value={row.decisionRemarks ?? ""} onChange={decisionRemarks => updateScenario(row.id, { decisionRemarks })} /></div></div></details>)}</>,
+            comparison: <Comparison data={data} />,
+            brief: <><p className="example-output">At D2, the owners vote on a scenario for further development or decide not to proceed with any scenario. This brief is a preliminary scenario draft.</p><div className="decision-brief-preview">{building.record ? <ChatMarkdown text={decisionBriefText(building.record, data)} /> : "Loading building record."}</div>{download}</>,
+          }} /></section>}
         </fieldset>
       </form></TaskEditScope>
       </>}
