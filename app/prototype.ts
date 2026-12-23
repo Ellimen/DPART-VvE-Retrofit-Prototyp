@@ -50,10 +50,17 @@ export type StepId = FeasibilityStep["id"];
 
 export function resolveView(hash: string): View {
   const view = hash.replace(/^#/, "").split("?")[0];
-  if (view === "workflow" || view === "assessment" || view === "feasibility" || view === "chat") return view;
+  if (view === "feasibility") return "workflow";
+  if (view === "workflow" || view === "assessment" || view === "chat") return view;
   return feasibilitySteps.find((step) => step.view === view)?.view ?? "dashboard";
 }
 
+
+export function workflowTargetFromHash(hash: string): string {
+  const [view, query] = hash.replace(/^#/, "").split("?");
+  if (view === "feasibility") return "2.1";
+  return view === "workflow" ? new URLSearchParams(query).get("step") ?? "" : "";
+}
 
 /** The dashboard follows the saved completion state, never skips onboarding. */
 export function nextWorkspaceStep(assessmentComplete: boolean, completed: StepId[]) {
@@ -194,20 +201,17 @@ export const phases: { title: string; steps: WorkflowStep[] }[] = [
   },
 ];
 
-export const workflowNotes = [
-  {
-    title: "Quotes and funding",
-    text: "For an SVVE grant for renovation work, get the quotes in 4.1 before applying in 3.2. Apply before starting the work or buying equipment.",
-  },
-  {
-    title: "Decisions across phases",
-    text: "Prepare and record votes and link each task to the decision or work it supports. For a project delivered in stages, the owners may approve spending and permission to start separately.",
-  },
-  {
-    title: "Project-specific permissions",
-    text: "Check loan approval and changes to the deed of division separately. Check permits and tenant consent in 3.3 where applicable.",
-  },
-];
+const funding = {
+  title: "Quotes and funding",
+  text: "For an SVVE grant for renovation work, get the quotes in 4.1 before applying in 3.2. Apply before starting the work or buying equipment.",
+};
+const permissions = {
+  title: "Project-specific permissions",
+  text: "Check loan approval and changes to the deed of division separately. Check permits and tenant consent in 3.3 where applicable.",
+};
+export const workflowNotes: Record<string, { title: string; text: string }> = {
+  "3.2": funding, "4.1": funding, "3.3": permissions, "3.4": permissions,
+};
 
 export type ProjectState = {
   completed: StepId[];

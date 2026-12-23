@@ -131,7 +131,7 @@ test("the chat exposes the validation reason after a failed correction instead o
   for await (const event of jsonLines(response.body)) events.push(event);
   const done = events.find(event => event.type === "done");
   assert.equal(plans, 2);
-  assert.match(done.notice, /Missing support for costLow/);
+  assert.match(events.filter(event => event.type === "delta").map(event => event.text).join(""), /Missing support for costLow/);
   assert.equal(done.changeId, undefined);
   assert.equal(study().data.scenarios.length, 0);
 });

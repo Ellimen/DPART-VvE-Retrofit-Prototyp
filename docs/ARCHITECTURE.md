@@ -1,6 +1,6 @@
 # Application architecture
 
-The prototype runs Next.js and Ollama on the same computer. React provides the browser interface. Next.js API routes run on Node.js and connect to one local SQLite workspace. Web search is the optional external connection.
+The prototype runs Next.js and Ollama on the same computer. React provides the browser interface. Next.js API routes run on Node.js and connect to a local SQLite database per project. Web search is the optional external connection.
 
 ## System overview
 
@@ -70,18 +70,21 @@ Generating an answer or preparing a proposal does not itself overwrite building 
 | `/api/chat/attachments`, `/api/chat/attachments/[id]` | Read uploaded documents/images and serve attachment content. |
 | `/api/chat/changes`, `/api/chat/knowledge` | Review/apply proposed edits and manage saved knowledge. |
 | `/api/mjop-import` | Check local availability and analyse a building PDF. |
-| `/api/demo-reset` | Clear the instance's saved demo workspace after confirmation. |
+| `/api/projects` | List project summaries, create a project or rename one. |
+| `/api/demo-reset` | Clear the active project after confirmation. |
 
 ## Storage and retrieval
 
-The server creates `data/vve.sqlite` by default. `VVE_DATABASE_PATH` can select another persistent location. Typed tables hold buildings, components, maintenance, energy, notes, extra properties and feasibility scenarios. Other tables retain extracted text and PDF pages, image bytes, user-reported memories and pending change proposals. Original PDF/Word/Excel files are read in memory; keep source files separately.
+The server creates `data/vve.sqlite` by default. `VVE_DATABASE_PATH` can select another persistent location. This original database also holds the project catalogue. Each new project gets a separate SQLite file in the adjacent `.projects` directory. The `project` URL parameter selects a catalogue ID for each page and API request. An omitted ID keeps the original workspace. [Project routing](../lib/project-db.ts) binds the database path to each asynchronous request, so parallel tabs can use different projects. Back up the original database and the adjacent directory together while the server is stopped.
+
+Typed tables hold buildings, components, maintenance, energy, notes, extra properties and feasibility scenarios. Other tables retain extracted text and PDF pages, image bytes, user-reported memories and pending change proposals. Original PDF/Word/Excel files are read in memory; keep source files separately.
 
 Retrieval uses **SQLite FTS5 keyword search and BM25 ranking**, including a temporary index for current saved project records. Explicit page requests can retrieve physical PDF pages. It does not use vector embeddings. Relevant passages and project/workflow context are added to local-model requests. Screenshot text joins this flow after vision-model reading.
 
-Browser local storage holds conversations and preferences. Unsaved form drafts stay in application state while navigating; save them before reloading. Browsers connected to the same server share its project database, while their chat histories remain separate.
+Browser local storage holds conversations by project and preferences by browser. Save drafts before switching projects or reloading.
 
 ## Deployment and external access
 
-This prototype has one shared project workspace per server and is intended for private local use. Detailed editors cover 1.3 and 2.1; the interface provides orientation through the full renovation process.
+All browsers with access to the server can open all projects. This prototype is intended for private local use. Detailed editors cover 1.3 and 2.1; the interface provides orientation through the full renovation process.
 
 Local inference does not send documents to an external model service. If web search is enabled and used, a model-planned query goes to the external Ollama web-search endpoint. This is separate from local inference and matters when entering project information.

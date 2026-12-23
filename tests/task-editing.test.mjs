@@ -39,7 +39,7 @@ test("completed feasibility pages lock editable data while keeping reading, help
       const html = renderToStaticMarkup(h(Feasibility, { view: "feasibility-" + (index + 1), state, onAskField() {} }));
       assert.match(fieldControl(html, label), / disabled=""/);
       assert.match(html, new RegExp('class="primary action-danger"[^>]*>Reopen ' + steps[index]));
-      assert.match(html, /class="secondary task-back" href="#feasibility"/);
+      assert.match(html, /class="secondary task-back" href="#workflow\?step=2\.1"/);
       assert.doesNotMatch(html, /class="breadcrumb"|class="step-navigation"|Previous ·|Next ·/);
       assert.match(html, /This step is completed/);
       assert.doesNotMatch(html, /<details[^>]*\sopen(?:[=>\s])/);
@@ -55,7 +55,7 @@ test("completed feasibility pages lock editable data while keeping reading, help
         assert.doesNotMatch(help, /disabled/);
       }
       if (index === 4) {
-        const download = html.match(/<button[^>]*>Download decision brief<\/button>/)[0];
+        const download = html.match(/<button[^>]*>(?:<svg[\s\S]*?<\/svg>)?Download decision brief \(Word\)<\/button>/)[0];
         assert.doesNotMatch(download, /disabled/);
       }
     }

@@ -44,13 +44,23 @@ test("the 2.1 parent is checked only when every substep and 1.3 are complete", a
       const all = ["2.1.1", "2.1.2", "2.1.3", "2.1.4", "2.1.5"];
       for (const completed of [all, all.slice(0, 4), []]) {
         const html = renderToStaticMarkup(h(Workflow, { completed }));
-        const parent = html.match(/href="#feasibility">([\s\S]*?)<\/a>/)[1];
-        assert.equal(parent.includes('aria-label="Completed"'), assessmentComplete && completed.length === 5);
+        const parent = html.match(/<li data-workflow-step="2\.1"[^>]*>/)[0];
+        assert.equal(parent.includes('data-completed="true"'), assessmentComplete && completed.length === 5);
         const checks = [...html.matchAll(/<span class="workflow-completed"[^>]*>([\s\S]*?)<\/span>/g)].map(match => match[1]);
-        assert.equal(checks.length, 3 + Number(assessmentComplete) + Number(assessmentComplete && completed.length === 5));
+        assert.equal(checks.length, 3 + Number(assessmentComplete) + Number(assessmentComplete && completed.length === 5) + (assessmentComplete && completed.length < 5 ? completed.length : 0));
         assert.equal(new Set(checks).size, 1, "all completed steps use the same SVG check icon");
         const next = [...html.matchAll(/<li data-workflow-step="([^"]+)" aria-current="step" class="[^"]*workflow-next"/g)].map(match => match[1]);
-        assert.deepEqual(next, [!assessmentComplete ? "1.3" : completed.length === 5 ? "D2" : "2.1"], "only the next unfinished process entry is highlighted");
+        assert.deepEqual(next, [!assessmentComplete ? "1.3" : completed.length === 5 ? "D2" : all.find(id => !completed.includes(id))], "only the next unfinished process entry is highlighted");
+        assert.equal((html.match(/class="workflow-current-label">Current task/g) ?? []).length, 1);
+        const expanded = assessmentComplete && completed.length < 5;
+        assert.equal(/class="workflow-study-toggle"[^>]*aria-expanded="true"/.test(html), expanded);
+        assert.equal((html.match(/class="workflow-substep-link"/g) ?? []).length, expanded ? 5 : 0);
+        const manuallyOpened = renderToStaticMarkup(h(Workflow, { completed, openStudy: true }));
+        assert.match(manuallyOpened, /class="workflow-study-toggle"[^>]*aria-expanded="true"/);
+        for (const [index, id] of all.entries()) {
+          assert.ok(manuallyOpened.includes('class="workflow-substep-link" href="#feasibility-' + (index + 1) + '"'));
+          assert.equal(manuallyOpened.includes('aria-label="' + id + ' completed"'), assessmentComplete && completed.includes(id));
+        }
       }
     } finally { modules.close(); }
   }

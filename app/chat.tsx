@@ -1,5 +1,6 @@
 "use client";
 
+import { useProject } from "./project-context";
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import {
   chatContext, chatFileExtensions, chatStorageKey, stepChatStorageKey, emptyChat, isChatAttachment, jsonLines,
@@ -12,7 +13,7 @@ import { ChatChanges } from "./chat-changes";
 import { ChatAttachments } from "./chat-attachments";
 import type { StepQuestion } from "./task-assistant";
 import { focusAfterRender } from "./project-ui";
-import { demoResetStartEvent } from "../lib/demo-browser";
+import { demoResetStartEvent, isDemoResetReload } from "../lib/demo-browser";
 import { Icon } from "./icons";
 
 type Configuration = { configured: boolean; model: string; message?: string; webConfigured?: boolean };
@@ -26,7 +27,8 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
     focus?: string; unsaved?: boolean; onClose?: () => void;
     questionRequest?: StepQuestion | null; currentTodo?: string; draftSummary?: string; onBusyChange?: (busy: boolean) => void;
   }) {
-  const storageKey = mode === "step" ? stepChatStorageKey(view) : chatStorageKey;
+  const project = useProject();
+  const storageKey = project.key(mode === "step" ? stepChatStorageKey(view) : chatStorageKey);
   const idPrefix = mode === "step" ? "step-chat" : "chat";
   const elementId = (suffix: string) => idPrefix + "-" + suffix;
   const [chat, setChat] = useState(emptyChat);
@@ -49,6 +51,7 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
   const fileRead = useRef<AbortController | null>(null);
   const logRef = useRef<HTMLDivElement>(null);
   const followLatest = useRef(true);
+  const flushChat = useRef<() => void>(() => {});
   const pending = useRef<{ id: string; controller: AbortController } | null>(null);
   const receivedQuestion = useRef("");
   const handledQuestion = useRef("");
@@ -61,15 +64,27 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
     try { setChat(readChatState(localStorage.getItem(storageKey))); } catch { setStorageError(true); }
     setLoaded(true);
     const stop = () => { pending.current?.controller.abort(); fileRead.current?.abort(); };
+    const flush = () => flushChat.current();
+    window.addEventListener("pagehide", flush);
     window.addEventListener(demoResetStartEvent, stop);
-    return () => { stop(); window.removeEventListener(demoResetStartEvent, stop); };
+    return () => {
+      stop();
+      window.removeEventListener("pagehide", flush);
+      window.removeEventListener(demoResetStartEvent, stop);
+      flush();
+    };
   }, []);
   useEffect(() => {
     if (!loaded) return;
-    const timer = setTimeout(() => {
+    let pendingWrite = true;
+    const persist = () => {
+      if (!pendingWrite || isDemoResetReload()) return;
+      pendingWrite = false;
       try { localStorage.setItem(storageKey, JSON.stringify(chat)); setStorageError(false); }
       catch { setStorageError(true); }
-    }, 400);
+    };
+    const timer = setTimeout(persist, 400);
+    flushChat.current = persist;
     return () => clearTimeout(timer);
   }, [chat, loaded, storageKey]);
   useEffect(() => {
@@ -89,7 +104,7 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
   async function checkConfiguration() {
     setChecking(true);
     try {
-      const response = await fetch("/api/chat", { cache: "no-store" });
+      const response = await project.request("/api/chat", { cache: "no-store" });
       if (!response.ok) throw new Error("Unavailable");
       setConfiguration(await response.json());
     } catch { setConfiguration({ configured: false, model: "", message: "Could not reach the local chat. Please try again." }); }
@@ -124,7 +139,7 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
         try {
           if (!chatFileExtensions.some(ext => file.name.toLowerCase().endsWith(ext))) throw new Error("Choose PDF, Word, Excel, PNG, JPEG or WebP.");
           if (!file.size || file.size > maxChatFileBytes) throw new Error("Choose a document between 1 byte and 25 MB.");
-          const response = await fetch("/api/chat/attachments", {
+          const response = await project.request("/api/chat/attachments", {
             method: "POST",
             headers: { "Content-Type": "application/octet-stream", "X-Chat-Document-Name": encodeURIComponent(file.name) },
             body: file,
@@ -175,7 +190,7 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
     }
     let completed = false;
     try {
-      const response = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages: context.messages, documentIds: context.documentIds, context: { mode, view, detail, focus, unsaved, currentTodo, ...(unsaved ? { draftSummary } : {}) }, webSearch: webEnabled, prepareChanges: true }), signal: controller.signal });
+      const response = await project.request("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages: context.messages, documentIds: context.documentIds, context: { mode, view, detail, focus, unsaved, currentTodo, ...(unsaved ? { draftSummary } : {}) }, webSearch: webEnabled, prepareChanges: true }), signal: controller.signal });
       if (!response.ok) { const result = await response.json(); throw new Error(result.error ?? "The chat request failed."); }
       if (!response.body) throw new Error("The response has no readable text stream.");
       for await (const raw of jsonLines(response.body, controller.signal)) {

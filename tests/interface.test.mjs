@@ -80,12 +80,14 @@ test("workflow phases expose both numbered labels and icons alongside colour hoo
   for (let phase = 1; phase <= 4; phase++) { assert.match(html, new RegExp('data-phase="' + phase + '"')); assert.match(html, new RegExp('Phase ' + phase)); }
   assert.equal((html.match(/class="phase-label"/g) ?? []).length, 4);
   assert.match(html, /Onboarding/); assert.match(html, /Transaction/);
-  assert.equal((html.match(/class="workflow-task-link"/g) ?? []).length, 2);
+  assert.equal((html.match(/class="workflow-task-link"/g) ?? []).length, 1);
+  assert.match(html, /class="workflow-study-toggle"[^>]*aria-expanded="false"[^>]*aria-controls="workflow-study-steps"/);
   for (const id of ["1.1", "1.2", "D1"]) assert.ok(html.includes('aria-label="' + id + ' completed"'));
   assert.equal((html.match(/class="workflow-completed"/g) ?? []).length, 3);
   assert.ok(!html.includes("Add or edit building data"));
-  for (const view of ["assessment", "feasibility"]) assert.ok(html.includes('class="workflow-task-link" href="#' + view + '"'));
-  assert.doesNotMatch(html, /workflow-substeps|href="#feasibility-[1-5]"/);
+  assert.ok(html.includes('class="workflow-task-link" href="#assessment"'));
+  assert.doesNotMatch(html, /href="#feasibility"/);
+  assert.doesNotMatch(html, /<ol class="workflow-substeps"/);
   const phaseBodies = [...html.matchAll(/<article class="phase(?: active)?"[^>]*>([\s\S]*?)<\/article>/g)];
   assert.equal(phaseBodies.length, phases.length);
   for (const [index, [, body]] of phaseBodies.entries()) {
@@ -100,14 +102,20 @@ test("workflow phases expose both numbered labels and icons alongside colour hoo
   assert.match(html, /Owners&#x27; vote/);
   assert.match(html, /Formal approval vote/);
   assert.match(html, /Budget decision \/ approval vote if needed/);
-  assert.equal((html.match(/workflow-kind marker (decision|mixed|approval)/g) ?? []).length, 4);
+  assert.doesNotMatch(html, /workflow-legend|Votes and optional steps/);
+  const voteMarkers = [...html.matchAll(/<span class="workflow-kind marker (decision|mixed|approval)">([\s\S]*?)<\/span>/g)];
+  assert.equal(voteMarkers.length, 4);
+  for (const [, , label] of voteMarkers) {
+    assert.match(label, /<svg[^>]*aria-hidden="true"/);
+    assert.match(label, /m8 3 10 5-4 8-10-5 4-8Z/, "the original ballot icon appears on the task");
+  }
   assert.doesNotMatch(html, /Intermediate decision/);
   assert.deepEqual(phases[1].steps.map(step => step.id), ["2.1", "D2", "2.2", "2.3", "D3", "2.4"]);
   assert.deepEqual(phases[2].steps.map(step => step.id), ["3.1", "3.2", "3.3", "3.4"]);
   assert.doesNotMatch(html, /data-workflow-step="C[12]"/);
   for (const id of ["2.2", "3.4"]) {
     const body = html.match(new RegExp('<li data-workflow-step="' + id.replace('.', '\\.') + '"[^>]*>([\\s\\S]*?)</li>'))[1];
-    assert.match(body, /workflow-kind marker conditional/);
+    assert.match(body, /class="workflow-kind marker conditional">If applicable<\/span>/);
     assert.match(body, /If applicable/);
   }
 });
@@ -135,6 +143,7 @@ test("assessment and saved review honour Quick view with real building data and 
     for (const html of [quick, detailed]) { assert.ok(!html.includes("Set up the local model")); assert.ok(!html.includes("ollama pull")); assert.ok(!html.includes("Start a new building")); }
     const review = renderToStaticMarkup(h(BuildingReview, { detail: "compact", initialSection: "components", initialGroup: "all" }));
     assert.match(review, /Information to check/); assert.ok(!review.includes('class="reading-group" open'));
-    assert.match(review, /Components and their maintenance/); assert.match(review, /Replace roof covering/); assert.doesNotMatch(review, /Source/);
+    assert.match(review, /Components and their maintenance/); assert.match(review, /Replace roof covering/); assert.match(review, /<details class="summary-source">/);
+    assert.doesNotMatch(review, /<details class="summary-source"[^>]* open/);
   } finally { isolated.close(); }
 });

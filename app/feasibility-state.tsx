@@ -1,4 +1,5 @@
 "use client";
+import { useProject } from "./project-context";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useAssessment } from "./assessment-state";
 import { feasibleCompleted, type FeasibilityData, type FeasibilityRecord } from "../lib/feasibility-model";
@@ -6,6 +7,7 @@ import type { StepId } from "./prototype";
 import { isDemoResetReload } from "../lib/demo-browser";
 
 function useFeasibilityRecord() {
+  const project = useProject();
   const assessment = useAssessment();
   const [record, setRecord] = useState<FeasibilityRecord | null>(null);
   const [draft, setDraft] = useState<FeasibilityData | null>(null);
@@ -18,7 +20,7 @@ function useFeasibilityRecord() {
   const reload = useCallback(async (discardDraft = true) => {
     setLoading(true); setError("");
     try {
-      const response = await fetch("/api/feasibility", { cache: "no-store" });
+      const response = await project.request("/api/feasibility", { cache: "no-store" });
       const data = await response.json();
       if (!response.ok) throw Error(data.error ?? "Could not load feasibility data.");
       if (!discardDraft && dirtyRef.current) return;
@@ -43,7 +45,7 @@ function useFeasibilityRecord() {
   async function mutate(method: "PUT" | "POST", body: object) {
     setSaving(true); setError(""); setMessage("");
     try {
-      const response = await fetch("/api/feasibility", { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      const response = await project.request("/api/feasibility", { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       const data = await response.json();
       if (!response.ok) throw Error(data.error ?? "Could not save feasibility data.");
       setRecord(data); setDraft(data.data); setMessage(method === "PUT" ? "Feasibility data saved." : "Step status updated.");
@@ -58,7 +60,7 @@ function useFeasibilityRecord() {
     if (dirty || saving || loading || assessment.dirty || assessment.saving) throw new Error("Save or discard your unsaved building and feasibility edits before applying chat changes.");
     setSaving(true); setError("");
     try {
-      const response = await fetch("/api/chat/changes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, selected }) });
+      const response = await project.request("/api/chat/changes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, selected }) });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? "Could not save feasibility changes.");
       setRecord(result); setDraft(result.data); setMessage("Feasibility changes from chat saved. Review the draft before completing the step.");

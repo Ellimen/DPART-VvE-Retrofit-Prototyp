@@ -1,5 +1,6 @@
 "use client";
 
+import { useProject } from "./project-context";
 import { useEffect, useState } from "react";
 import type { BuildingChangeReview } from "../lib/chat-changes-model";
 import { useAssessment } from "./assessment-state";
@@ -7,6 +8,7 @@ import { RatedText } from "./rating-badges";
 import { useFeasibility } from "./feasibility-state";
 
 export function ChatChanges({ id, busy, detail = "compact" }: { id: string; busy: boolean; detail?: "compact" | "detailed" }) {
+  const project = useProject();
   const building = useAssessment(), study = useFeasibility();
   const feasibility = id.startsWith("study-change-");
   const dirty = building.dirty || Boolean(feasibility && study?.dirty);
@@ -20,7 +22,7 @@ export function ChatChanges({ id, busy, detail = "compact" }: { id: string; busy
     const controller = new AbortController();
     async function load() {
       try {
-        const response = await fetch("/api/chat/changes?id=" + encodeURIComponent(id), { cache: "no-store", signal: controller.signal });
+        const response = await project.request("/api/chat/changes?id=" + encodeURIComponent(id), { cache: "no-store", signal: controller.signal });
         const result = await response.json();
         if (!response.ok) throw new Error(result.error ?? "Could not load these changes.");
         if (controller.signal.aborted) return;
@@ -30,7 +32,7 @@ export function ChatChanges({ id, busy, detail = "compact" }: { id: string; busy
     void load(); return () => controller.abort();
   }, [id]);
   if (dismissed) return <p className="muted">Change preview dismissed. No values were saved.</p>;
-  if (preview?.status === "saved") return <p role="status">{feasibility ? "Feasibility changes saved. " : "Building changes saved. "}<a href={feasibility ? "#" + (preview.view || "feasibility") : "#assessment"}>{feasibility ? "View feasibility data" : "View building data"}</a></p>;
+  if (preview?.status === "saved") return <p role="status">{feasibility ? "Feasibility changes saved. " : "Building changes saved. "}<a href={feasibility ? (/^feasibility-[1-5]$/.test(preview.view ?? "") ? "#" + preview.view : "#workflow?step=2.1") : "#assessment"}>{feasibility ? "View feasibility data" : "View building data"}</a></p>;
   const stale = preview && (feasibility ? study?.record?.revision !== preview.revision || building.record?.building.revision !== preview.buildingRevision : building.record?.building.revision !== preview.revision);
   async function save() {
     if (!preview) return;
@@ -49,7 +51,7 @@ export function ChatChanges({ id, busy, detail = "compact" }: { id: string; busy
         {preview.changes.map((change, i) => <article className="chat-change" key={i}>
           <label><input type="checkbox" checked={checked.includes(i)} onChange={event => setChecked(current => event.target.checked ? [...current, i] : current.filter(value => value !== i))} /><strong>{change.label}</strong></label>
           <div className="chat-change-values"><span><small>Current</small><RatedText text={change.before} rating={change.rating} side="before" /></span><span><small>Proposed</small><RatedText text={change.after} rating={change.rating} side="after" /></span></div>
-          {detail === "detailed" && <details><summary>Source: {change.source}</summary><blockquote>{change.quote}</blockquote></details>}
+          <details><summary>Show source</summary><p>{change.source}</p><blockquote>{change.quote}</blockquote></details>
         </article>)}
       </fieldset>
       {dirty && <p role="status">{feasibility ? "Save or discard your building and feasibility edits before applying these changes." : <>Save or discard your edits in <a href="#assessment">1.3</a> before applying these changes.</>}</p>}

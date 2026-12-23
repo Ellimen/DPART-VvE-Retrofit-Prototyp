@@ -3,6 +3,7 @@ import type { View } from "../app/prototype.ts";
 export type WorkspaceTourStep = {
   id: string;
   view: View;
+  workflowStep?: string;
   target: string;
   fallbackTarget?: string;
   title: string;
@@ -21,7 +22,7 @@ export const workspaceTourSteps: WorkspaceTourStep[] = [
   {
     id: "dashboard", view: "dashboard", target: "#dashboard .project-hero",
     title: "Dashboard: your starting point",
-    text: "Choose Dashboard in the top menu to return here. This page brings together your building information and progress. Next open step is a shortcut to the task where you can continue.",
+    text: "Choose Dashboard in the top menu to return here. Each project has its own building, progress and chats. Use New project to add one. Choose a project above or open its next step from the card.",
     nextLabel: "Find Project workflow",
   },
   {
@@ -45,23 +46,23 @@ export const workspaceTourSteps: WorkspaceTourStep[] = [
   {
     id: "assessment", view: "assessment", target: "#assessment .assessment-tabs", fallbackTarget: "#assessment .view-heading",
     title: "Use the sections within the building record",
-    text: "You are now inside step 1.3. The section menu lets you switch between Building, Components, Maintenance, Energy and other records. If you have a maintenance plan (MJOP), you can upload it and review the extracted information. The Back to project workflow button above the form returns you to the map.",
+    text: "You are now inside step 1.3. The section menu lets you switch between Building, Components, Maintenance, Energy and other records. If you have a maintenance plan (MJOP), you can upload it and review the extracted information. The bottom bar shows the nearby tasks and keeps the save, discard and completion actions available while you scroll. Select Project workflow or the phase name to return to the workflow map.",
     nextLabel: "Back to project workflow",
   },
   {
-    id: "feasibility-link", view: "workflow", target: '#workflow a[href="#feasibility"]',
-    title: "Open the feasibility study through step 2.1",
-    text: "Back on the workflow map, find Phase 2 and select 2.1 Study feasibility. The building record and the feasibility study both belong to Project workflow; they are pages within that main area.",
-    nextLabel: "Open 2.1 Study feasibility",
+    id: "feasibility-link", view: "workflow", target: "#workflow .workflow-study-toggle",
+    title: "Expand the feasibility study through step 2.1",
+    text: "Back on the workflow map, find Phase 2 and select 2.1 Study feasibility to expand its five tasks directly in the workflow. When 2.1 is the next stage, it opens automatically.",
+    nextLabel: "Expand 2.1 Study feasibility",
   },
   {
-    id: "feasibility", view: "feasibility", target: "#feasibility .feasibility-stage-cards", fallbackTarget: "#feasibility .view-heading",
-    title: "Open each task from its card",
-    text: "Step 2.1 contains five task cards. Select a card's title to open that task. The cards guide you from reviewing the building to comparing scenarios and preparing the scenario decision. Inside a task, Back to 2.1 returns to this overview.",
+    id: "feasibility", view: "workflow", workflowStep: "2.1", target: "#workflow .workflow-substeps", fallbackTarget: '#workflow [data-workflow-step="2.1"]',
+    title: "Open each feasibility task",
+    text: "Step 2.1 contains five tasks in the expanded workflow list. Select a task to begin. The red frame and Current task label identify your next open task. Inside a task, the 2.1 tasks button returns to the expanded list.",
     nextLabel: "Find VvE chat",
   },
   {
-    id: "chat-menu", view: "feasibility", target: '.top nav a[href="#chat"]',
+    id: "chat-menu", view: "workflow", workflowStep: "2.1", target: '.top nav a[href="#chat"]',
     title: "Reach the chat through the third menu item",
     text: "VvE chat is the third item in the top menu. Choose it whenever you want to open the full conversation with Mr VvE. We will use this menu item next to leave the workflow area and open the chat.",
     nextLabel: "Open VvE chat",
@@ -75,6 +76,6 @@ export const workspaceTourSteps: WorkspaceTourStep[] = [
   {
     id: "settings", view: "chat", target: ".top .settings",
     title: "Settings are beside the main menu",
-    text: "The Settings button is next to the three main menu items. Open it to change Quick or Detailed view, turn AI suggestions on or off, or change the appearance. Restart tour lets you take this tour again. Finishing now returns you to the page where you started.",
+    text: "The Settings button is next to the three main menu items. Open it to change the appearance or turn AI suggestions on or off. Expand details inside a task whenever you need more information. Restart tour lets you take this tour again. Finishing now returns you to the page where you started.",
   },
 ];

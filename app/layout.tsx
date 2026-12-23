@@ -5,6 +5,7 @@ import "./globals.css";
 import "./workflow-improvements.css";
 import "./theme.css";
 import "./onboarding.css";
+import "./project-workspace.css";
 import { themeBootstrapScript } from "../lib/theme";
 
 export const metadata: Metadata = {

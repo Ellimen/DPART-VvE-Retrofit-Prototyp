@@ -1,4 +1,5 @@
 "use client";
+import { useProject } from "./project-context";
 import { useEffect, useRef, useState } from "react";
 import { buildingGroups, componentGroup, groupedComponents, type GroupFilter } from "../lib/assessment-groups";
 import type { Component } from "../lib/assessment-model";
@@ -7,6 +8,7 @@ import { Icon, buildingGroupIcons } from "./icons";
 import { useTaskReadOnly } from "./assessment-field";
 
 export function ScenarioComponents({ scenario, components, buildingRevision, buildingDirty = false, showAiSuggestions = false, onChange }: { scenario: RenovationScenario; components: Component[]; buildingRevision: number; buildingDirty?: boolean; showAiSuggestions?: boolean; onChange: (ids: string[]) => void }) {
+  const project = useProject();
   const readOnly = useTaskReadOnly();
   const [query, setQuery] = useState(""), [group, setGroup] = useState<GroupFilter>("all"), [busy, setBusy] = useState(false), [message, setMessage] = useState(""), [error, setError] = useState("");
   const [matches, setMatches] = useState<{ id: string; reason: string }[]>([]);
@@ -27,7 +29,7 @@ export function ScenarioComponents({ scenario, components, buildingRevision, bui
     const controller = new AbortController(); pending.current = controller;
     setBusy(true); setError(""); setMessage(""); setMatches([]);
     try {
-      const response = await fetch("/api/feasibility/components", { method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal, body: JSON.stringify({ title: scenario.title, measures: scenario.measures, buildingRevision }) });
+      const response = await project.request("/api/feasibility/components", { method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal, body: JSON.stringify({ title: scenario.title, measures: scenario.measures, buildingRevision }) });
       const result = await response.json();
       if (!response.ok) throw Error(result.error || "Component matching failed.");
       if (pending.current !== controller || controller.signal.aborted || !aiEnabled.current) return;

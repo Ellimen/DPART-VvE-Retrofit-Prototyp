@@ -20,6 +20,7 @@ const paths = {
   wallet: <><path d="M20 7H4a2 2 0 0 1 0-4h14v4M3 5v14a2 2 0 0 0 2 2h15V7M20 12h-6v5h6" /><path d="M17 14.5h.01" /></>,
   upload: <><path d="M12 16V3m-5 5 5-5 5 5M3 15v6h18v-6" /></>,
   check: <path d="m5 12 4 4L19 6" />,
+  chat: <path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-9l-6 4v-4a2 2 0 0 1-1-2V6a2 2 0 0 1 2-2Z" />,
   arrowLeft: <path d="M21 12H3m6-6-6 6 6 6" />,
   arrowDown: <path d="M12 3v18m-6-6 6 6 6-6" />,
   vote: <><path d="m8 3 10 5-4 8-10-5 4-8ZM9 8l2 3 4-1M5 14H3v7h18v-7h-5M8 17h8" /></>,

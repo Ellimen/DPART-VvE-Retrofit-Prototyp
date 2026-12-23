@@ -50,7 +50,7 @@ test("persisted knowledge retrieves a passage near the end of a large document a
   } finally { db.close(); }
 });
 
-test("chat sends current screen, detail preference and retrieved evidence to the checked local model", async () => {
+test("chat sends the current screen, concise style and retrieved evidence to the checked local model", async () => {
   let sent;
   const handlers = createChatHandlers({
     remember: async () => {},
@@ -63,11 +63,12 @@ test("chat sends current screen, detail preference and retrieved evidence to the
   });
   const response = await handlers.POST(new Request("http://localhost/api/chat", { method: "POST", body: JSON.stringify({
     messages: [{ role: "user", content: "What is this insulation field?" }],
-    context: { view: "assessment", detail: "detailed", focus: "insulation", unsaved: true },
+    context: { view: "assessment", detail: "compact", focus: "insulation", unsaved: true },
   }) }));
   const events = [];
   for await (const event of jsonLines(response.body)) events.push(event);
-  assert.match(sent.messages[0].content, /Detailed view/);
+  assert.match(sent.messages.at(-1).content, /concise, direct answer/);
+  assert.match(sent.messages[0].content, /"detail":"compact"/);
   assert.match(sent.messages[0].content, /"view":"assessment"/);
   assert.match(sent.messages[0].content, /120 mm insulation/);
   assert.match(sent.messages[0].content, /Mr VvE/);

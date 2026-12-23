@@ -1,3 +1,4 @@
+import { inProject } from "../../../lib/project-db.ts";
 import { openAssessmentDatabase, RevisionConflict } from "../../../lib/assessment-db.ts";
 import { parseAssessment, ValidationError } from "../../../lib/assessment-model.ts";
 import { ChatBodyLimitError, readChatBody } from "../../../lib/chat-body.ts";
@@ -6,7 +7,7 @@ import { maxAssessmentRequestBytes } from "../../../lib/record-limits.ts";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+async function handleGET() {
   try {
     const db = openAssessmentDatabase();
     try { return Response.json(db.read(), { headers: { "Cache-Control": "no-store" } }); }
@@ -17,7 +18,7 @@ export async function GET() {
   }
 }
 
-export async function PUT(request: Request) {
+async function handlePUT(request: Request) {
   if (request.headers.get("sec-fetch-site") === "cross-site") return Response.json({ error: "Save from the prototype itself." }, { status: 403 });
   let input: unknown;
   try {
@@ -39,3 +40,6 @@ export async function PUT(request: Request) {
     return Response.json({ error: "Could not save. Your changes are still available in this page." }, { status: 500 });
   }
 }
+
+export const GET = inProject(handleGET);
+export const PUT = inProject(handlePUT);
