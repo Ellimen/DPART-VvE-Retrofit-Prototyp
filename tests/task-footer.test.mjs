@@ -144,7 +144,7 @@ test("all three footer regions and named action slots remain in place when contr
       assert.ok(css.includes('grid-template-areas:"' + areas + '"'), areas + " retain fixed grid tracks");
     }
     assert.match(css, /\.workflow-substeps > li\.workflow-substep\.workflow-next\s*\{[^}]*border-color:var\(--workflow-current\)/);
-    assert.match(css, /\.workflow-legend \.marker,\.phase \.workflow-kind\.marker\s*\{[^}]*border:0;[^}]*background:none;/);
+    assert.match(css, /\.phase \.workflow-kind\.marker\s*\{[^}]*border:0;[^}]*background:none;/);
   } finally { modules.close(); }
 });
 

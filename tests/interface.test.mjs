@@ -102,14 +102,20 @@ test("workflow phases expose both numbered labels and icons alongside colour hoo
   assert.match(html, /Owners&#x27; vote/);
   assert.match(html, /Formal approval vote/);
   assert.match(html, /Budget decision \/ approval vote if needed/);
-  assert.equal((html.match(/workflow-kind marker (decision|mixed|approval)/g) ?? []).length, 4);
+  assert.doesNotMatch(html, /workflow-legend|Votes and optional steps/);
+  const voteMarkers = [...html.matchAll(/<span class="workflow-kind marker (decision|mixed|approval)">([\s\S]*?)<\/span>/g)];
+  assert.equal(voteMarkers.length, 4);
+  for (const [, , label] of voteMarkers) {
+    assert.match(label, /<svg[^>]*aria-hidden="true"/);
+    assert.match(label, /m8 3 10 5-4 8-10-5 4-8Z/, "the original ballot icon appears on the task");
+  }
   assert.doesNotMatch(html, /Intermediate decision/);
   assert.deepEqual(phases[1].steps.map(step => step.id), ["2.1", "D2", "2.2", "2.3", "D3", "2.4"]);
   assert.deepEqual(phases[2].steps.map(step => step.id), ["3.1", "3.2", "3.3", "3.4"]);
   assert.doesNotMatch(html, /data-workflow-step="C[12]"/);
   for (const id of ["2.2", "3.4"]) {
     const body = html.match(new RegExp('<li data-workflow-step="' + id.replace('.', '\\.') + '"[^>]*>([\\s\\S]*?)</li>'))[1];
-    assert.match(body, /workflow-kind marker conditional/);
+    assert.match(body, /class="workflow-kind marker conditional">If applicable<\/span>/);
     assert.match(body, /If applicable/);
   }
 });

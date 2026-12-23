@@ -179,8 +179,7 @@
 .workflow-task-link > .workflow-completed { margin-left:auto; }
 .workflow-completed { display:inline-flex; align-items:center; justify-content:center; width:18px; height:18px; color:var(--accent); flex:none; }
 .workflow-kind.marker { display:inline-flex; align-items:center; gap:5px; white-space:normal; margin-bottom:5px; font-size:.75rem; }
-.workflow-kind .icon,.workflow-legend .icon { width:16px; height:16px; }
-.workflow-legend .marker { display:inline-flex; align-items:center; gap:6px; }
+.workflow-kind .icon { width:16px; height:16px; flex:none; }
 @media(max-width:1050px) {
   .phase-grid { grid-template-columns:minmax(0,1fr); }
   .phase-connector { top:auto; right:0; left:0; bottom:-31px; width:auto; transform:none; }

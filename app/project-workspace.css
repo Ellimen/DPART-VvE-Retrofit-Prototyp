@@ -158,11 +158,10 @@
    links and the study disclosure are part of the title, not a second card. */
 :root { --workflow-current:#bd322b; --workflow-current-text:#a12620; }
 :root[data-theme="dark"] { --workflow-current:#ff817a; --workflow-current-text:#ff9e97; }
-.workflow-legend .marker,.phase .workflow-kind.marker {
+.phase .workflow-kind.marker {
   border:0; background:none; padding:0; color:var(--muted); box-shadow:none;
   font-weight:650; white-space:normal;
 }
-.workflow-legend .marker + .marker::before { content:"·"; margin-right:3px; }
 .phase .step-id { color:var(--phase); }
 .phase .workflow-steps > li.workflow-row {
   display:grid; grid-template-columns:30px minmax(0,1fr); column-gap:9px; row-gap:8px; align-items:start;

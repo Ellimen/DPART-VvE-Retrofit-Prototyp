@@ -78,11 +78,6 @@ export function Workflow({ completed, assistant, projectName, openStudy = false 
       <p className="eyebrow">{projectName || record?.building.name || "Your building"} · Retrofit project</p>
       <h1 id="workflow-title" tabIndex={-1}>Project workflow</h1>
       {assistant}
-      <ul className="workflow-legend" aria-label="Votes and optional steps">
-        <li className="marker decision">{markerLabels.decision}</li>
-        <li className="marker conditional">{markerLabels.conditional}</li>
-        <li className="marker approval">{markerLabels.approval}</li>
-      </ul>
       <div className="phase-grid">
         {phases.map(({ title, steps }, index) => (
           <div className="workflow-phase" key={title}>
@@ -102,7 +97,9 @@ export function Workflow({ completed, assistant, projectName, openStudy = false 
                       {(active || done || step.marker) && <div className="workflow-status-row">
                         {active && <span className="workflow-current-label">Current task</span>}
                         {done && <CompletionMark label={step.id + " completed"} />}
-                        {step.marker && <span className={"workflow-kind marker " + step.marker}>{markerLabels[step.marker]}</span>}
+                        {step.marker && <span className={"workflow-kind marker " + step.marker}>
+                          {step.marker !== "conditional" && <Icon name="vote" />}{markerLabels[step.marker]}
+                        </span>}
                       </div>}
                       <strong className="workflow-step-title">
                         {isStudy ? <button className="workflow-study-toggle" type="button" aria-expanded={studyOpen} aria-controls="workflow-study-steps" onClick={() => setStudyOpen(value => !value)}><span>{step.title}</span><Icon name="chevron" /></button> : step.id === "1.3" ? <a className="workflow-task-link" href="#assessment"><span>{step.title}</span><span className="open-arrow" aria-hidden="true">→</span></a> : <span>{step.title}</span>}
