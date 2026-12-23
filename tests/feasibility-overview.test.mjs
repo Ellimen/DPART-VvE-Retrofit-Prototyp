@@ -34,9 +34,9 @@ test("the overview presents five actionable status cards, saved outputs and fold
     assert.equal((partial.match(/feasibility-stage-card is-current/g) ?? []).length, 1);
     assert.match(partial, /aria-current="step" href="#feasibility-2"/);
     assert.equal((partial.match(/class="status"><svg[\s\S]*?<\/svg>Completed<\/span>/g) ?? []).length, 1);
-    assert.equal((partial.match(/>Current task</g) ?? []).length, 1);
+    assert.equal((partial.match(/>Next open task</g) ?? []).length, 1);
     const reopened = renderToStaticMarkup(h(FeasibilityOverview, { data, building: newAssessment(), assessmentComplete: false, completed, detailed: false, dirty: false }));
-    assert.doesNotMatch(reopened, /Current task|aria-current="step"|is-current|is-complete|Ready for the scenario decision/);
+    assert.doesNotMatch(reopened, /Next open task|aria-current="step"|is-current|is-complete|Ready for the scenario decision/);
     assert.equal((reopened.match(/Waiting for 1.3/g) ?? []).length, 5);
     assert.match(reopened, /href="#assessment">Return to 1.3/);
     assert.match(reopened, /0 of 5 steps completed/);

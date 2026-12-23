@@ -10,7 +10,7 @@ import { AssessmentProvider, useAssessment } from "./assessment-state";
 import { FeasibilityProvider, useFeasibility } from "./feasibility-state";
 import { feasibilityContext } from "../lib/feasibility-model";
 import {
-  feasibilitySteps, initialProject, nextWorkflowStep, phases, resolveView, workflowNotes, workflowTargetFromHash,
+  feasibilitySteps, initialProject, nextWorkflowStep, phases, resolveView, taskLabels, workflowNotes, workflowTargetFromHash,
   type ProjectState, type StepId, type View,
 } from "./prototype";
 import { Icon, phaseIcons } from "./icons";
@@ -95,7 +95,7 @@ export function Workflow({ completed, assistant, projectName, openStudy = false 
                     <span className="step-id">{step.id}</span>
                     <div className="workflow-task-body">
                       {(active || done || step.marker) && <div className="workflow-status-row">
-                        {active && <span className="workflow-current-label">Current task</span>}
+                        {active && <span className="workflow-current-label">{taskLabels.nextOpen}</span>}
                         {done && <CompletionMark label={step.id + " completed"} />}
                         {step.marker && <span className={"workflow-kind marker " + step.marker}>
                           {step.marker !== "conditional" && <Icon name="vote" />}{markerLabels[step.marker]}
@@ -115,7 +115,7 @@ export function Workflow({ completed, assistant, projectName, openStudy = false 
                           const finished = validCompleted.includes(task.id);
                           return <li key={task.id} data-workflow-step={task.id} aria-current={current ? "step" : undefined} className={"workflow-substep" + (current ? " workflow-next" : "")} data-completed={finished} id={"workflow-step-" + task.id} tabIndex={-1}>
                             {(current || finished) && <div className="workflow-status-row">
-                              {current && <span className="workflow-current-label">Current task</span>}
+                              {current && <span className="workflow-current-label">{taskLabels.nextOpen}</span>}
                               {finished && <CompletionMark label={task.id + " completed"} />}
                             </div>}
                             <a className="workflow-substep-link" href={"#" + task.view} title={task.description}><span className="step-id">{task.id}</span><span>{task.title}</span><span className="open-arrow" aria-hidden="true">→</span></a>

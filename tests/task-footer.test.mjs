@@ -83,6 +83,25 @@ test("timeline items retain their individual phase at transitions and distinguis
     assert.match(html, /data-phase="2" data-task="2.1.1"/);
     assert.match(html, /data-task="1\.3"[\s\S]*?aria-label="Completed"/);
     assert.equal((html.match(/aria-current="step"/g) ?? []).length, 1);
+    assert.match(html, /data-status="current"[^>]*><div class="timeline-current"[^>]*><span class="timeline-label">Current task/);
+    assert.doesNotMatch(html, /Next open task|Next open step/);
+    const revisited = renderToStaticMarkup(h(TaskTimeline, { view: "feasibility-1", assessmentComplete: true, completed: ["2.1.1", "2.1.2"] }));
+    assert.match(revisited, /data-task="2.1.1"[^>]*data-status="current"/);
+    assert.match(revisited, />Current task/);
+    assert.doesNotMatch(revisited, /Next open task/);
+    for (const [assessmentComplete, completed, target] of [
+      [false, [], "#assessment"],
+      [true, [], "#feasibility-1"],
+      [true, ["2.1.1", "2.1.2"], "#feasibility-3"],
+      [true, ["2.1.1", "2.1.2", "2.1.3", "2.1.4", "2.1.5"], "#workflow?step=D2"],
+    ]) {
+      for (const view of ["workflow", "feasibility"]) {
+        const workflow = renderToStaticMarkup(h(TaskTimeline, { view, assessmentComplete, completed }));
+        assert.ok(workflow.includes('data-status="next-open"><a href="' + target + '"'));
+        assert.match(workflow, />Next open task/);
+        assert.doesNotMatch(workflow, />Current task|Next open step/);
+      }
+    }
     const next = renderToStaticMarkup(h(TaskTimeline, { view: "feasibility", assessmentComplete: true, completed: [] }));
     assert.match(next, /data-phase="1" data-task="1.3"/);
     assert.match(next, /data-phase="2" data-task="2.1.1" aria-current="step"/);

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { projectLink, type Project, type ProjectSummary } from "../lib/project";
-import { nextWorkspaceStep, type View } from "./prototype";
+import { nextWorkspaceStep, taskLabels, type View } from "./prototype";
 import { useProject } from "./project-context";
 import { EnergyLabelBadge } from "./rating-badges";
 import { Dialog } from "./project-ui";
@@ -123,7 +123,7 @@ export function ProjectList({ active, directory, loading, loadError }: {
           </dl>
           <div className="dashboard-next">
             {current && loadError ? <p role="alert">{loadError}</p> : pending ? <p role="status">Loading your next step.</p> : next ? <>
-              <p className="eyebrow">Next open step</p>
+              <p className="eyebrow">{taskLabels.nextOpen}</p>
               <a className="next-step-link" href={link(next.view)}>{next.id} · {next.title}<span aria-hidden="true">→</span></a>
             </> : <>
               <p className="eyebrow">2.1 completed</p>

@@ -58,7 +58,7 @@ export const workspaceTourSteps: WorkspaceTourStep[] = [
   {
     id: "feasibility", view: "workflow", workflowStep: "2.1", target: "#workflow .workflow-substeps", fallbackTarget: '#workflow [data-workflow-step="2.1"]',
     title: "Open each feasibility task",
-    text: "Step 2.1 contains five tasks in the expanded workflow list. Select a task to begin. The red frame and Current task label identify your next open task. Inside a task, Project workflow returns to the workflow map; expand 2.1 there if needed. The Mr VvE panel highlights the Current to-do for that task.",
+    text: "Step 2.1 contains five tasks in the expanded workflow list. Select a task to begin. The red frame and Next open task label identify your next unfinished task. The same label in the workflow footer opens that task. Inside a task, Current task identifies the task you have opened. Project workflow returns to the workflow map; expand 2.1 there if needed. The Mr VvE panel highlights the Current to-do for that task.",
     nextLabel: "Find VvE chat",
   },
   {

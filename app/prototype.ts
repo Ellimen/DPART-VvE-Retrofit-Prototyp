@@ -48,6 +48,13 @@ export const feasibilitySteps = [
 export type FeasibilityStep = (typeof feasibilitySteps)[number];
 export type StepId = FeasibilityStep["id"];
 
+export const taskLabels = {
+  current: "Current task",
+  nextOpen: "Next open task",
+  previous: "Previous task",
+  next: "Next task",
+} as const;
+
 export function resolveView(hash: string): View {
   const view = hash.replace(/^#/, "").split("?")[0];
   if (view === "feasibility") return "workflow";

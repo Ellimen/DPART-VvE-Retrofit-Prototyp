@@ -1,7 +1,7 @@
 import { MoreInformation } from "./more-information";
 import { Icon, type IconName } from "./icons";
 import { FlowArrow } from "./workflow-visuals";
-import { feasibilitySteps, type StepId } from "./prototype";
+import { feasibilitySteps, taskLabels, type StepId } from "./prototype";
 import { feasibilityGuide } from "../lib/feasibility-guide";
 import { feasibilityMissing, type FeasibilityData } from "../lib/feasibility-model";
 import type { Assessment } from "../lib/assessment-model";
@@ -30,7 +30,7 @@ export function FeasibilityOverview({ data, building, completed: savedCompleted,
     <ol className="feasibility-stage-cards" aria-label="Feasibility study steps" tabIndex={0}>{feasibilitySteps.map((item, index) => {
       const done = completed.includes(item.id), current = next?.id === item.id, missing = feasibilityMissing(data, item.id, building ?? undefined);
       return <li className={"card feasibility-stage-card" + (done ? " is-complete" : current ? " is-current" : "")} key={item.id}>
-        <div className="feasibility-stage-status"><span className="feasibility-stage-id">{item.id}</span><span className="status">{!assessmentComplete ? "Waiting for 1.3" : done ? <><Icon name="check" />Completed</> : current ? "Current task" : "Not started"}</span></div>
+        <div className="feasibility-stage-status"><span className="feasibility-stage-id">{item.id}</span><span className="status">{!assessmentComplete ? "Waiting for 1.3" : done ? <><Icon name="check" />Completed</> : current ? taskLabels.nextOpen : "Not started"}</span></div>
         <a className="feasibility-stage-link" aria-current={current ? "step" : undefined} href={"#" + item.view}><Icon name={icons[index]} /><h3>{item.title}</h3><span aria-hidden="true">→</span></a>
         <p className="feasibility-stage-output">{outputs[index]}</p>{current && <p className="muted feasibility-stage-next">{missing[0] || "Save your data and complete this step."}</p>}
         <MoreInformation title="Purpose and requirements" preload={detailed}><StepExplanation id={item.id} /></MoreInformation>
