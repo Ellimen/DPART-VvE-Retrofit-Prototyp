@@ -72,11 +72,10 @@ export function Feasibility({ view, state, assistant, onAskField, projectName }:
   const finished = building.assessmentComplete && store?.completed.length === feasibilitySteps.length;
   const download = <button type="button" className="primary" disabled={!building.record || !data?.selectedScenarioId || !data.decisionReason.trim()} onClick={downloadBrief}><Icon name="arrowDown" />Download decision brief (Word)</button>;
   return <section id={view} className="view phase-view" data-phase="2" aria-labelledby={view + "-title"}>
-    <div className="step-context"><a className="phase-context" href="#workflow" title="Back to project workflow"><Icon name="arrowLeft" /><span>Phase 2 · In-depth</span></a><p className="eyebrow">{step?.id ?? "2.1"}</p></div>
-    <div className="view-heading"><div><h1 id={view + "-title"} tabIndex={-1}>{step?.title ?? "Study feasibility"}</h1>{detailed && step?.id !== "2.1.1" && <p className="subtitle">{step?.description ?? "Develop your scenarios, compare their feasibility and prepare a decision for further study."}</p>}</div></div>
+    <div className="view-heading"><div className="step-context"><a className="phase-context" href="#workflow" title="Back to project workflow"><Icon name="arrowLeft" /><span>Phase 2 · In-depth</span></a><p className="eyebrow">{step?.id ?? "2.1"}</p><h1 id={view + "-title"} tabIndex={-1}>{step?.title ?? "Study feasibility"}</h1></div>{detailed && step?.id !== "2.1.1" && <p className="subtitle">{step?.description ?? "Develop your scenarios, compare their feasibility and prepare a decision for further study."}</p>}</div>
     {finished && (!step || step.id === "2.1.5") && <div className="brief-download">{download}</div>}
-    {step && <MoreInformation title="Purpose and requirements of this step" preload={detailed}><StepExplanation id={step.id} /></MoreInformation>}
     {assistant}
+    {step && <MoreInformation title="Purpose and requirements of this step" preload={detailed}><StepExplanation id={step.id} /></MoreInformation>}
     {!building.assessmentComplete && <p className="example-output">Save and complete <a href="#assessment">1.3 Assess the building</a> before completing feasibility steps. You can already prepare your scenarios here.</p>}
     {store?.loading && <p role="status">Loading feasibility data…</p>}
     {store?.error && <div className="form-error" role="alert"><p>{store.error}</p><button className={store.dirty ? "secondary action-danger" : "secondary"} type="button" onClick={() => void store.reload()}>{store.dirty ? "Discard draft and reload" : "Reload"}</button></div>}

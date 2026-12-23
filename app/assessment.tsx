@@ -186,8 +186,7 @@ export function BuildingAssessment({ completed = [], detail = "compact", assista
   const activeGroupLabel = buildingGroups.find(group => group.id === activeGroup)?.label;
   return (
     <section id="assessment" className="view phase-view" data-phase="1" aria-labelledby="assessment-title">
-      <div className="step-context"><a className="phase-context" href="#workflow" title="Back to project workflow"><Icon name="arrowLeft" /><span>Phase 1 · Onboarding</span></a><p className="eyebrow">1.3 · BUILDING RECORD</p></div>
-      <div className="view-heading"><div><h1 id="assessment-title" tabIndex={-1}>Assess the building</h1><p className="subtitle">Record the building’s condition, maintenance and energy use. Step 2.1.1 uses your saved information.</p></div></div>
+      <div className="view-heading"><div className="step-context"><a className="phase-context" href="#workflow" title="Back to project workflow"><Icon name="arrowLeft" /><span>Phase 1 · Onboarding</span></a><p className="eyebrow">1.3 · BUILDING RECORD</p><h1 id="assessment-title" tabIndex={-1}>Assess the building</h1></div><p className="subtitle">Record the building’s condition, maintenance and energy use. Step 2.1.1 uses your saved information.</p></div>
       {typeof assistant === "function" ? assistant(<AssessmentCompletion checks={checks} complete={assessmentComplete} dirty={dirty} saving={saving} onOpen={openCheck} />) : <>{assistant}<AssessmentCompletion checks={checks} complete={assessmentComplete} dirty={dirty} saving={saving} onOpen={openCheck} /></>}
       {draft && !loading && !assessmentComplete && <MjopIntake />}
       {loading && <p role="status">Loading building data…</p>}

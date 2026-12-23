@@ -72,18 +72,17 @@
    control leaves its named grid area empty, so adjacent controls never slide. */
 .task-footer-inner {
   display:grid; grid-template-areas:"links timeline actions";
-  grid-template-columns:minmax(0,1.15fr) minmax(0,2.95fr) minmax(0,2fr);
+  grid-template-columns:minmax(0,.8fr) minmax(0,3.3fr) minmax(0,2fr);
   grid-template-rows:minmax(72px,auto); align-items:center; gap:12px;
   max-width:1640px; margin:auto; padding:10px clamp(12px,2vw,32px) calc(10px + env(safe-area-inset-bottom,0px));
 }
 .task-footer-links,.task-footer-actions {
   display:grid; gap:6px; min-width:0; align-items:stretch; grid-template-rows:minmax(46px,auto);
 }
-.task-footer-links { grid-area:links; grid-template-areas:"workflow study"; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); }
+.task-footer-links { grid-area:links; grid-template-areas:"workflow"; grid-template-columns:minmax(0,1fr); }
 .task-footer-actions { grid-area:actions; grid-template-areas:"save discard complete"; grid-template-columns:minmax(0,1.35fr) minmax(0,1fr) minmax(0,1fr); }
 .task-footer-timeline { grid-area:timeline; min-width:0; }
 .task-footer [data-slot="workflow"] { grid-area:workflow; }
-.task-footer [data-slot="study"] { grid-area:study; }
 .task-footer [data-slot="save"] { grid-area:save; }
 .task-footer [data-slot="discard"] { grid-area:discard; }
 .task-footer [data-slot="complete"] { grid-area:complete; }
@@ -125,7 +124,11 @@
 .task-timeline li:has(> .workflow-hint) > :is(a,.timeline-current) { padding-right:34px; }
 .brief-download { margin:0 0 14px; }
 
-.step-context .phase-context { padding:9px 14px; font-size:1.075rem; line-height:1.4; text-decoration:none; }
+.phase-view > .view-heading { display:block; margin-bottom:18px; padding-bottom:14px; }
+.phase-view > .view-heading .step-context { display:flex; flex-wrap:wrap; align-items:center; gap:10px 14px; margin:0; }
+.phase-view > .view-heading h1 { flex:1 1 24rem; min-width:0; margin:0; font-size:clamp(1.6rem,2.5vw,2.45rem); line-height:1.18; letter-spacing:-.035em; }
+.phase-view > .view-heading .subtitle { margin:8px 0 0; }
+.step-context .phase-context { flex:none; padding:9px 14px; font-size:1.075rem; line-height:1.4; text-decoration:none; }
 .step-context .eyebrow,.phase-head .phase-label p { font-size:1.02rem; font-weight:750; letter-spacing:.045em; }
 .step-context .phase-context:hover { border-color:var(--phase); }
 .phase-head h2 { font-size:1.28rem; }
@@ -253,7 +256,10 @@ a[href]:not(.primary,.secondary,.brand) { text-underline-offset:3px; }
 :is(.optional-fields,.building-group,.record-entry,.feasibility-scenario,.summary-component,.mjop-import,.technical-record-group,.technical-component-record,.component-picker-disclosure,.scenario-maintenance-costs) > summary:hover {
   background:var(--green); box-shadow:inset 0 0 0 1px var(--accent);
 }
-.task-assistant button.assistant-disclosure { border:1px solid var(--control-line,#b3c9c1); border-radius:7px; background:var(--paper); }
+.task-assistant button.assistant-disclosure { display:inline-flex; align-items:center; justify-content:center; gap:8px; align-self:center; margin:0 0 0 auto; padding:9px 12px; font-size:.875rem; font-weight:650; border:1px solid var(--control-line,#b3c9c1); border-radius:8px; background:var(--paper); }
+.task-assistant button.assistant-disclosure:hover { background:var(--green); border-color:var(--accent); }
+.task-assistant button.assistant-disclosure .icon { transform:none; }
+.task-assistant button.assistant-disclosure[aria-expanded="true"] .icon { transform:rotate(180deg); }
 @media (max-width:1070px) {
   .top-inner { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto; gap:10px; }
   .top nav { grid-row:2; grid-column:1/-1; margin:0; }

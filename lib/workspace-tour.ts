@@ -58,7 +58,7 @@ export const workspaceTourSteps: WorkspaceTourStep[] = [
   {
     id: "feasibility", view: "workflow", workflowStep: "2.1", target: "#workflow .workflow-substeps", fallbackTarget: '#workflow [data-workflow-step="2.1"]',
     title: "Open each feasibility task",
-    text: "Step 2.1 contains five tasks in the expanded workflow list. Select a task to begin. The red frame and Current task label identify your next open task. Inside a task, the 2.1 tasks button returns to the expanded list.",
+    text: "Step 2.1 contains five tasks in the expanded workflow list. Select a task to begin. The red frame and Current task label identify your next open task. Inside a task, Project workflow returns to the workflow map; expand 2.1 there if needed. The Mr VvE panel highlights the Current to-do for that task.",
     nextLabel: "Find VvE chat",
   },
   {
@@ -70,7 +70,7 @@ export const workspaceTourSteps: WorkspaceTourStep[] = [
   {
     id: "chat", view: "chat", target: "#chat .chat-conversation",
     title: "VvE chat: your full conversation",
-    text: "You arrived here through VvE chat in the top menu. Ask Mr VvE questions and attach documents here. Step guidance is the smaller assistant inside each project step. To return to your tasks, choose Project workflow in the top menu.",
+    text: "You arrived here through VvE chat in the top menu. Ask Mr VvE questions and attach documents here. Step guidance is the separate assistant inside each project step. To return to your tasks, choose Project workflow in the top menu.",
     nextLabel: "Find Settings",
   },
   {

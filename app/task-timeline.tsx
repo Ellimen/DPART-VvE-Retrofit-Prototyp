@@ -65,12 +65,10 @@ export function TaskFooter({ view, assessmentComplete, completed, children, id }
     return () => { observer.disconnect(); root.style.removeProperty("--task-footer-height"); };
   }, []);
 
-  const substep = view.startsWith("feasibility-");
   return <footer className="task-footer" id={id} ref={footer} tabIndex={-1} role="region" aria-label="Task navigation and actions">
     <div className="task-footer-inner">
       <nav className="task-footer-links" aria-label="Return to project workflow" aria-hidden={view === "workflow" || undefined}>
         {view !== "workflow" && <a className="secondary task-back" href="#workflow" data-slot="workflow" title="Back to project workflow"><Icon name="arrowLeft" />Project workflow</a>}
-        {substep && <a className="secondary task-back" href="#workflow?step=2.1" data-slot="study" title="Back to the 2.1 tasks in Project workflow">2.1 tasks</a>}
       </nav>
       <div className="task-footer-timeline"><TaskTimeline view={view} assessmentComplete={assessmentComplete} completed={completed} /></div>
       <div className="task-footer-actions">{children}</div>

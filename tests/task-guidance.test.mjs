@@ -59,7 +59,11 @@ test("unavailable, incomplete and remote guidance produces an error instead of a
 test("step guidance supplies one shared slot for the actual chat", async () => {
   const { TaskAssistantCard } = await modules.load("app/task-assistant.tsx");
   const html = renderToStaticMarkup(h(TaskAssistantCard, { todo: "Check and save the roof insulation entry.", busy: false, error: "", disabled: false, onRefresh() {}, expanded: false, onToggleConversation() {} }));
-  assert.match(html, /Check and save the roof insulation entry/);
+  assert.match(html, /<div class="task-assistant-todo" data-complete="false" role="status" aria-live="polite" aria-atomic="true">/);
+  assert.match(html, /<strong>Current to-do<\/strong>/);
+  assert.match(html, /class="task-assistant-todo-text"><span>Check and save the roof insulation entry\.<\/span>/);
+  assert.match(html, />Show conversation<svg/);
+  assert.ok(html.indexOf("Current to-do") < html.indexOf('class="step-chat-slot"'));
   assert.match(html, /class="step-chat-slot"/);
   assert.match(html, /class="assistant-disclosure"[^>]*aria-expanded="false"[^>]*aria-controls="step-chat-log"/);
   assert.doesNotMatch(html, /step-question|task-assistant-question/); assert.doesNotMatch(html, /Simulated AI/);

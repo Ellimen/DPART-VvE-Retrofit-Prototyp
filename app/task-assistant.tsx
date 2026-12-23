@@ -20,12 +20,15 @@ export function TaskAssistantCard({ todo, busy, error, complete = false, disable
   expanded?: boolean; onToggleConversation?: () => void;
 }) {
   return <section className="task-assistant" aria-label="Mr VvE step assistant" translate="no">
-    {onToggleConversation && <button className="assistant-disclosure" type="button" onClick={onToggleConversation} aria-expanded={expanded} aria-controls="step-chat-log" aria-label={expanded ? "Collapse Mr VvE conversation" : "Expand Mr VvE conversation"}><Icon name="chevron" /></button>}
-    <div className="task-assistant-avatar" aria-hidden="true">M<span>VvE</span></div>
+    <div className="task-assistant-heading">
+      <div className="task-assistant-avatar" aria-hidden="true">M<span>VvE</span></div>
+      <h2>Mr VvE <span>Step guidance</span></h2>
+      {onToggleConversation && <button className="assistant-disclosure" type="button" onClick={onToggleConversation} aria-expanded={expanded} aria-controls="step-chat-log" aria-label={expanded ? "Hide conversation with Mr VvE" : "Show conversation with Mr VvE"}>{expanded ? "Hide conversation" : "Show conversation"}<Icon name="chevron" /></button>}
+    </div>
     <div className="task-assistant-body">
-      <div className="task-assistant-heading"><h2>Mr VvE <span>Step guidance</span></h2>{!complete && !settled && <button className="quiet" type="button" disabled={busy || disabled} onClick={onRefresh} aria-label="Refresh next to-do">↻</button>}</div>
-      <div className="task-assistant-todo" role="status" aria-live="polite">
-        {complete ? <span>{noOpenTasks}</span> : busy ? <span className="muted">Checking this step.</span> : error ? <div><span>{error}</span> <button className="quiet" type="button" disabled={disabled} onClick={onRefresh}>Try again</button></div> : <span>{todo || "Loading your current step."}</span>}
+      <div className="task-assistant-todo" data-complete={complete} role="status" aria-live="polite" aria-atomic="true">
+        <div className="task-assistant-todo-heading"><strong>{complete ? "Step completed" : "Current to-do"}</strong>{!complete && !settled && <button className="quiet" type="button" disabled={busy || disabled} onClick={onRefresh} aria-label="Refresh next to-do">↻</button>}</div>
+        <div className="task-assistant-todo-text">{complete ? <span>{noOpenTasks}</span> : busy ? <span className="muted">Checking this step.</span> : error ? <span>{error} <button className="quiet" type="button" disabled={disabled} onClick={onRefresh}>Try again</button></span> : <span>{todo || "Loading your current step."}</span>}</div>
       </div>
       {children}
       <div className="step-chat-slot">{conversation}</div>
