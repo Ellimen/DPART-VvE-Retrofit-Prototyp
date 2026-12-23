@@ -14,8 +14,8 @@ import { stepPrompts } from "../lib/step-prompts";
 import { PromptSuggestions } from "./prompt-suggestions";
 
 export type StepQuestion = { id: string; text: string };
-export function TaskAssistantCard({ todo, busy, error, complete = false, disabled, onRefresh, children, conversation, settled = false, expanded = false, onToggleConversation }: {
-  todo: string; busy: boolean; error: string; complete?: boolean; disabled: boolean; settled?: boolean;
+export function TaskAssistantCard({ todo, busy, error, complete = false, stepId, disabled, onRefresh, children, conversation, settled = false, expanded = false, onToggleConversation }: {
+  todo: string; busy: boolean; error: string; complete?: boolean; stepId?: string; disabled: boolean; settled?: boolean;
   onRefresh: () => void; children?: ReactNode; conversation?: ReactNode;
   expanded?: boolean; onToggleConversation?: () => void;
 }) {
@@ -28,7 +28,7 @@ export function TaskAssistantCard({ todo, busy, error, complete = false, disable
     <div className="task-assistant-body">
       <div className="task-assistant-todo" data-complete={complete} role="status" aria-live="polite" aria-atomic="true">
         <div className="task-assistant-todo-heading"><strong>{complete ? "Step completed" : "Current to-do"}</strong>{!complete && !settled && <button className="quiet" type="button" disabled={busy || disabled} onClick={onRefresh} aria-label="Refresh next to-do">↻</button>}</div>
-        <div className="task-assistant-todo-text">{complete ? <span>{noOpenTasks}</span> : busy ? <span className="muted">Checking this step.</span> : error ? <span>{error} <button className="quiet" type="button" disabled={disabled} onClick={onRefresh}>Try again</button></span> : <span>{todo || "Loading your current step."}</span>}</div>
+        <div className="task-assistant-todo-text">{complete ? <span>{stepId ? `Choose Reopen ${stepId} in the bottom bar to edit its data.` : noOpenTasks}</span> : busy ? <span className="muted">Checking this step.</span> : error ? <span>{error} <button className="quiet" type="button" disabled={disabled} onClick={onRefresh}>Try again</button></span> : <span>{todo || "Loading your current step."}</span>}</div>
       </div>
       {children}
       <div className="step-chat-slot">{conversation}</div>
@@ -74,5 +74,5 @@ export function TaskAssistant({ view, state, paused, onTodo, onAsk, children, co
     }, dirty ? 1400 : 300);
     return () => { clearTimeout(timer); controller.abort(); };
   }, [key, payload, loading, waitingForStudy, mjopLoading, paused, complete, fixedTodo, refresh]);
-  return <TaskAssistantCard todo={todo} busy={fixedTodo === null && busy} error={fixedTodo === null ? error : ""} complete={complete} settled={fixedTodo !== null} disabled={paused || loading || waitingForStudy} onRefresh={() => setRefresh(value => value + 1)} conversation={conversation} expanded={expanded} onToggleConversation={onToggleConversation}>{children}{state.delivery === "auto" && onAsk && <PromptSuggestions prompts={stepPrompts(view, { assessmentComplete, completed: state.completed, hasPreferredScenario: Boolean(feasibility?.draft?.scenarios.some(row => row.id === feasibility.draft?.selectedScenarioId)) })} disabled={paused || loading || waitingForStudy} onAsk={onAsk} />}</TaskAssistantCard>;
+  return <TaskAssistantCard todo={todo} busy={fixedTodo === null && busy} error={fixedTodo === null ? error : ""} complete={complete} stepId={view === "assessment" ? "1.3" : feasibilityStep?.id} settled={fixedTodo !== null} disabled={paused || loading || waitingForStudy} onRefresh={() => setRefresh(value => value + 1)} conversation={conversation} expanded={expanded} onToggleConversation={onToggleConversation}>{children}{state.delivery === "auto" && onAsk && <PromptSuggestions prompts={stepPrompts(view, { assessmentComplete, completed: state.completed, hasPreferredScenario: Boolean(feasibility?.draft?.scenarios.some(row => row.id === feasibility.draft?.selectedScenarioId)) })} disabled={paused || loading || waitingForStudy} onAsk={onAsk} />}</TaskAssistantCard>;
 }
