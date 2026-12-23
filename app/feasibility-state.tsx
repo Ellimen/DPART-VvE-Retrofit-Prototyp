@@ -9,6 +9,7 @@ import { isDemoResetReload } from "../lib/demo-browser";
 function useFeasibilityRecord() {
   const project = useProject();
   const assessment = useAssessment();
+  const [activeScenarioId, setActiveScenarioId] = useState("");
   const [record, setRecord] = useState<FeasibilityRecord | null>(null);
   const [draft, setDraft] = useState<FeasibilityData | null>(null);
   const [loading, setLoading] = useState(true), [saving, setSaving] = useState(false);
@@ -71,7 +72,7 @@ function useFeasibilityRecord() {
     await mutate("POST", { revision: record.revision, step, complete: done });
   }
   function discard() { setDraft(record?.data ?? null); setError(""); setMessage(""); }
-  return { record, draft, setDraft, loading, saving, error, message, dirty, completed, reload, save, saveChatChanges, complete, discard };
+  return { record, draft, setDraft, activeScenarioId, setActiveScenarioId, loading, saving, error, message, dirty, completed, reload, save, saveChatChanges, complete, discard };
 }
 const FeasibilityContext = createContext<ReturnType<typeof useFeasibilityRecord> | null>(null);
 export function FeasibilityProvider({ children }: { children: ReactNode }) {

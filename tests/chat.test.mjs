@@ -152,3 +152,21 @@ test("chat starts without the simulated conversation, supports free-form input a
   const html = renderToStaticMarkup(h(VveChat, { hidden: false }));
   assert.ok(html.includes(">Mr VvE</h1>")); assert.doesNotMatch(html, /Local AI|Remember this|Public search query|characters indexed/); assert.match(html, /<textarea/); assert.match(html, /Your message/); assert.match(html, /Attach files/); assert.match(html, /accept="\.pdf,\.docx,\.xlsx,\.png,\.jpg,\.jpeg,\.webp"/); assert.ok(html.includes('maxLength="' + maxChatUserChars + '"')); assert.ok(!html.includes("Simulated AI")); assert.ok(!html.includes("Insulating VvE Den Hof"));
 });
+
+
+test("structured model answers remain formatted from streamed Markdown through the chat renderer", async () => {
+  const text = "**Technical finding**\n\nThe roof build-up is unverified.\n\n**Specialist checks**\n\n1. Inspect moisture risk.\n2. Verify load capacity.\n";
+  const handlers = createChatHandlers(options(async (_, init) => {
+    const body = JSON.parse(init.body);
+    assert.match(body.messages.at(-1).content, /Markdown/);
+    assert.match(body.messages.at(-1).content, /lists|bullets/);
+    return answer([part(text.slice(0, 40)), part(text.slice(40), true)]);
+  }));
+  const result = await events(await handlers.POST(request()));
+  const visible = result.filter(row => row.type === "delta").map(row => row.text).join("");
+  assert.equal(visible, text);
+  const { ChatMarkdown } = await modules.load("app/chat-markdown.tsx");
+  const html = renderToStaticMarkup(h(ChatMarkdown, { text: visible }));
+  assert.match(html, /<strong>Technical finding<\/strong>/);
+  assert.match(html, /<ol[^>]*><li>Inspect moisture risk\.<\/li><li>Verify load capacity\.<\/li><\/ol>/);
+});
