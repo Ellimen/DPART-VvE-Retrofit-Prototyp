@@ -109,11 +109,11 @@
 .task-assistant-todo[data-complete="true"] .task-assistant-todo-heading { color:var(--positive-text,#256241); }
 .step-prompt-suggestions { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0; }
 .step-prompt-suggestions > button { padding:8px 12px; font-size:.875rem; line-height:1.35; text-align:left; }
-.task-assistant .vivi-inline .chat-input { display:grid; grid-template-columns:minmax(0,1fr) 144px; align-items:start; gap:12px; }
-.task-assistant .vivi-inline .chat-input textarea { box-sizing:border-box; width:100%; min-width:0; height:108px; min-height:108px; padding:12px 14px; font-size:1rem; resize:vertical; border:1px solid var(--control-line,#a6bcb5); border-radius:9px; background:var(--paper); }
-.task-assistant .vivi-inline .chat-send-controls { display:grid; grid-template-rows:108px auto; width:144px; gap:6px; }
-.task-assistant .vivi-inline .chat-action-buttons { display:grid; grid-template-rows:repeat(2,minmax(0,1fr)); gap:6px; }
-.task-assistant .vivi-inline .chat-action-buttons > button { padding:8px 10px; min-height:0; line-height:1.2; font-size:.94rem; }
+.task-assistant .vivi-inline .chat-input { display:grid; grid-template-columns:minmax(0,1fr) 240px; align-items:start; gap:10px; }
+.task-assistant .vivi-inline .chat-input textarea { box-sizing:border-box; width:100%; min-width:0; height:72px; min-height:72px; padding:10px 12px; font-size:1rem; resize:vertical; border:1px solid var(--control-line,#a6bcb5); border-radius:9px; background:var(--paper); }
+.task-assistant .vivi-inline .chat-send-controls { display:grid; grid-template-rows:44px auto; width:240px; gap:6px; }
+.task-assistant .vivi-inline .chat-action-buttons { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:auto; gap:6px; }
+.task-assistant .vivi-inline .chat-action-buttons > button { padding:8px 10px; min-height:44px; line-height:1.2; font-size:.94rem; }
 .task-assistant .vivi-inline .chat-web-toggle { font-size:.8rem; font-weight:400; margin:0; justify-self:end; }
 .task-assistant .vivi-inline .message { font-size:1rem; line-height:1.55; }
 .feasibility-grid.feasibility-single { display:block; }
