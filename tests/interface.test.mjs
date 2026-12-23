@@ -80,12 +80,14 @@ test("workflow phases expose both numbered labels and icons alongside colour hoo
   for (let phase = 1; phase <= 4; phase++) { assert.match(html, new RegExp('data-phase="' + phase + '"')); assert.match(html, new RegExp('Phase ' + phase)); }
   assert.equal((html.match(/class="phase-label"/g) ?? []).length, 4);
   assert.match(html, /Onboarding/); assert.match(html, /Transaction/);
-  assert.equal((html.match(/class="workflow-task-link"/g) ?? []).length, 2);
+  assert.equal((html.match(/class="workflow-task-link"/g) ?? []).length, 1);
+  assert.match(html, /class="workflow-study-toggle"[^>]*aria-expanded="false"[^>]*aria-controls="workflow-study-steps"/);
   for (const id of ["1.1", "1.2", "D1"]) assert.ok(html.includes('aria-label="' + id + ' completed"'));
   assert.equal((html.match(/class="workflow-completed"/g) ?? []).length, 3);
   assert.ok(!html.includes("Add or edit building data"));
-  for (const view of ["assessment", "feasibility"]) assert.ok(html.includes('class="workflow-task-link" href="#' + view + '"'));
-  assert.doesNotMatch(html, /workflow-substeps|href="#feasibility-[1-5]"/);
+  assert.ok(html.includes('class="workflow-task-link" href="#assessment"'));
+  assert.doesNotMatch(html, /href="#feasibility"/);
+  assert.doesNotMatch(html, /<ol class="workflow-substeps"/);
   const phaseBodies = [...html.matchAll(/<article class="phase(?: active)?"[^>]*>([\s\S]*?)<\/article>/g)];
   assert.equal(phaseBodies.length, phases.length);
   for (const [index, [, body]] of phaseBodies.entries()) {

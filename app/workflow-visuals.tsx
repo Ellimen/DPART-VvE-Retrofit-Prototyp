@@ -1,7 +1,7 @@
 import { Icon } from "./icons";
 
 export function CompletionMark({ label = "Completed" }: { label?: string }) {
-  return <span className="workflow-completed" role="img" aria-label={label}><Icon name="check" /></span>;
+  return <span className="workflow-completed" role="img" aria-label={label} title="Completed"><Icon name="check" />Completed</span>;
 }
 
 export function FlowArrow({ className = "" }: { className?: string }) {

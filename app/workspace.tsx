@@ -10,7 +10,7 @@ import { AssessmentProvider, useAssessment } from "./assessment-state";
 import { FeasibilityProvider, useFeasibility } from "./feasibility-state";
 import { feasibilityContext } from "../lib/feasibility-model";
 import {
-  feasibilitySteps, initialProject, nextWorkflowStep, phases, resolveView, workflowNotes,
+  feasibilitySteps, initialProject, nextWorkflowStep, phases, resolveView, workflowNotes, workflowTargetFromHash,
   type ProjectState, type StepId, type View,
 } from "./prototype";
 import { Icon, phaseIcons } from "./icons";
@@ -63,19 +63,25 @@ export function Dashboard({ state, directory }: { state: ProjectState; directory
   );
 }
 
-export function Workflow({ completed, assistant, projectName }: { completed: StepId[]; assistant?: ReactNode; projectName?: string }) {
+export function Workflow({ completed, assistant, projectName, openStudy = false }: { completed: StepId[]; assistant?: ReactNode; projectName?: string; openStudy?: boolean }) {
   const { record, assessmentComplete } = useAssessment();
-  const studyComplete = assessmentComplete && feasibilitySteps.every(item => completed.includes(item.id));
+  const validCompleted = assessmentComplete ? completed : [];
+  const studyComplete = assessmentComplete && feasibilitySteps.every(item => validCompleted.includes(item.id));
   const nextId = nextWorkflowStep(assessmentComplete, completed)?.id;
+  const studyCurrent = nextId === "2.1";
+  const nextStudyStep = studyCurrent ? feasibilitySteps.find(item => !validCompleted.includes(item.id))?.id : undefined;
+  const [studyOpen, setStudyOpen] = useState(studyCurrent || openStudy);
+  useEffect(() => { if (studyCurrent || openStudy) setStudyOpen(true); }, [studyCurrent, openStudy]);
+
   return (
     <section id="workflow" className="view" aria-labelledby="workflow-title">
       <p className="eyebrow">{projectName || record?.building.name || "Your building"} · Retrofit project</p>
       <h1 id="workflow-title" tabIndex={-1}>Project workflow</h1>
       {assistant}
       <ul className="workflow-legend" aria-label="Votes and optional steps">
-        <li className="marker decision"><Icon name="vote" />{markerLabels.decision}</li>
+        <li className="marker decision">{markerLabels.decision}</li>
         <li className="marker conditional">{markerLabels.conditional}</li>
-        <li className="marker approval"><Icon name="vote" />{markerLabels.approval}</li>
+        <li className="marker approval">{markerLabels.approval}</li>
       </ul>
       <div className="phase-grid">
         {phases.map(({ title, steps }, index) => (
@@ -86,31 +92,43 @@ export function Workflow({ completed, assistant, projectName }: { completed: Ste
                 <h2>{title}</h2>
               </div>
               <ol className="workflow-steps" aria-label={"Phase " + (index + 1) + " steps"}>
-                {steps.map((step, stepIndex) => (
-                  <li key={step.id} data-workflow-step={step.id} aria-current={step.id === nextId ? "step" : undefined} className={(step.id === "2.1" || step.id === "1.3" ? "workflow-available" : "workflow-row") + (step.id === nextId ? " workflow-next" : "")} id={"workflow-step-" + step.id} tabIndex={-1}>
-                    {step.id === "2.1" || step.id === "1.3" ? (
-                      <>
-                        <a className="workflow-task-link" href={step.id === "2.1" ? "#feasibility" : "#assessment"}>
-                          <span className="step-id">{step.id}</span><span>{step.title}</span><span className="open-arrow" aria-hidden="true">→</span>
-                          {(step.id === "1.3" ? assessmentComplete : studyComplete) && <CompletionMark />}
-                        </a>
-                        <p className="workflow-description">{step.description}</p>
-                      </>
-                    ) : (
-                      <>
-                        <span className="step-id">{step.id}</span>
-                        <div>
-                          {step.marker && <span className={"workflow-kind marker " + step.marker}>
-                            {step.marker !== "conditional" && <Icon name="vote" />}{markerLabels[step.marker]}
-                          </span>}
-                          <strong className="workflow-step-title"><span>{step.title}</span>{step.completed && <CompletionMark label={step.id + " completed"} />}{workflowNotes[step.id] && <WorkflowHint note={workflowNotes[step.id]} phase={index + 1} />}</strong>
-                          <p className="workflow-description">{step.description}</p>
-                        </div>
-                      </>
-                    )}
+                {steps.map((step, stepIndex) => {
+                  const isStudy = step.id === "2.1";
+                  const active = step.id === nextId && !(isStudy && studyOpen);
+                  const done = step.id === "1.3" ? assessmentComplete : isStudy ? studyComplete : Boolean(step.completed);
+                  return <li key={step.id} data-workflow-step={step.id} aria-current={active ? "step" : undefined} className={"workflow-row" + (active ? " workflow-next" : "")} data-completed={done} id={"workflow-step-" + step.id} tabIndex={-1}>
+                    <span className="step-id">{step.id}</span>
+                    <div className="workflow-task-body">
+                      {(active || done || step.marker) && <div className="workflow-status-row">
+                        {active && <span className="workflow-current-label">Current task</span>}
+                        {done && <CompletionMark label={step.id + " completed"} />}
+                        {step.marker && <span className={"workflow-kind marker " + step.marker}>{markerLabels[step.marker]}</span>}
+                      </div>}
+                      <strong className="workflow-step-title">
+                        {isStudy ? <button className="workflow-study-toggle" type="button" aria-expanded={studyOpen} aria-controls="workflow-study-steps" onClick={() => setStudyOpen(value => !value)}><span>{step.title}</span><Icon name="chevron" /></button> : step.id === "1.3" ? <a className="workflow-task-link" href="#assessment"><span>{step.title}</span><span className="open-arrow" aria-hidden="true">→</span></a> : <span>{step.title}</span>}
+                        {workflowNotes[step.id] && <WorkflowHint note={workflowNotes[step.id]} phase={index + 1} />}
+                      </strong>
+                      <p className="workflow-description">{step.description}</p>
+                      {isStudy && <p className="workflow-study-progress">{feasibilitySteps.filter(item => validCompleted.includes(item.id)).length} of {feasibilitySteps.length} steps completed</p>}
+                    </div>
+                    {isStudy && <div className="workflow-study-children" id="workflow-study-steps" hidden={!studyOpen}>
+                      {studyOpen && <ol className="workflow-substeps" aria-label="2.1 Study feasibility tasks">
+                        {feasibilitySteps.map(task => {
+                          const current = task.id === nextStudyStep;
+                          const finished = validCompleted.includes(task.id);
+                          return <li key={task.id} data-workflow-step={task.id} aria-current={current ? "step" : undefined} className={"workflow-substep" + (current ? " workflow-next" : "")} data-completed={finished} id={"workflow-step-" + task.id} tabIndex={-1}>
+                            {(current || finished) && <div className="workflow-status-row">
+                              {current && <span className="workflow-current-label">Current task</span>}
+                              {finished && <CompletionMark label={task.id + " completed"} />}
+                            </div>}
+                            <a className="workflow-substep-link" href={"#" + task.view} title={task.description}><span className="step-id">{task.id}</span><span>{task.title}</span><span className="open-arrow" aria-hidden="true">→</span></a>
+                          </li>;
+                        })}
+                      </ol>}
+                    </div>}
                     {stepIndex < steps.length - 1 && <FlowArrow className="workflow-step-connector" />}
-                  </li>
-                ))}
+                  </li>;
+                })}
               </ol>
             </article>
             {index < phases.length - 1 && <FlowArrow className="phase-connector" />}
@@ -124,6 +142,7 @@ export function Workflow({ completed, assistant, projectName }: { completed: Ste
 
 function WorkspaceContent() {
   const [view, setView] = useState<View>("dashboard");
+  const [workflowTarget, setWorkflowTarget] = useState("");
   const [preferences, setState] = useState(initialProject);
   const feasibility = useFeasibility();
   const state = { ...preferences, completed: feasibility?.completed ?? preferences.completed };
@@ -143,7 +162,7 @@ function WorkspaceContent() {
   const settingsDialog = useRef<HTMLDialogElement>(null);
   const [welcomeOpen, setWelcomeOpen] = useState(false);
   const [tourOpen, setTourOpen] = useState(false);
-  const tourOrigin = useRef({ view: "dashboard" as View, scroll: 0 });
+  const tourOrigin = useRef({ view: "dashboard" as View, scroll: 0, workflowTarget: "" });
 
   useEffect(() => {
     setState(readProject());
@@ -152,12 +171,15 @@ function WorkspaceContent() {
     navigate();
 
     function navigate() {
-      const current = resolveView(window.location.hash);
+      const hash = window.location.hash;
+      const current = resolveView(hash);
+      const step = workflowTargetFromHash(hash);
+      if (hash.replace(/^#/, "").split("?")[0] === "feasibility") window.history.replaceState(null, "", "#workflow?step=2.1");
       setView(current);
+      setWorkflowTarget(step);
       if (current !== "chat") setChatFocus("");
       window.scrollTo(0, 0);
       requestAnimationFrame(() => {
-        const step = current === "workflow" && new URLSearchParams(window.location.hash.split("?")[1]).get("step");
         const target = step && document.getElementById("workflow-step-" + step);
         if (target) { target.scrollIntoView({ block: "center" }); target.focus({ preventScroll: true }); }
         else document.getElementById(current + "-title")?.focus({ preventScroll: true });
@@ -189,14 +211,18 @@ function WorkspaceContent() {
 
   const navigationView = view === "dashboard" || view === "chat" ? view : "workflow";
   function updatePreferences(patch: Partial<InformationPreferencesValue>) { setState(current => ({ ...current, ...patch })); }
-  const navigateTour = useCallback((target: View) => {
-    window.history.replaceState(null, "", "#" + target);
-    setView(target);
+  const navigateTour = useCallback((target: View, targetStep = "") => {
+    const hash = "#" + target + (targetStep ? "?step=" + encodeURIComponent(targetStep) : "");
+    const step = workflowTargetFromHash(hash);
+    const nextView = resolveView(hash);
+    window.history.replaceState(null, "", target === "feasibility" ? "#workflow?step=2.1" : hash);
+    setView(nextView);
+    setWorkflowTarget(step);
     window.scrollTo(0, 0);
   }, []);
   function startTour() {
     settingsDialog.current?.close();
-    tourOrigin.current = { view, scroll: window.scrollY };
+    tourOrigin.current = { view, scroll: window.scrollY, workflowTarget };
     setTourOpen(true);
   }
   function finishWelcome(tour: boolean) {
@@ -210,7 +236,7 @@ function WorkspaceContent() {
   }
   function finishTour() {
     setTourOpen(false);
-    navigateTour(tourOrigin.current.view);
+    navigateTour(tourOrigin.current.view, tourOrigin.current.workflowTarget);
     requestAnimationFrame(() => {
       window.scrollTo(0, tourOrigin.current.scroll);
       document.getElementById(tourOrigin.current.view + "-title")?.focus({ preventScroll: true });
@@ -251,9 +277,9 @@ function WorkspaceContent() {
         }
       }}>
         {view === "dashboard" && <Dashboard state={state} directory={directory} />}
-        {view === "workflow" && <Workflow projectName={projectName} completed={state.completed} assistant={assistant} />}
+        {view === "workflow" && <Workflow openStudy={workflowTarget === "2.1" || workflowTarget.startsWith("2.1.")} projectName={projectName} completed={state.completed} assistant={assistant} />}
         {view === "assessment" && <BuildingAssessment completed={state.completed} detail={state.detail} assistant={renderAssistant} onAskField={text => { setChatFocus("Step 1.3 field help"); askQuestion(text); }} />}
-        {view !== "dashboard" && view !== "workflow" && view !== "chat" && view !== "assessment" && (
+        {view !== "dashboard" && view !== "workflow" && view !== "chat" && view !== "assessment" && view !== "feasibility" && (
           <Feasibility projectName={projectName} key={"page-" + view} view={view} state={state} assistant={assistant} onAskField={text => { setChatFocus("Technical records in the current scenario"); askQuestion(text); }} />
         )}
         {view !== "dashboard" && <VveChat key="workspace-chat" hidden={view !== "chat"} view={view === "chat" ? lastTask : view} detail={state.detail} showSuggestions={state.delivery === "auto"} focus={chatFocus} unsaved={dirty || Boolean(feasibility?.dirty)} draftSummary={dirty ? draftTaskSummary(draft) : ""} />}

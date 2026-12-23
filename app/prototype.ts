@@ -50,10 +50,17 @@ export type StepId = FeasibilityStep["id"];
 
 export function resolveView(hash: string): View {
   const view = hash.replace(/^#/, "").split("?")[0];
-  if (view === "workflow" || view === "assessment" || view === "feasibility" || view === "chat") return view;
+  if (view === "feasibility") return "workflow";
+  if (view === "workflow" || view === "assessment" || view === "chat") return view;
   return feasibilitySteps.find((step) => step.view === view)?.view ?? "dashboard";
 }
 
+
+export function workflowTargetFromHash(hash: string): string {
+  const [view, query] = hash.replace(/^#/, "").split("?");
+  if (view === "feasibility") return "2.1";
+  return view === "workflow" ? new URLSearchParams(query).get("step") ?? "" : "";
+}
 
 /** The dashboard follows the saved completion state, never skips onboarding. */
 export function nextWorkspaceStep(assessmentComplete: boolean, completed: StepId[]) {

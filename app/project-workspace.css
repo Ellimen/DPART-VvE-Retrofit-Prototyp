@@ -68,19 +68,35 @@
   background:var(--paper); color:var(--ink); border-top:1px solid var(--control-line,#a6bcb5);
   box-shadow:0 -5px 24px #102e2826; max-height:55dvh; overflow-y:auto; overscroll-behavior:contain;
 }
+/* Three independent groups reserve the same space on every task. An absent
+   control leaves its named grid area empty, so adjacent controls never slide. */
 .task-footer-inner {
-  display:flex; flex-wrap:wrap; align-items:center; gap:12px;
+  display:grid; grid-template-areas:"links timeline actions";
+  grid-template-columns:minmax(0,1.15fr) minmax(0,2.95fr) minmax(0,2fr);
+  grid-template-rows:minmax(72px,auto); align-items:center; gap:12px;
   max-width:1640px; margin:auto; padding:10px clamp(12px,2vw,32px) calc(10px + env(safe-area-inset-bottom,0px));
 }
-.task-footer-links,.task-footer-actions { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
-.task-footer-links { flex:0 0 auto; }
-.task-footer-actions { margin-left:auto; justify-content:flex-end; max-width:100%; }
-.task-footer-links a,.task-footer-actions button { min-height:40px; margin:0; padding:9px 11px; font-size:.875rem; white-space:nowrap; width:auto; }
-.task-footer .task-back .icon { width:17px; height:17px; }
-.task-footer .task-timeline { flex:1 1 0; min-width:0; }
-#workflow .task-footer-inner { max-width:1050px; }
+.task-footer-links,.task-footer-actions {
+  display:grid; gap:6px; min-width:0; align-items:stretch; grid-template-rows:minmax(46px,auto);
+}
+.task-footer-links { grid-area:links; grid-template-areas:"workflow study"; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); }
+.task-footer-actions { grid-area:actions; grid-template-areas:"save discard complete"; grid-template-columns:minmax(0,1.35fr) minmax(0,1fr) minmax(0,1fr); }
+.task-footer-timeline { grid-area:timeline; min-width:0; }
+.task-footer [data-slot="workflow"] { grid-area:workflow; }
+.task-footer [data-slot="study"] { grid-area:study; }
+.task-footer [data-slot="save"] { grid-area:save; }
+.task-footer [data-slot="discard"] { grid-area:discard; }
+.task-footer [data-slot="complete"] { grid-area:complete; }
+.task-footer-links a,.task-footer-actions button {
+  min-height:46px; min-width:0; margin:0; padding:8px; font-size:.875rem;
+  width:100%; white-space:normal; text-align:center; overflow-wrap:anywhere; gap:6px;
+}
+.task-footer .task-back .icon,.task-footer-actions .icon { width:17px; height:17px; flex:none; }
 .task-timeline { margin:0; }
-.task-timeline ol { list-style:none; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); padding:0; margin:0; gap:12px; }
+.task-timeline ol { list-style:none; display:grid; grid-template-areas:"previous current next"; grid-template-columns:repeat(3,minmax(0,1fr)); min-height:72px; padding:0; margin:0; gap:12px; }
+.task-timeline [data-slot="previous"] { grid-area:previous; }
+.task-timeline [data-slot="current"] { grid-area:current; }
+.task-timeline [data-slot="next"] { grid-area:next; }
 .task-timeline li { position:relative; min-width:0; }
 .task-timeline li + li::before {
   content:""; position:absolute; width:12px; top:50%; right:100%; border-top:2px solid var(--control-line,#a7beb6);
@@ -93,15 +109,17 @@
   border-color:var(--phase-solid); background:var(--phase-solid); color:white;
   box-shadow:0 2px 6px #102e2826;
 }
-.timeline-label { display:flex; align-items:center; gap:5px; font-size:.75rem; line-height:1.2; font-weight:650; }
+.timeline-label { display:flex; align-items:center; gap:5px; min-height:22px; font-size:.75rem; line-height:1.2; font-weight:650; }
 .timeline-task { font-size:.875rem; line-height:1.28; font-weight:650; overflow-wrap:anywhere; }
 .timeline-task strong { margin-right:4px; }
-.task-timeline a .timeline-task,.phase-context span,.feasibility-stage-link h3,.workflow-task-link > span:nth-child(2) {
+.task-timeline a .timeline-task,.phase-context span,.feasibility-stage-link h3 {
   text-decoration:underline; text-decoration-thickness:1px; text-underline-offset:.2em;
 }
-.timeline-check { color:var(--positive-text,#135b4b); }
-.task-timeline [aria-current] .timeline-check { color:white; }
-.timeline-check .icon { width:15px; height:15px; vertical-align:middle; margin-left:5px; }
+.timeline-check {
+  display:inline-grid; place-items:center; width:22px; height:22px; flex:none; margin-left:auto;
+  border-radius:50%; border:1px solid #fff9; background:#167447; color:white;
+}
+.timeline-check .icon { width:16px; height:16px; stroke-width:2.6; }
 .task-timeline a:hover { outline:2px solid var(--phase); outline-offset:-2px; }
 .task-timeline li > .workflow-hint { position:absolute; top:6px; right:6px; }
 .task-timeline li:has(> .workflow-hint) > :is(a,.timeline-current) { padding-right:34px; }
@@ -111,14 +129,8 @@
 .step-context .eyebrow,.phase-head .phase-label p { font-size:1.02rem; font-weight:750; letter-spacing:.045em; }
 .step-context .phase-context:hover { border-color:var(--phase); }
 .phase-head h2 { font-size:1.28rem; }
-.phase .workflow-task-link {
-  display:flex; align-items:center; gap:8px; width:100%; padding:10px; border:1px solid var(--phase);
-  border-radius:8px; background:var(--phase-soft); font-size:1rem;
-}
-.phase .workflow-task-link:hover { background:var(--paper); text-decoration:none; }
-.open-arrow { margin-left:auto; }
-.phase .workflow-task-link .workflow-completed { margin-left:0; }
-.workflow-steps > li:focus { outline:3px solid var(--phase); outline-offset:5px; border-radius:8px; }
+.open-arrow { margin-left:auto; flex:none; }
+.workflow-steps li:focus-visible { outline:3px solid var(--focus,#a55307); outline-offset:3px; border-radius:9px; }
 /* The icon is the only visible hint control. Its bubble is rendered outside
    the workflow cards so their overflow and the neighbouring cards cannot clip it. */
 .workflow-hint { display:inline-flex; align-items:center; flex:none; }
@@ -142,11 +154,63 @@
 /* Stronger phase identification throughout the workflow. */
 .phase-head,.phase.active .phase-head { background:var(--phase-solid); border-top-color:var(--phase-solid); color:white; }
 .phase-head p,.phase.active .phase-head p,.phase-head h2 { color:white; }
+/* Every workflow task has the same card and description alignment. Navigation
+   links and the study disclosure are part of the title, not a second card. */
+:root { --workflow-current:#bd322b; --workflow-current-text:#a12620; }
+:root[data-theme="dark"] { --workflow-current:#ff817a; --workflow-current-text:#ff9e97; }
+.workflow-legend .marker,.phase .workflow-kind.marker {
+  border:0; background:none; padding:0; color:var(--muted); box-shadow:none;
+  font-weight:650; white-space:normal;
+}
+.workflow-legend .marker + .marker::before { content:"·"; margin-right:3px; }
 .phase .step-id { color:var(--phase); }
-.phase .workflow-steps > li.workflow-row { background:color-mix(in srgb,var(--phase-soft) 52%,var(--paper)); border-radius:8px; }
-.phase .workflow-steps > li.workflow-next { border-color:var(--phase-line); background:var(--phase-soft); box-shadow:inset 4px 0 var(--phase-solid); }
-.phase .workflow-task-link { border-color:var(--phase-line); border-left:4px solid var(--phase-solid); }
-.phase .workflow-completed { color:var(--positive-text,#135b4b); }
+.phase .workflow-steps > li.workflow-row {
+  display:grid; grid-template-columns:30px minmax(0,1fr); column-gap:9px; row-gap:8px; align-items:start;
+  padding:12px 10px; border:2px solid var(--phase-line);
+  background:color-mix(in srgb,var(--phase-soft) 52%,var(--paper)); border-radius:9px;
+}
+.workflow-task-body { min-width:0; }
+.phase .workflow-steps .workflow-description { padding:0; margin:5px 0 0; overflow-wrap:anywhere; }
+.workflow-status-row { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin:0 0 6px; }
+.phase .workflow-kind.marker { margin:0; font-size:.78rem; }
+.workflow-current-label { color:var(--workflow-current-text); font-size:.8rem; font-weight:800; }
+.phase .workflow-completed {
+  width:auto; height:auto; min-height:25px; padding:3px 7px; gap:5px; border-radius:20px;
+  color:white; background:#167447; font-size:.75rem; line-height:1.25; font-weight:700; white-space:nowrap;
+}
+.phase .workflow-completed .icon { width:16px; height:16px; stroke-width:2.6; }
+.phase .workflow-step-title { font-size:.95rem; line-height:1.4; overflow-wrap:anywhere; align-items:flex-start; }
+.phase .workflow-task-link,.phase .workflow-study-toggle {
+  display:flex; align-items:flex-start; flex:1 1 auto; min-width:0; width:100%; gap:7px;
+  padding:0; border:0; border-radius:3px; background:transparent; color:var(--phase);
+  text-align:left; font:inherit; text-decoration:none; box-shadow:none;
+}
+.phase .workflow-task-link > span:first-child,.workflow-study-toggle > span:first-child { flex:1; text-decoration:underline; text-underline-offset:3px; }
+.phase .workflow-study-toggle .icon { margin-left:auto; width:19px; height:19px; flex:none; }
+.workflow-study-toggle[aria-expanded="true"] .icon { transform:rotate(180deg); }
+.phase .workflow-task-link:hover,.phase .workflow-study-toggle:hover { background:transparent; color:var(--phase); }
+.phase .workflow-task-link::after { content:""; position:absolute; inset:0; border-radius:9px; }
+.phase .workflow-row:has(.workflow-task-link):hover,.phase .workflow-row:has(.workflow-study-toggle:hover) { background:var(--phase-soft); }
+.workflow-study-progress { margin:7px 0 0; color:var(--phase); font-size:.78rem; font-weight:650; }
+.workflow-study-children { grid-column:1/-1; min-width:0; }
+.phase ol.workflow-substeps { display:grid; gap:8px; padding:4px 0 0; margin:0; list-style:none; }
+.phase .workflow-substeps > li.workflow-substep {
+  position:relative; padding:10px; border:2px solid var(--phase-line); border-radius:8px;
+  background:var(--paper); min-width:0;
+}
+.workflow-substep-link {
+  display:grid; grid-template-columns:2.7rem minmax(0,1fr) auto; align-items:start; gap:6px;
+  color:var(--phase); font-size:.875rem; line-height:1.35; font-weight:650; text-decoration:none;
+}
+.workflow-substep-link > span:nth-child(2) { text-decoration:underline; text-underline-offset:3px; overflow-wrap:anywhere; }
+.workflow-substep-link .step-id { margin:0; }
+.workflow-substep-link::after { content:""; position:absolute; inset:0; border-radius:8px; }
+.phase .workflow-substeps > li.workflow-substep:hover { background:var(--phase-soft); }
+/* Red always means the next actionable task; phase colours remain intact. */
+.phase .workflow-steps > li.workflow-row.workflow-next,
+.phase .workflow-substeps > li.workflow-substep.workflow-next {
+  border-color:var(--workflow-current); box-shadow:0 0 0 1px var(--workflow-current); 
+}
 .feasibility-stage-card.is-current { border-color:var(--phase-line); box-shadow:inset 4px 0 var(--phase-solid); }
 .feasibility-stage-card .feasibility-stage-id { color:var(--phase); background:var(--phase-soft); }
 .feasibility-stage-card.is-current .feasibility-stage-id { color:white; background:var(--phase-solid); }
@@ -211,14 +275,21 @@ a[href]:not(.primary,.secondary,.brand) { text-underline-offset:3px; }
 .list-disclosure[aria-expanded="false"] .icon { transform: rotate(-90deg); }
 
 @media (max-width:1280px) {
-  .task-footer .task-timeline { order:-1; flex:1 0 100%; }
-  .task-footer-inner { gap:8px; }
+  .task-footer-inner {
+    grid-template-areas:"timeline timeline" "links actions";
+    grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);
+    grid-template-rows:minmax(72px,auto) minmax(46px,auto); gap:8px;
+  }
 }
 @media (max-width:680px) {
-  .task-footer-inner { padding:7px 10px calc(7px + env(safe-area-inset-bottom,0px)); gap:6px; }
-  .task-footer .task-footer-links,.task-footer-actions { gap:5px; }
-  .task-footer-actions { margin-left:auto; }
-  .task-footer-links a,.task-footer-actions button { min-height:36px; font-size:.8rem; padding:7px 9px; gap:4px; }
+  .task-footer-inner {
+    grid-template-areas:"timeline" "links" "actions";
+    grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(60px,auto) minmax(36px,auto) minmax(36px,auto);
+    padding:7px 10px calc(7px + env(safe-area-inset-bottom,0px)); gap:6px;
+  }
+  .task-footer-links,.task-footer-actions { grid-template-rows:minmax(36px,auto); gap:5px; }
+  .task-footer-links a,.task-footer-actions button { min-height:36px; font-size:.8rem; padding:6px; gap:4px; }
+  .task-timeline ol { min-height:60px; }
   .task-timeline ol { gap:5px; }
   .task-timeline li + li::before { width:5px; }
   .task-timeline li > :is(a,.timeline-current) { min-height:56px; padding:6px 7px; border-left-width:3px; }
@@ -231,3 +302,7 @@ a[href]:not(.primary,.secondary,.brand) { text-underline-offset:3px; }
 @media (max-height:430px) {
   .task-footer { max-height:48dvh; }
 }
+
+/* The 2.1 disclosure covers its header, number and description, but not the nested tasks. */
+.workflow-row[data-workflow-step="2.1"] > .workflow-task-body { position:relative; }
+.workflow-study-toggle::after { content:""; position:absolute; inset:0 0 0 -39px; }

@@ -63,7 +63,7 @@ test("feasibility tasks keep both overview links and the same footer with the pr
     const state = { detail: "compact", completed: ["2.1.1"], delivery: "manual" };
     const bar = controls(renderToStaticMarkup(h(Feasibility, { state, view: "feasibility-2" })));
     assert.match(bar, /href="#workflow"/);
-    assert.match(bar, /href="#feasibility"/);
+    assert.match(bar, /href="#workflow\?step=2\.1"/);
     assert.match(action(bar, "Save feasibility data"), /form="feasibility-editor"/);
     assert.doesNotMatch(action(bar, "Save feasibility data"), /disabled/);
     assert.doesNotMatch(action(bar, "Discard edits"), /disabled/);
@@ -79,13 +79,13 @@ test("timeline items retain their individual phase at transitions and distinguis
     const html = renderToStaticMarkup(h(TaskTimeline, { view: "assessment", assessmentComplete: true, completed: [] }));
     assert.match(html, /data-phase="1" data-task="D1"/);
     assert.match(html, /data-phase="1" data-task="1.3" aria-current="step"/);
-    assert.match(html, /data-phase="2" data-task="2.1"/);
+    assert.match(html, /data-phase="2" data-task="2.1.1"/);
     assert.match(html, /data-task="1\.3"[\s\S]*?aria-label="Completed"/);
     assert.equal((html.match(/aria-current="step"/g) ?? []).length, 1);
     const next = renderToStaticMarkup(h(TaskTimeline, { view: "feasibility", assessmentComplete: true, completed: [] }));
     assert.match(next, /data-phase="1" data-task="1.3"/);
-    assert.match(next, /data-phase="2" data-task="2.1" aria-current="step"/);
-    assert.match(next, /data-phase="2" data-task="2.1.1"/);
+    assert.match(next, /data-phase="2" data-task="2.1.1" aria-current="step"/);
+    assert.match(next, /data-phase="2" data-task="2.1.2"/);
   } finally { modules.close(); }
 });
 
@@ -122,4 +122,38 @@ test("the footer reserves scroll space and disabled buttons remain neutral on ho
   assert.match(css, /scroll-padding-bottom:calc\(var\(--task-footer-height/);
   assert.match(css, /button\[class\]:disabled:hover\s*\{[^}]*cursor:not-allowed;[^}]*border:1px dashed/);
   assert.match(css, /:root\[data-theme="dark"\] button\[class\]:disabled:hover\s*\{[^}]*border:1px dashed/);
+});
+
+
+test("all three footer regions and named action slots remain in place when controls are absent", async () => {
+  const modules = uiModules();
+  try {
+    const { TaskFooter } = await modules.load("app/task-timeline.tsx");
+    for (const view of ["workflow", "assessment", "feasibility-3"]) {
+      const completed = ["2.1.1", "2.1.2"];
+      const button = view === "workflow" ? null : h("button", { "data-slot": "complete" }, "Complete");
+      const html = controls(renderToStaticMarkup(h(TaskFooter, { view, assessmentComplete: true, completed }, button)));
+      assert.match(html, /class="task-footer-links"[\s\S]*class="task-footer-timeline"[\s\S]*class="task-footer-actions"/);
+      for (const slot of ["previous", "current", "next"]) assert.match(html, new RegExp('data-slot="' + slot + '"'));
+      assert.equal(html.includes('data-slot="workflow"'), view !== "workflow");
+      assert.equal(html.includes('data-slot="study"'), view.startsWith("feasibility-"));
+      assert.equal(html.includes('data-slot="complete"'), view !== "workflow");
+    }
+    const css = readFileSync(resolve("app/project-workspace.css"), "utf8");
+    for (const areas of ["links timeline actions", "workflow study", "save discard complete", "previous current next"]) {
+      assert.ok(css.includes('grid-template-areas:"' + areas + '"'), areas + " retain fixed grid tracks");
+    }
+    assert.match(css, /\.workflow-substeps > li\.workflow-substep\.workflow-next\s*\{[^}]*border-color:var\(--workflow-current\)/);
+    assert.match(css, /\.workflow-legend \.marker,\.phase \.workflow-kind\.marker\s*\{[^}]*border:0;[^}]*background:none;/);
+  } finally { modules.close(); }
+});
+
+test("old overview bookmarks resolve to the expanded inline feasibility list", async () => {
+  const { resolveView, workflowTargetFromHash } = await import("../app/prototype.ts");
+  assert.equal(resolveView("#feasibility"), "workflow");
+  assert.equal(workflowTargetFromHash("#feasibility"), "2.1");
+  assert.equal(resolveView("#workflow?step=2.1"), "workflow");
+  assert.equal(workflowTargetFromHash("#workflow?step=2.1"), "2.1");
+  assert.equal(resolveView("#feasibility-4"), "feasibility-4");
+  assert.equal(workflowTargetFromHash("#feasibility-4"), "");
 });

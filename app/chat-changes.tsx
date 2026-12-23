@@ -32,7 +32,7 @@ export function ChatChanges({ id, busy, detail = "compact" }: { id: string; busy
     void load(); return () => controller.abort();
   }, [id]);
   if (dismissed) return <p className="muted">Change preview dismissed. No values were saved.</p>;
-  if (preview?.status === "saved") return <p role="status">{feasibility ? "Feasibility changes saved. " : "Building changes saved. "}<a href={feasibility ? "#" + (preview.view || "feasibility") : "#assessment"}>{feasibility ? "View feasibility data" : "View building data"}</a></p>;
+  if (preview?.status === "saved") return <p role="status">{feasibility ? "Feasibility changes saved. " : "Building changes saved. "}<a href={feasibility ? (/^feasibility-[1-5]$/.test(preview.view ?? "") ? "#" + preview.view : "#workflow?step=2.1") : "#assessment"}>{feasibility ? "View feasibility data" : "View building data"}</a></p>;
   const stale = preview && (feasibility ? study?.record?.revision !== preview.revision || building.record?.building.revision !== preview.buildingRevision : building.record?.building.revision !== preview.revision);
   async function save() {
     if (!preview) return;

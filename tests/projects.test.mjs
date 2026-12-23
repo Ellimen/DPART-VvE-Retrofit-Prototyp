@@ -129,7 +129,7 @@ test("dashboard links, adjacent tasks and workflow hints identify the right proj
     const timeline = view => renderToStaticMarkup(h(TaskTimeline, { view, assessmentComplete: true, completed: ["2.1.1"] }));
     assert.match(timeline("feasibility-2"), /href="#feasibility-1".*aria-current="step".*2\.1\.2.*href="#feasibility-3"/);
     assert.match(timeline("feasibility-5"), /href="#workflow\?step=D2"/);
-    assert.match(timeline("assessment"), /href="#workflow\?step=D1".*href="#feasibility"/);
+    assert.match(timeline("assessment"), /href="#workflow\?step=D1".*href="#feasibility-1"/);
     const workflow = renderToStaticMarkup(h(Workflow, { completed: [], projectName: "Roof A" }));
     assert.match(workflow, /Roof A/);
     assert.doesNotMatch(workflow, /Decisions across phases/);

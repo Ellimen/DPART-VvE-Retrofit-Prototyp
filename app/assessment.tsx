@@ -309,9 +309,9 @@ export function BuildingAssessment({ completed = [], detail = "compact", assista
         </div></fieldset>
       </form></TaskEditScope>}
       <TaskFooter id="building-record-tools" view="assessment" assessmentComplete={assessmentComplete} completed={completed}>
-        <button type="submit" form="building-assessment-form" className="primary action-save" disabled={!draft || loading || assessmentComplete || saving || !dirty} title={assessmentComplete ? "Reopen the completed step to edit it." : saving ? "Saving data." : !dirty ? "There are no unsaved changes." : "Save the building record."}><Icon name="save" />Save building data</button>
-        <button className="secondary action-danger" type="button" disabled={!dirty || saving || loading} onClick={discard} title={dirty ? "Discard unsaved building edits." : "There are no unsaved changes."}>Discard edits</button>
-        <button type="button" className={assessmentComplete ? "primary action-danger" : "primary action-save"} disabled={!draft || loading || saving || dirty || (!assessmentComplete && !ready)} title={dirty ? "Save or discard your edits first." : !assessmentComplete && !ready ? "Fill in the required building information first." : undefined} onClick={() => void completeAssessment(!assessmentComplete)}>{assessmentComplete ? "Reopen 1.3" : "Complete 1.3"}</button>
+        <button type="submit" form="building-assessment-form" className="primary action-save" data-slot="save" disabled={!draft || loading || assessmentComplete || saving || !dirty} title={assessmentComplete ? "Reopen the completed step to edit it." : saving ? "Saving data." : !dirty ? "There are no unsaved changes." : "Save the building record."}><Icon name="save" />Save building data</button>
+        <button className="secondary action-danger" data-slot="discard" type="button" disabled={!dirty || saving || loading} onClick={discard} title={dirty ? "Discard unsaved building edits." : "There are no unsaved changes."}>Discard edits</button>
+        <button type="button" className={assessmentComplete ? "primary action-danger" : "primary action-save"} data-slot="complete" disabled={!draft || loading || saving || dirty || (!assessmentComplete && !ready)} title={dirty ? "Save or discard your edits first." : !assessmentComplete && !ready ? "Fill in the required building information first." : undefined} onClick={() => void completeAssessment(!assessmentComplete)}>{assessmentComplete ? "Reopen 1.3" : "Complete 1.3"}</button>
       </TaskFooter>
     </section>
   );

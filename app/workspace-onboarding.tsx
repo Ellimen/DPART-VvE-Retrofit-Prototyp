@@ -32,7 +32,7 @@ export function WorkspaceWelcome({ value, onChange, onFinish }: {
 }
 
 export function WorkspaceTour({ view, onNavigate, onFinish }: {
-  view: View; onNavigate: (view: View) => void; onFinish: () => void;
+  view: View; onNavigate: (view: View, workflowStep?: string) => void; onFinish: () => void;
 }) {
   const [index, setIndex] = useState(0);
   const [highlight, setHighlight] = useState<CSSProperties | null>(null);
@@ -45,7 +45,7 @@ export function WorkspaceTour({ view, onNavigate, onFinish }: {
     element?.showModal();
     return () => element?.close();
   }, []);
-  useEffect(() => { onNavigate(step.view); }, [step, onNavigate]);
+  useEffect(() => { onNavigate(step.view, step.workflowStep); }, [step, onNavigate]);
   useEffect(() => {
     title.current?.focus({ preventScroll: true });
     if (view !== step.view) { setHighlight(null); return; }

@@ -69,7 +69,7 @@ test("welcome offers a tour or direct entry, and disabling suggestions keeps cha
 
 test("the tour explains the top menu and shows the entry link before opening each main destination", async () => {
   assert.equal(workspaceTourSteps[0].target, '.top nav[aria-label="Main navigation"]');
-  for (const view of ["workflow", "assessment", "feasibility", "chat"]) {
+  for (const view of ["workflow", "assessment", "chat"]) {
     const destination = workspaceTourSteps.findIndex(step => step.view === view);
     assert.ok(destination > 0);
     const entry = workspaceTourSteps[destination - 1];
@@ -77,6 +77,13 @@ test("the tour explains the top menu and shows the entry link before opening eac
     assert.ok(entry.target.includes('href="#' + view + '"'));
     assert.match(entry.nextLabel, /^Open /, "name the navigation action before changing pages");
   }
+  const feasibilityEntry = workspaceTourSteps.find(step => step.id === "feasibility-link");
+  assert.equal(feasibilityEntry.target, "#workflow .workflow-study-toggle");
+  assert.match(feasibilityEntry.nextLabel, /^Expand /);
+  const feasibilityList = workspaceTourSteps.find(step => step.id === "feasibility");
+  assert.equal(feasibilityList.view, "workflow");
+  assert.equal(feasibilityList.workflowStep, "2.1");
+  assert.equal(feasibilityList.target, "#workflow .workflow-substeps");
   const modules = uiModules();
   try {
     const { WorkspaceTourCard } = await modules.load("app/workspace-onboarding.tsx");
