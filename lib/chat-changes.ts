@@ -1,3 +1,4 @@
+import { isReadOnlyStepQuestion } from "./step-prompts.ts";
 import { isEnergyRatingName, type RatingComparison } from "./ratings.ts";
 import { randomUUID } from "node:crypto";
 import * as z from "zod";
@@ -77,6 +78,7 @@ function apply(a: Assessment, op: Operation, source: string, index: number, id: 
 
 /** Prepare evidence-backed changes; never write building values here. */
 export async function proposeBuildingChanges(model: Model, messages: ChatInput[], retrieved: KnowledgeSource[], signal: AbortSignal, options: { fetcher?: typeof fetch } = {}) {
+  if (isReadOnlyStepQuestion(messages.at(-1)?.content ?? "")) return null;
   const record = currentAssessment();
   const recent = messages.slice(-5);
   const sources: Source[] = recent.flatMap((m, i) => m.role === "user" ? [{ id: "user-" + i, title: "Your message", text: m.content.slice(-12000) }] : []);

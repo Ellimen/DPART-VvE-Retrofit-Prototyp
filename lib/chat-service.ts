@@ -1,3 +1,5 @@
+import { stepPrompt, isReadOnlyStepQuestion } from "./step-prompts.ts";
+import { savedWorkflowHelp } from "./workflow-help.ts";
 import { asksAboutOptionalDecisionFields, optionalDecisionHelp } from "./optional-decision-help.ts";
 import { feasibilityTextIssues } from "./text-quality.ts";
 import { visibleFieldLabels } from "./visible-field-names.ts";
@@ -132,7 +134,16 @@ export function createChatHandlers(options: ChatOptions = {}) {
         return content.trim() ? [{ ...entry, content }] : [];
       });
       signal.throwIfAborted();
-      const lastQuestion = data.messages.at(-1)!.content;
+      const lastMessage = data.messages.at(-1)!;
+      const lastQuestion = lastMessage.content;
+      const workflowHelp = stepPrompt(lastQuestion)?.workflowHelp;
+      if (workflowHelp && !(lastMessage.role === "user" && lastMessage.attachments?.length) && !data.webSearch && !data.webQuery) {
+        const db = openFeasibilityDatabase();
+        let help;
+        try { help = savedWorkflowHelp(workflowHelp, db.overview(), db.read().data, data.context?.unsaved); } finally { db.close(); }
+        active = false; abortUpstream();
+        return new Response(JSON.stringify({ type: "delta", text: help }) + "\n" + JSON.stringify({ type: "done", model: "Workspace guidance", sources: [], truncated: false, notice: "" }) + "\n", { headers: { ...headers, "Content-Type": "application/x-ndjson; charset=utf-8" } });
+      }
       let currentReview: { saved: boolean; complete: boolean; checked?: boolean; dirty?: boolean } | undefined;
       if (data.context?.view === "feasibility-1") {
         const db = openFeasibilityDatabase();
@@ -178,7 +189,7 @@ export function createChatHandlers(options: ChatOptions = {}) {
       ];
       let changeReview: Awaited<ReturnType<typeof proposeBuildingChanges>> = null;
       let changeFailure = "";
-      if (data.prepareChanges) {
+      if (data.prepareChanges && !isReadOnlyStepQuestion(lastQuestion)) {
         try { changeReview = useFeasibilityPlanner(data.messages, data.context?.view)
           ? await proposeFeasibilityChanges(model, data.messages, data.context?.view ?? "feasibility", signal, { ...options, evidence: { retrieved, documentIds } })
           : await proposeBuildingChanges(model, data.messages, retrieved, signal, options); }

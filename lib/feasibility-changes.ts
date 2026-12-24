@@ -1,3 +1,4 @@
+import { isReadOnlyStepQuestion } from "./step-prompts.ts";
 import { randomUUID } from "node:crypto";
 import * as z from "zod";
 import { openAssessmentDatabase, RevisionConflict } from "./assessment-db.ts";
@@ -104,6 +105,7 @@ function boundedRows<T>(rows: T[], max: number) {
 class FeasibilityRequestError extends Error {}
 
 export async function proposeFeasibilityChanges(model: { model: string; baseUrl: string; thinking: boolean }, messages: ChatInput[], view: string, signal: AbortSignal, options: { fetcher?: typeof fetch; evidence?: { retrieved?: KnowledgeSource[]; documentIds?: string[] } } = {}) {
+  if (isReadOnlyStepQuestion(messages.at(-1)?.content ?? "")) return null;
   const current = currentRecords(), data = current.study.data;
   const sources = changeSources(messages, options.evidence?.retrieved, options.evidence?.documentIds);
   const sourceOptions = scenarioImportOptions(sources, messages);
@@ -135,7 +137,7 @@ export async function proposeFeasibilityChanges(model: { model: string; baseUrl:
   const estimateFields: readonly string[] = costsOnly ? ["costLow", "costHigh", "costBasis", "estimateNote"] : ["costLow", "costHigh", "costBasis", "savingsLow", "savingsHigh", "benefitType", "estimateNote"];
   const newScenarioRequest = /\b(?:add|create|draft|erstell\w*|toevoeg\w*)\s+(?:(?:a|an|the|one|two|three|four|new|additional|extra|documented|ein\w*|neu\w*|weitere)\s+){0,3}(?:scenario\w*|szenario\w*)\b/i.test(request);
   const estimateRequest = /\b(?:cost\w*|budget\w*|price\w*|investment\w*|estimate\w*|saving\w*|financial\w*|kosten\w*|preis\w*|sch.tz\w*|investering\w*|besparing\w*|raming\w*|kwh)\b/i.test(request);
-  const explanationOnly = /^(?:why\b|how\b|what\b|where\b|when\b|can i\b|could i\b|wie\b|warum\b|wieso\b|was\b|wo\b|kann ich\b|waarom\b|hoe\b)/i.test(request.trim());
+  const explanationOnly = /^(?:explain\b|summari[sz]e\b|describe\b|erkl.r\w*\b|beschreib\w*\b|leg uit\b|why\b|how\b|what\b|where\b|when\b|can i\b|could i\b|wie\b|warum\b|wieso\b|was\b|wo\b|kann ich\b|waarom\b|hoe\b)/i.test(request.trim());
   const decisionFields = decisionDraftFields(request);
   const decisionInstruction = decisionFields.length ? decisionDraftInstruction(decisionFields) : "";
   const draftTechnical = !decisionFields.length && !explanationOnly && !newScenarioRequest && /\b(?:prepare|draft|write|fill|erstell\w*|entwirf|formulier\w*|opstell\w*)\b/i.test(request)
