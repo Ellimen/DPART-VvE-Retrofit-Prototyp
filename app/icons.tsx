@@ -19,6 +19,7 @@ const paths = {
   search: <><circle cx="10" cy="10" r="6" /><path d="m15 15 6 6" /></>,
   wallet: <><path d="M20 7H4a2 2 0 0 1 0-4h14v4M3 5v14a2 2 0 0 0 2 2h15V7M20 12h-6v5h6" /><path d="M17 14.5h.01" /></>,
   upload: <><path d="M12 16V3m-5 5 5-5 5 5M3 15v6h18v-6" /></>,
+  calendar: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M7 3v4M17 3v4M3 11h18M7 15h2M13 15h2" /></>,
   check: <path d="m5 12 4 4L19 6" />,
   chat: <path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-9l-6 4v-4a2 2 0 0 1-1-2V6a2 2 0 0 1 2-2Z" />,
   arrowLeft: <path d="M21 12H3m6-6-6 6 6 6" />,

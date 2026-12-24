@@ -12,12 +12,12 @@ export function BuildingFacts({ record }: { record: Assessment }) {
     <dl className="building-overview-primary">
       <div><dt><Icon name="grid" />Usable floor area</dt><dd>{b.floorAreaM2 === null ? "Unknown" : number(b.floorAreaM2) + " m²"}</dd></div>
       <div><dt><Icon name="energy" />Recorded energy label</dt><dd><EnergyLabelBadge value={energyLabelState(record).display} /></dd></div>
-      <div><dt><Icon name="pipes" />Heating system</dt><dd>{heating.values.length ? heating.values.map(value => <span className="recorded-heating-system" key={value}>{value}</span>) : "Unknown"}</dd><small>{heating.source === "unknown" ? "Type not recorded" : "As recorded in 1.3"}</small></div>
+      <div><dt><Icon name="pipes" />Heating system</dt><dd>{heating.values.length ? heating.values.map(value => <span className="recorded-heating-system" key={value}>{value}</span>) : "Unknown"}</dd>{heating.source === "unknown" && <small>Type not recorded</small>}</div>
     </dl>
     <dl className="building-overview-secondary">
-      <div><dt>Built</dt><dd>{b.constructionYear ?? "Unknown"}</dd></div>
-      <div><dt>Homes</dt><dd>{b.homes === null ? "Unknown" : number(b.homes)}</dd></div>
-      <div><dt>Historic / protected building</dt><dd>{b.heritageStatus ?? "Unknown"}</dd></div>
+      <div><dt><Icon name="calendar" />Built</dt><dd>{b.constructionYear ?? "Unknown"}</dd></div>
+      <div><dt><Icon name="building" />Homes</dt><dd>{b.homes === null ? "Unknown" : number(b.homes)}</dd></div>
+      <div><dt><Icon name="structure" />Historic / protected building</dt><dd>{b.heritageStatus ?? "Unknown"}</dd></div>
     </dl>
   </section>;
 }
