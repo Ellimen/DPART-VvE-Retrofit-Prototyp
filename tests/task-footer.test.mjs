@@ -47,7 +47,7 @@ test("the assessment footer keeps actions visible and uses real disabled states"
       assert.match(save, /form="building-assessment-form"/);
       assert.equal(save.includes('disabled=""'), !props.dirty);
       assert.equal(discard.includes('disabled=""'), !props.dirty);
-      assert.equal(action(bar, props.complete ? "Reopen 1.3" : "Complete 1.3").includes('disabled=""'), !!(props.dirty || props.loading));
+      assert.equal(action(bar, props.complete ? "Reopen this step" : "Complete 1.3").includes('disabled=""'), !!(props.dirty || props.loading));
       if (!props.loading) {
         assert.ok(html.indexOf('id="building-assessment-form"') < html.indexOf('<footer class="task-footer"'));
         assert.ok(html.lastIndexOf("</form>", html.indexOf('<footer class="task-footer"')) >= html.indexOf('id="building-assessment-form"'));

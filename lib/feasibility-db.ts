@@ -70,7 +70,7 @@ export function openFeasibilityDatabase(path = projectDatabasePath()) {
       if (data.scenarios.some(scenario => scenario.componentIds.some(id => !building.components.some(component => component.id === id)))) throw new ValidationError("Review removed building-component links in 2.1.2.");
       const changed = firstChangedStep(current.data, data);
       const changedStep = feasibilitySteps[changed]?.id;
-      if (changedStep && current.completed.includes(changedStep)) throw new ValidationError(`Reopen ${changedStep} before editing this completed step.`);
+      if (changedStep && current.completed.includes(changedStep)) throw new ValidationError(`Open ${changedStep} and choose Reopen this step before editing this completed step.`);
       // A new building review renews the prerequisites. Preserve only actual past completions.
       if (data.reviewed && current.reviewedRevision !== buildingRevision) {
         const previous = db.prepare("SELECT step FROM feasibility_completion WHERE building_id=?").all(buildingId);

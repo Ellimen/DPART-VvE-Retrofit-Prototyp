@@ -90,7 +90,7 @@ test("legacy scenario records gain optional notes without reopening earlier step
     record = db.complete(record.revision, "2.1.5", true); db.close(); db = openFeasibilityDatabase(path);
     assert.equal(db.read().data.scenarios[0].decisionRemarks, "Coordinate access.");
     next.scenarios[0].decisionRemarks = "Changed after completion.";
-    assert.throws(() => db.save(db.read().revision, db.read().buildingRevision, next), /Reopen 2\.1\.5/);
+    assert.throws(() => db.save(db.read().revision, db.read().buildingRevision, next), /Open 2\.1\.5 and choose Reopen this step/);
     const oldPayload = structuredClone(next); delete oldPayload.scenarios[0].additionalBenefits; delete oldPayload.scenarios[0].decisionRemarks;
     assert.equal(feasibilityDataSchema.parse(oldPayload).scenarios[0].additionalBenefits, "");
   } finally { db.close(); rmSync(directory, { recursive: true, force: true }); }

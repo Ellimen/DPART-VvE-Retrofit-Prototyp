@@ -45,8 +45,8 @@ test("completion requires saved essentials and locks edits until explicit Reopen
   try {
     assert.equal(db.completion(), true);
     const original = db.read(), changed = structuredClone(original); changed.building.homes = 25;
-    assert.throws(() => db.save(changed), /Reopen 1\.3/);
-    assert.throws(() => db.setMjopAvailability("yes"), /Reopen 1\.3/);
+    assert.throws(() => db.save(changed), /Open 1\.3 and choose Reopen this step/);
+    assert.throws(() => db.setMjopAvailability("yes"), /Open 1\.3 and choose Reopen this step/);
     assert.deepEqual(db.read(), original); assert.equal(db.completion(), true);
     db.setCompletion(saved.building.revision, false);
     db.save(changed); assert.equal(db.completion(), false);

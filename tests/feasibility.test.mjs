@@ -107,17 +107,17 @@ test("completed edits are rejected until explicit reopen, preserving later data"
   try {
     saveData(db, readyData()); finish(db);
     let data = db.read().data; data.scenarios[0].technicalFinding = "Updated technical finding.";
-    assert.throws(() => saveData(db, data), /Reopen 2\.1\.3/);
+    assert.throws(() => saveData(db, data), /Open 2\.1\.3 and choose Reopen this step/);
     assert.deepEqual(db.read().completed, stepIds);
     db.complete(db.read().revision, "2.1.3", false);
     let result = saveData(db, data); assert.deepEqual(result.completed, ["2.1.1", "2.1.2"]);
     assert.equal(result.data.selectedScenarioId, "option-1"); assert.equal(result.data.scenarios[1].costHigh, 60000);
     finish(db); data = db.read().data; data.scenarios[0].costHigh = 35000;
-    assert.throws(() => saveData(db, data), /Reopen 2\.1\.4/);
+    assert.throws(() => saveData(db, data), /Open 2\.1\.4 and choose Reopen this step/);
     db.complete(db.read().revision, "2.1.4", false);
     result = saveData(db, data); assert.deepEqual(result.completed, stepIds.slice(0, 3));
     finish(db); data = db.read().data; data.decisionReason = "Updated reason.";
-    assert.throws(() => saveData(db, data), /Reopen 2\.1\.5/);
+    assert.throws(() => saveData(db, data), /Open 2\.1\.5 and choose Reopen this step/);
     db.complete(db.read().revision, "2.1.5", false);
     result = saveData(db, data); assert.deepEqual(result.completed, stepIds.slice(0, 4));
     assert.throws(() => db.save(result.revision - 1, result.buildingRevision, data), /another tab/);
@@ -226,7 +226,7 @@ test("API rejects changes to a completed review and accepts them after Reopen", 
   } finally { db.close(); }
   const data = { ...original.data, reviewNotes: "A new review note." };
   let response = await PUT(request("PUT", { revision: original.revision, buildingRevision: original.buildingRevision, data }));
-  assert.equal(response.status, 400); assert.match((await response.json()).error, /Reopen 2\.1\.1/);
+  assert.equal(response.status, 400); assert.match((await response.json()).error, /Open 2\.1\.1 and choose Reopen this step/);
   assert.deepEqual(await GET().json(), original, "a rejected edit changes neither data nor completion");
   response = await POST(request("POST", { revision: original.revision, step: "2.1.1", complete: false }));
   assert.equal(response.status, 200);

@@ -122,7 +122,7 @@ export function openAssessmentDatabase(path = projectDatabasePath()) {
     try {
       const current = db.prepare("SELECT revision FROM buildings WHERE id = ?").get(buildingId)!;
       if (current.revision !== a.building.revision) throw new RevisionConflict("This record changed in another tab. Reload the saved record before saving again.");
-      if (completion()) throw new ValidationError("Reopen 1.3 before editing the completed building assessment.");
+      if (completion()) throw new ValidationError("Open 1.3 and choose Reopen this step before editing the completed building assessment.");
       const next = { ...a, building: { ...a.building, revision: a.building.revision + 1, isExample: false, updatedAt: new Date().toISOString() } };
       writeRows(next);
       db.prepare("DELETE FROM workflow_completion WHERE step='1.3'").run();
@@ -137,7 +137,7 @@ export function openAssessmentDatabase(path = projectDatabasePath()) {
     return plan === "MJOP" || plan === "DMJOP" ? "yes" : plan === "Not available" ? "no" : null;
   }
   function setMjopAvailability(answer: MjopAvailability) {
-    if (completion()) throw new ValidationError("Reopen 1.3 before changing its MJOP answer.");
+    if (completion()) throw new ValidationError("Open 1.3 and choose Reopen this step before changing its MJOP answer.");
     if (!["yes", "no", "later"].includes(answer)) throw new ValidationError("Choose an MJOP answer.");
     db.prepare("INSERT INTO mjop_intake VALUES (?,?) ON CONFLICT(building_id) DO UPDATE SET answer=excluded.answer").run(buildingId, answer);
     return answer;

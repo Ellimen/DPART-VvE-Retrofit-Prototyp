@@ -203,7 +203,7 @@ test("chat cannot change completed scenario fields before explicit Reopen", asyn
   const changes = [{ action: "setScenario", id: "option-0", field: "title", value: "Roof insulation with moisture check" }];
   const proposal = await proposeFeasibilityChanges(model, user("Rename the first scenario."), "feasibility-2", signal(), options(changes));
   const before = study(), rejected = await save(proposal.id, [0]);
-  assert.equal(rejected.status, 400); assert.match((await rejected.json()).error, /Reopen 2\.1\.2/);
+  assert.equal(rejected.status, 400); assert.match((await rejected.json()).error, /Open 2\.1\.2 and choose Reopen this step/);
   assert.deepEqual(study(), before);
   const reopened = openFeasibilityDatabase();
   try { reopened.complete(before.revision, "2.1.2", false); } finally { reopened.close(); }
