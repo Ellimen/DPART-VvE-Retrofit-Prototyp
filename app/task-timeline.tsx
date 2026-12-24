@@ -66,6 +66,7 @@ export function TaskFooter({ view, assessmentComplete, completed, children, id, 
   }, []);
 
   return <footer className="task-footer" id={id} ref={footer} tabIndex={-1} role="region" aria-label="Task navigation and actions">
+    {feedback}
     <div className="task-footer-inner">
       <nav className="task-footer-links" aria-label="Return to project workflow" aria-hidden={view === "workflow" || undefined}>
         {view !== "workflow" && <a className="secondary task-back" href="#workflow" data-slot="workflow" title="Back to project workflow"><Icon name="arrowLeft" />Project workflow</a>}
@@ -73,7 +74,6 @@ export function TaskFooter({ view, assessmentComplete, completed, children, id, 
       <div className="task-footer-timeline"><TaskTimeline view={view} assessmentComplete={assessmentComplete} completed={completed} /></div>
       <div className="task-footer-actions">{children}</div>
     </div>
-    {feedback}
   </footer>;
 }
 

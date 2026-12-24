@@ -5,6 +5,7 @@ export function TaskFeedback({ dirty, saving, loading, error, hint }: {
   dirty?: boolean; saving?: boolean; loading?: boolean; error?: string; hint?: string;
 }) {
   const status = loading ? "Loading data…" : saving ? "Saving…" : error ? "Changes not saved" : dirty ? "Unsaved changes" : "";
+  if (!status && !hint) return null;
   return <div className="task-feedback">
     <span className="save-status" role="status" aria-live="polite">{status}</span>
     <span className="task-action-hint">{hint}</span>

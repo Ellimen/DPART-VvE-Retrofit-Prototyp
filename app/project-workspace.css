@@ -373,8 +373,8 @@ a[href]:not(.primary,.secondary,.brand) { text-underline-offset:3px; }
   }
 }
 
-/* Keep status and completion reasons in a reserved row without a saved-message label. */
-.task-feedback { display:grid; grid-template-columns:minmax(150px,.8fr) minmax(0,5.3fr); align-items:center; gap:12px; min-height:40px; max-width:1640px; margin:auto; padding:0 clamp(12px,2vw,32px) calc(5px + env(safe-area-inset-bottom,0px)); font-size:.78rem; line-height:1.4; }
+/* Show active feedback above the controls so their bottom position stays fixed. */
+.task-feedback { display:grid; grid-template-columns:minmax(150px,.8fr) minmax(0,5.3fr); align-items:center; gap:12px; min-height:40px; max-width:1640px; margin:auto; padding:4px clamp(12px,2vw,32px) 0; font-size:.78rem; line-height:1.4; }
 .save-status { font-weight:650; min-height:2.8em; display:flex; align-items:center; }
 .task-action-hint { display:flex; align-items:center; height:2.8em; overflow:auto; }
 /* One action footprint, with Undo/Redo above the full-width Discard action. */
