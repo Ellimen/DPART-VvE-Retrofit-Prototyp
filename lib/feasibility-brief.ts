@@ -1,5 +1,6 @@
 import type { Assessment } from "./assessment-model.ts";
 import { selectedScenarios, type FeasibilityData } from "./feasibility-model.ts";
+import { ownerDecisionText } from "./decision-text.ts";
 const number = (value: number | null) => value === null ? "Not estimated" : new Intl.NumberFormat("en-GB", { maximumFractionDigits: 2 }).format(value);
 function range(low: number | null, high: number | null, unit: string) {
   if (low === null && high === null) return "Not estimated";
@@ -12,7 +13,7 @@ export type BriefBlock =
   | { kind: "title" | "section" | "scenario" | "text"; text: string; label?: string }
   | { kind: "table"; rows: string[][] };
 
-const paragraph = (text: string, label?: string): BriefBlock => ({ kind: "text", text, label });
+const paragraph = (text: string, label?: string): BriefBlock => ({ kind: "text", text: ownerDecisionText(text), label });
 const section = (text: string): BriefBlock => ({ kind: "section", text });
 
 export function decisionBriefBlocks(building: Assessment, data: FeasibilityData): BriefBlock[] {

@@ -1,4 +1,5 @@
 import type { StepId } from "../app/prototype.ts";
+import { decisionDraftInstructions } from "./decision-text.ts";
 
 export type StepPrompt = { label: string; prompt: string };
 const scenarioPrompt: StepPrompt = { label: "Suggest renovation scenarios", prompt: "Draft one or more renovation scenarios based on my saved building, components, maintenance and energy information from 1.3. Preserve existing scenarios, leave unsupported figures unknown, and prepare the proposed additions for review." };
@@ -29,5 +30,6 @@ export function stepPrompts(view: string, context: { assessmentComplete: boolean
     "feasibility-4": [{ label: "Compare costs and benefits", prompt: "Compare my recorded scenario investment ranges and annual energy benefits on the same stated scope. Explain important uncertainties; leave unsupported figures unknown." }, { label: "Check my assumptions", prompt: "Which assumptions, missing estimates or inconsistent scopes should I check before completing the costs and energy comparison in 2.1.4?" }],
     "feasibility-5": [context.hasPreferredScenario ? { label: "Draft the reason", prompt: "Draft a concise reason for my already selected scenarios using their recorded measures, comparisons and uncertainties. Prepare the reason as a field change for review without changing the selection." } : { label: "Help compare my options", prompt: "Help me compare my recorded scenarios so I can choose which option or options to develop further. Explain the tradeoffs and uncertainties without choosing or saving any for me." }, { label: "Draft meeting questions", prompt: "Draft the questions for the owners meeting from my actual scenario decision brief and unresolved checks. Prepare them as field changes for review." }],
   };
-  return prompts[view] ?? [];
+  const result = prompts[view] ?? [];
+  return view === "feasibility-5" ? result.map(item => ({ ...item, prompt: item.prompt + " " + decisionDraftInstructions })) : result;
 }
