@@ -11,11 +11,14 @@ import { uiModules } from "./helpers/render-ui.mjs";
 
 const modules=uiModules();
 after(()=>modules.close());
-test("introduction dismissal is scoped to one task, with separate session and remembered choices",()=>{
+test("shown introductions are remembered across sessions and earlier temporary choices are migrated per task",()=>{
   assert.equal(introductionNeeded("2.1.1",null,null),true);
   const seen=rememberIntroduction(null,"2.1.1");
   assert.equal(introductionNeeded("2.1.1",null,seen),false);
-  assert.equal(introductionNeeded("2.1.1",null,null),true,"a later browser session can show a temporary dismissal again");
+  const migrated=rememberIntroduction(null,"2.1.2",seen);
+  assert.equal(introductionNeeded("2.1.1",migrated,null),false,"a prior temporary dismissal survives a later browser session");
+  assert.equal(introductionNeeded("2.1.2",migrated,null),false);
+  assert.equal(introductionNeeded("2.1.3",migrated,null),true);
   const dismissed=rememberIntroduction(null,"2.1.1");
   assert.equal(introductionNeeded("2.1.1",dismissed,null),false);
   assert.equal(introductionNeeded("2.1.2",dismissed,null),true);
@@ -33,14 +36,15 @@ test("resetting one project clears its remembered and session introductions with
   assert.deepEqual(removed,[projectKey("demo",taskIntroductionSessionKey)]);
 });
 
-test("each task introduction retains its accessible inline guide and two explicit modal choices",async()=>{
+test("each task introduction retains its accessible inline guide and a single Understood action",async()=>{
   const {TaskIntroduction}=await modules.load("app/task-introduction.tsx");
   for(const step of ["1.3","2.1.1","2.1.2","2.1.3","2.1.4","2.1.5"]){
     const html=renderToStaticMarkup(h(TaskIntroduction,{step,detailed:true}));
     assert.match(html,/Purpose and requirements of this step/);
     assert.match(html,/<dialog[^>]*aria-labelledby=/);
     assert.match(html,/>Understood<\/button>/);
-    assert.match(html,/Understood, don&#x27;t show again for this task/);
+    assert.equal((html.match(/<button /g)??[]).length,1);
+    assert.doesNotMatch(html,/show again for this task/);
     assert.doesNotMatch(html,/<dialog[^>]* open/);
   }
 });
