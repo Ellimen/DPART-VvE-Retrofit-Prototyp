@@ -30,6 +30,7 @@ const paths = {
   undo: <path d="M9 5 4 10l5 5M4 10h10a6 6 0 0 1 0 12" />,
   redo: <path d="m15 5 5 5-5 5m5-5H10a6 6 0 0 0 0 12" />,
   discard: <><path d="M4 7v5h5M4 12a8 8 0 1 1 3 6" /><path d="m10 9 5 6m0-6-5 6" /></>,
+  settings: <><path d="m9 3-1 3-3 1-2 3 2 2-1 3 3 2 2-1 3 2 3-2 2-3-1-2 2-3-2-3-3-1-1-2-3 1Z" /><circle cx="12" cy="12" r="3" /></>,
   target: <><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1" /></>,
   info: <><circle cx="12" cy="12" r="9" /><path d="M12 11v6M12 7h.01" /></>,
   trash: <><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7" /></>,

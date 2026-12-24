@@ -195,7 +195,7 @@ test("project cards retain catalogue order when the active project changes and h
       assert.deepEqual(cards, entries.map(row => row.id));
       assert.equal((html.match(/Open project workflow/g) ?? []).length, 3);
       assert.doesNotMatch(html, /VvE chat|Demo tools|Reset demo/);
-      assert.equal((html.match(/aria-label="Delete (?:first|second|third)"/g) ?? []).length, 3);
+      assert.equal((html.match(/aria-label="Project settings for (?:first|second|third)"/g) ?? []).length, 3);
     }
     const empty = renderToStaticMarkup(h(ProjectList, { directory: { entries: [] }, loading: false }));
     assert.match(empty, /No projects yet/); assert.doesNotMatch(empty, /dashboard-project"/);

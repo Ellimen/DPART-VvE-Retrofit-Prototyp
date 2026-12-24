@@ -60,7 +60,7 @@ export function ProjectList({ active, directory, loading, loadError }: {
   active?: ProjectSummary; directory?: Directory; loading: boolean; loadError?: string;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [editing, setEditing] = useState<Project | null>(null);
+  const [editing, setEditing] = useState<Entry | null>(null);
   const [name, setName] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -108,6 +108,7 @@ export function ProjectList({ active, directory, loading, loadError }: {
     finally { setDeleteBusy(false); }
   }
 
+  function settingsButton(entry: Entry) { return <button type="button" className="secondary project-settings-trigger" disabled={saving || deleteBusy} aria-label={"Project settings for " + displayName(entry)} title="Project settings" aria-haspopup="dialog" onClick={() => open(entry)}><Icon name="settings" /></button>; }
   const projects = directory?.entries.length ? directory.entries.map(entry => entry.id === active?.id ? active : entry) : active ? [active] : [];
   return <>
     <div className="projects-heading">
@@ -118,7 +119,7 @@ export function ProjectList({ active, directory, loading, loadError }: {
     <div className="projects-grid">
       {!projects.length && !directory?.error && <p>No projects yet. Choose New project to get started.</p>}
       {projects.map(entry => {
-        if ("unavailable" in entry) return <article className="dashboard-project" key={entry.id}><h2>{displayName(entry)}</h2><p role="alert">Project data unavailable.</p><button className="quiet action-danger" type="button" aria-haspopup="dialog" onClick={() => askDelete(entry)}><Icon name="trash" />Delete project</button></article>;
+        if ("unavailable" in entry) return <article className="dashboard-project" key={entry.id}><div className="project-hero"><div className="project-title-row"><h2>{displayName(entry)}</h2>{settingsButton(entry)}</div><p role="alert">Project data unavailable.</p></div></article>;
         const current = entry.id === active?.id;
         const pending = current && loading;
         const next = nextWorkspaceStep(entry.assessmentComplete, entry.completed);
@@ -129,7 +130,7 @@ export function ProjectList({ active, directory, loading, loadError }: {
           <div className="project-hero">
             <div className="project-title-row">
               <p className="eyebrow">{current ? "Active project" : "Project"}</p>
-              <div className="project-card-tools"><button type="button" className="quiet" disabled={saving || deleteBusy} aria-label={"Rename " + title} onClick={() => open(entry)}>Rename</button><button type="button" className="quiet action-danger" disabled={saving || deleteBusy} aria-label={"Delete " + title} aria-haspopup="dialog" onClick={() => askDelete(entry)}><Icon name="trash" />Delete</button></div>
+              {settingsButton(entry)}
             </div>
             <h2 id={"project-" + entry.id}>{title}</h2>
             {location && <p className="muted">{location}</p>}
@@ -166,11 +167,11 @@ export function ProjectList({ active, directory, loading, loadError }: {
       </div>
     </dialog>
 
-    <Dialog id="project-editor" dialogRef={dialog} title={editing ? "Rename project" : "New project"}>
+    <Dialog id="project-editor" dialogRef={dialog} title={editing ? "Project settings" : "New project"}>
       <form className="project-form" onSubmit={submit}>
         <label>Project name<input autoFocus required maxLength={100} value={name} placeholder="e.g. Parkhof Bloei renovation" onChange={event => setName(event.target.value)} /></label>
         {error && <p role="alert">{error}</p>}
-        <button type="submit" className="primary" disabled={!name.trim() || saving}>{saving ? "Saving…" : editing ? "Save name" : "Create project"}</button>
+        <div className="project-settings-actions">{editing && <button type="button" className="secondary action-danger" disabled={saving || deleteBusy} onClick={() => { dialog.current?.close(); askDelete(editing); }}><Icon name="trash" />Delete project</button>}<button type="submit" className="primary" disabled={!name.trim() || saving}>{saving ? "Saving…" : editing ? "Save name" : "Create project"}</button></div>
       </form>
     </Dialog>
   </>;

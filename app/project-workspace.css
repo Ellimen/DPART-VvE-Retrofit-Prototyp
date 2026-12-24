@@ -411,3 +411,11 @@ a[href]:not(.primary,.secondary,.brand) { text-underline-offset:3px; }
 @media(max-width:600px) { .task-feedback { grid-template-columns:minmax(0,1fr); gap:0; } }
 
 .estimate-origin-understood { margin-top:12px; }
+
+.task-guidance-actions { display:flex; flex-wrap:wrap; align-items:stretch; gap:12px; margin-top:12px; }
+.task-guidance-actions:empty { display:none; }
+.task-guidance-actions > .task-target { margin:0; display:inline-flex; align-items:center; justify-content:center; min-height:44px; padding:12px 16px; line-height:1.35; box-sizing:border-box; max-width:100%; }
+
+.project-settings-trigger { display:inline-flex; align-items:center; justify-content:center; width:44px; height:44px; padding:10px; flex:none; }
+.project-settings-actions { display:flex; flex-wrap:wrap; align-items:stretch; justify-content:space-between; gap:16px; }
+.project-settings-actions > :only-child { margin-left:auto; }
