@@ -49,7 +49,7 @@ npm start
 
 The app keeps the original project and project list in `data/vve.sqlite` and additional projects in `data/vve.sqlite.projects/`. Existing installations keep their building and chats. Each project has its own workflow, extracted documents, images and AI change proposals. Chat histories are separate per project and browser. Display and suggestion preferences apply to the browser.
 
-Completing 2.1.5 opens a download dialog for the decision brief in PDF and editable Word (.docx) format. You can reopen it from the completed-step guidance or the Decision brief section.
+Completing 2.1.5 opens a download dialog for the decision brief in PDF and editable Word (.docx) format. You can reopen it from the completed-step guidance or the Decision brief section. The exported paper is written for owners who do not use the application: it explains the current review and next vote in plain language, includes a separate technical status for each option and shows the recorded energy label.
 
 Back up the entire `data/` directory before a migration or deletion. Open the gear on a project card, choose **Delete project** in **Project settings**, and confirm to permanently remove that project’s saved data and this browser’s project chats. Other projects and shared appearance preferences are kept. Deleting the last project leaves an empty dashboard where you can create a new project.
 

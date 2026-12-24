@@ -24,26 +24,27 @@ function studyData() {
   ], selectedScenarioId: "roof", decisionReason: "Develop the recorded roof option further." };
 }
 
-test("the brief explains purpose, timeline, open project decisions and a vote that can reject all scenarios", () => {
+test("the owners brief explains the first review and next decision without application codes", () => {
   const text = decisionBriefText(newAssessment(), studyData());
   const introduction = text.slice(0, text.indexOf("## Building\n"));
-  assert.match(introduction, /Purpose:[\s\S]*Current stage:[\s\S]*Next step:/);
-  assert.match(introduction, /Phase 2[\s\S]*2\.1\.5[\s\S]*before the owners vote/);
-  assert.match(introduction, /not to proceed with any scenario/);
+  assert.match(introduction, /What the owners are being asked to decide/);
+  assert.match(introduction, /Where we are now:[\s\S]*first assessment stage/);
+  assert.match(introduction, /Next decision:[\s\S]*decide not to continue/);
+  assert.doesNotMatch(introduction, /Phase 2|2\.1(?:\.5)?|Current stage|FEASIBILITY/);
   assert.match(introduction, /construction start date and duration/);
-  assert.match(introduction, /cost for each owner have not been fixed/);
+  assert.match(introduction, /cost for each owner have not yet been fixed/);
   assert.doesNotMatch(text, /Draft for D2|Source:|PRIVATE-SOURCE-MUST-NOT-APPEAR/);
   assert.doesNotMatch(text, /Indicative investment by scenario|\| Scenario \| Investment basis/);
   assert.equal((text.match(/\| Item \| Estimate \|/g) ?? []).length, 2);
-  assert.ok(text.includes("| Total investment | 40,000–60,000 EUR |"));
-  assert.ok(text.includes("| Annual energy savings | 10,000–15,000 kWh/year |"));
-  assert.match(text, /Additional investment \| Low: 0 EUR; high: Not estimated/);
+  assert.ok(text.includes("| Total estimated cost | 40,000–60,000 EUR |"));
+  assert.ok(text.includes("| Energy saved each year | 10,000–15,000 kWh/year |"));
+  assert.match(text, /Extra cost above planned maintenance \| Low: 0 EUR; high: Not estimated/);
   assert.match(text, /Improved comfort/); assert.match(text, /Coordinate access with residents/);
   const exactEstimates = studyData();
   Object.assign(exactEstimates.scenarios[0], { costLow: 98050, costHigh: 98050, savingsLow: 2582, savingsHigh: 2582 });
   const exactBrief = decisionBriefText(newAssessment(), exactEstimates);
-  assert.ok(exactBrief.includes("| Total investment | 98,050 EUR |"));
-  assert.ok(exactBrief.includes("| Annual energy savings | 2,582 kWh/year |"));
+  assert.ok(exactBrief.includes("| Total estimated cost | 98,050 EUR |"));
+  assert.ok(exactBrief.includes("| Energy saved each year | 2,582 kWh/year |"));
   assert.doesNotMatch(exactBrief, /98,050[-–]98,050|2,582[-–]2,582/);
 });
 

@@ -12,7 +12,7 @@ export async function decisionPdf(building: Assessment, data: FeasibilityData, p
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
   const ink = rgb(.12, .22, .23), green = rgb(.08, .35, .29);
   const width = 595.28, height = 841.89, margin = 48, bottom = 54, contentWidth = width - margin * 2;
-  doc.setTitle("Scenario decision brief — " + (projectName || building.building.name));
+  doc.setTitle("Renovation options — " + (projectName || building.building.name));
   doc.setAuthor("VvE renovation workspace");
   const clean = (text: string) => text.normalize("NFC").replace(/\t/g, "    ").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "");
   function wrap(text: string, font: PDFFont, size: number, maxWidth: number) {
@@ -36,7 +36,7 @@ export async function decisionPdf(building: Assessment, data: FeasibilityData, p
   }
   let page = doc.addPage([width, height]), y = height - 79;
   function header() {
-    page.drawText("VvE  /  FEASIBILITY STUDY  /  SCENARIO DECISION", { x: margin, y: height - 40, font: bold, size: 9, color: green });
+    page.drawText("VvE  /  RENOVATION OPTIONS  /  OWNERS MEETING", { x: margin, y: height - 40, font: bold, size: 9, color: green });
     page.drawLine({ start: { x: margin, y: height - 52 }, end: { x: width - margin, y: height - 52 }, color: green, thickness: 1 });
   }
   function nextPage() { page = doc.addPage([width, height]); y = height - 79; header(); }
@@ -54,8 +54,17 @@ export async function decisionPdf(building: Assessment, data: FeasibilityData, p
   }
   try {
     header();
-    if (projectName) paragraph(projectName, 11, true);
+    if (projectName) paragraph("Project: " + projectName, 11, true);
     for (const block of decisionBriefBlocks(building, data)) {
+      if (block.kind === "status") {
+        const lines = wrap(block.label + " " + block.text, bold, 12, contentWidth - 16), boxHeight = lines.length * 17 + 16;
+        ensure(boxHeight + 16);
+        const top = y + 12;
+        page.drawRectangle({ x: margin, y: top - boxHeight, width: contentWidth, height: boxHeight, color: rgb(.93, .95, .97) });
+        lines.forEach((line, index) => page.drawText(line, { x: margin + 8, y: top - 20 - index * 17, font: bold, size: 12, color: ink }));
+        y = top - boxHeight - 14;
+        continue;
+      }
       if (block.kind !== "table") {
         if (block.kind === "text") paragraph((block.label ? block.label + " " : "") + block.text);
         else { y -= 6; paragraph(block.text, block.kind === "title" ? 20 : block.kind === "section" ? 15 : 12, true); }
@@ -87,7 +96,7 @@ export async function decisionPdf(building: Assessment, data: FeasibilityData, p
       y -= 12;
     }
     const pages = doc.getPages();
-    pages.forEach((item, index) => item.drawText("Scenario decision brief  /  " + (index + 1) + " of " + pages.length,
+    pages.forEach((item, index) => item.drawText("Renovation options  /  " + (index + 1) + " of " + pages.length,
       { x: margin, y: 29, font: regular, size: 9, color: ink }));
     return await doc.save();
   } catch (error) {

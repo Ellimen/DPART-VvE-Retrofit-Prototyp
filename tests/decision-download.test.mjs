@@ -26,7 +26,7 @@ test("PDF download preserves scenario estimates and owner-ready text across page
   const doc = await PDFDocument.load(bytes);
   assert.ok(doc.getPageCount() >= 4);
   const text = (await extractText(await getDocumentProxy(bytes), { mergePages: true })).text;
-  for (const value of ["14,000–20,000 EUR", "6,100 kWh/year", "57,000–87,000 EUR", "façade", "Proposed choice", "Shared electricity.", "90. Who will verify"]) assert.ok(text.includes(value), value);
+  for (const value of ["14,000–20,000 EUR", "6,100 kWh/year", "57,000–87,000 EUR", "façade", "Options proposed for further investigation", "Shared electricity.", "90. Who will verify"]) assert.ok(text.includes(value), value);
   assert.doesNotMatch(text, /PRIVATE SOURCE|\(p3\)/);
   assert.match(text, /budgets remain separate/);
   const long = structuredClone(data); long.scenarios[0].costBasis = "Total investment";

@@ -74,11 +74,11 @@ test("multiple choices persist across reload, export together and invalidate onl
     assert.deepEqual(scenarioSelectionIds(record.data), ["option-0", "option-1"]);
     assert.deepEqual(record.completed, steps);
     const building = newAssessment(), text = decisionBriefText(building, record.data);
-    const choice = text.split("## Proposed choice")[1].split("## Questions")[0];
+    const choice = text.split("## Options proposed for further investigation")[1].split("## Questions")[0];
     assert.match(choice, /Solar panels[\s\S]*Hybrid heat pump/);
     assert.match(choice, /budgets remain separate/);
     const word = strFromU8(unzipSync(decisionWord(building, record.data))["word/document.xml"]);
-    const wordChoice = word.split("Proposed choice")[1].split("Questions for the owners meeting")[0];
+    const wordChoice = word.split("Options proposed for further investigation")[1].split("Questions for the owners meeting")[0];
     assert.match(wordChoice, /Solar panels[\s\S]*Hybrid heat pump/);
     assert.deepEqual(record.data.scenarios.map(row => row.costLow), [20000, 40000], "selection must not sum or alter the estimates");
   } finally { db.close(); }
