@@ -372,3 +372,12 @@ a[href]:not(.primary,.secondary,.brand) { text-underline-offset:3px; }
     border-left:0; border-top:1px solid var(--phase-line); padding:18px 0 0;
   }
 }
+
+/* Reserved feedback row: changing save state never shifts the action buttons. */
+.task-feedback { display:grid; grid-template-columns:minmax(150px,.8fr) minmax(0,3.3fr) minmax(140px,2fr); align-items:center; gap:12px; min-height:40px; max-width:1640px; margin:auto; padding:0 clamp(12px,2vw,32px) calc(5px + env(safe-area-inset-bottom,0px)); font-size:.78rem; line-height:1.4; }
+.save-status { font-weight:650; min-height:2.8em; display:flex; align-items:center; }
+.task-action-hint { display:flex; align-items:center; height:2.8em; overflow:auto; }
+.draft-history { display:flex; justify-content:flex-end; gap:6px; }
+.draft-history button { min-height:30px; padding:4px 10px; font-size:.8rem; margin:0; }
+@media(max-width:1050px) { .task-feedback { grid-template-columns:150px minmax(0,1fr) 140px; } }
+@media(max-width:600px) { .task-feedback { grid-template-columns:minmax(0,1fr) auto; gap:4px 10px; } .task-action-hint { grid-column:1/-1; grid-row:2; } .draft-history { grid-column:2; grid-row:1; } }

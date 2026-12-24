@@ -14,6 +14,8 @@ import { HeritageStatusField } from "./heritage-status-field";
 import { MjopIntake } from "./mjop-intake";
 import { MjopImport } from "./mjop-import";
 import { Icon, sectionIcons, buildingGroupIcons, type IconName } from "./icons";
+import { TaskFeedback } from "./task-feedback";
+import { TaskHeading } from "./task-heading";
 import { TaskFooter } from "./task-timeline";
 import type { StepId } from "./prototype";
 import { RecordList } from "./record-list";
@@ -111,7 +113,7 @@ export function AssessmentCompletion({ checks, complete, dirty, saving, onOpen }
 
 export function BuildingAssessment({ completed = [], detail = "compact", assistant, onAskField }: { completed?: StepId[]; detail?: "compact" | "detailed"; assistant?: ReactNode | ((checks: ReactNode) => ReactNode); onAskField?: AskFieldHelp }) {
   const detailed = detail === "detailed";
-  const { draft, setDraft, record, loading, saving, error, dirty, save, reload, discard, assessmentComplete, completeAssessment } = useAssessment();
+  const { draft, setDraft, record, loading, saving, error, dirty, undo, redo, canUndo, canRedo, save, reload, discard, assessmentComplete, completeAssessment } = useAssessment();
   const [tab, setTab] = useState<Tab>("Building");
   const [listOpen, setListOpen] = useState(true);
   const [groupsOpen, setGroupsOpen] = useState(true);
@@ -139,6 +141,7 @@ export function BuildingAssessment({ completed = [], detail = "compact", assista
     if (target.section === "Components") setComponentFilter("all");
     setNavigation(current => ({ target, token: (current?.token ?? 0) + 1 }));
   }
+  useEffect(() => { const navigate = (event: Event) => { const target = (event as CustomEvent).detail; if (target?.assessment) openCheck(target.assessment); }; window.addEventListener("open-task-target", navigate); return () => window.removeEventListener("open-task-target", navigate); }, []);
   function updateEnergyLabel(value: string) {
     if (assessmentComplete) return;
     setDraft(current => current && withEnergyLabel(current, value, crypto.randomUUID()));
@@ -186,7 +189,7 @@ export function BuildingAssessment({ completed = [], detail = "compact", assista
   const activeGroupLabel = buildingGroups.find(group => group.id === activeGroup)?.label;
   return (
     <section id="assessment" className="view phase-view" data-phase="1" aria-labelledby="assessment-title">
-      <div className="view-heading"><div className="step-context"><a className="phase-context" href="#workflow" title="Back to project workflow"><Icon name="arrowLeft" /><span>Phase 1 · Onboarding</span></a><p className="eyebrow">1.3 · BUILDING RECORD</p><h1 id="assessment-title" tabIndex={-1}>Assess the building</h1></div><p className="subtitle">Record the building’s condition, maintenance and energy use. Step 2.1.1 uses your saved information.</p></div>
+      <TaskHeading assessment id="1.3" title="Assess the building" titleId="assessment-title" />
       {typeof assistant === "function" ? assistant(<AssessmentCompletion checks={checks} complete={assessmentComplete} dirty={dirty} saving={saving} onOpen={openCheck} />) : <>{assistant}<AssessmentCompletion checks={checks} complete={assessmentComplete} dirty={dirty} saving={saving} onOpen={openCheck} /></>}
       {draft && !loading && !assessmentComplete && <MjopIntake />}
       {loading && <p role="status">Loading building data…</p>}
@@ -306,7 +309,7 @@ export function BuildingAssessment({ completed = [], detail = "compact", assista
           </section>
         </div></fieldset>
       </form></TaskEditScope>}
-      <TaskFooter id="building-record-tools" view="assessment" assessmentComplete={assessmentComplete} completed={completed}>
+      <TaskFooter id="building-record-tools" view="assessment" assessmentComplete={assessmentComplete} completed={completed} feedback={<TaskFeedback dirty={dirty} saving={saving} loading={loading} error={error} undo={undo} redo={redo} canUndo={canUndo} canRedo={canRedo} locked={assessmentComplete} hint={dirty ? "Save or discard your changes before finishing this task." : !ready && !assessmentComplete ? "Complete the required building information to enable Complete 1.3." : ""} />}>
         <button type="submit" form="building-assessment-form" className="primary action-save" data-slot="save" disabled={!draft || loading || assessmentComplete || saving || !dirty} title={assessmentComplete ? "Reopen the completed step to edit it." : saving ? "Saving data." : !dirty ? "There are no unsaved changes." : "Save the building record."}><Icon name="save" />Save building data</button>
         <button className="secondary action-danger" data-slot="discard" type="button" disabled={!dirty || saving || loading} onClick={discard} title={dirty ? "Discard unsaved building edits." : "There are no unsaved changes."}>Discard edits</button>
         <button type="button" className={assessmentComplete ? "primary action-danger" : "primary action-save"} data-slot="complete" disabled={!draft || loading || saving || dirty || (!assessmentComplete && !ready)} title={dirty ? "Save or discard your edits first." : !assessmentComplete && !ready ? "Fill in the required building information first." : undefined} onClick={() => void completeAssessment(!assessmentComplete)}>{assessmentComplete ? "Reopen 1.3" : "Complete 1.3"}</button>

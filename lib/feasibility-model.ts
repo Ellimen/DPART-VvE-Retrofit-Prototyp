@@ -68,12 +68,12 @@ export function feasibilityTaskStatus(data: FeasibilityData, step: StepId, asses
   if (state.buildingDirty) return "Save or discard the changes in 1.3 before finishing this step.";
   const missing = feasibilityMissing(data, step, assessment);
   if (missing.length) return missing[0];
-  if (state.dirty) return `Save feasibility data above, then choose Complete ${step}.`;
+  if (state.dirty) return `Save feasibility data in the bottom bar, then choose Complete ${step}.`;
   if (!state.assessmentComplete) return `Save and complete 1.3 before completing ${step}.`;
   const index = feasibilitySteps.findIndex(item => item.id === step);
   const previous = feasibilitySteps.slice(0, index).find(item => !state.completed.includes(item.id));
-  if (previous) return `Complete ${previous.id} first, then choose Complete ${step} above.`;
-  return `Everything needed is saved. Choose Complete ${step} above to finish this step.`;
+  if (previous) return `Complete ${previous.id} first, then choose Complete ${step} in the bottom bar.`;
+  return `Everything needed is saved. Choose Complete ${step} in the bottom bar to finish this task.`;
 }
 /** Locate the earliest edited step, including changes to scenario membership. */
 export function firstChangedStep(before: FeasibilityData, after: FeasibilityData): number {

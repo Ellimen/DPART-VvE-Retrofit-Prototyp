@@ -188,12 +188,13 @@ test("task headers group the phase, step number and title, with guidance above f
     const state = { detail: "compact", completed: ["2.1.1"], delivery: "manual" };
     const assistant = h(TaskAssistantCard, { todo: "Review and save the required data.", busy: false, error: "", disabled: false, settled: true, onRefresh() {} });
     const assessment = renderToStaticMarkup(h(BuildingAssessment, { assistant }));
-    assert.match(assessment, /class="step-context"><a[^>]*>[\s\S]*?Phase 1[^<]*<\/span><\/a><p class="eyebrow">1\.3[^<]*<\/p><h1[^>]*>Assess the building<\/h1><\/div>/);
+    assert.match(assessment, /class="task-breadcrumb"[\s\S]*Phase 1[\s\S]*<h1[^>]*>1\.3 Assess the building<\/h1>/);
     for (let index = 1; index <= 5; index++) {
       const html = renderToStaticMarkup(h(Feasibility, { state, view: "feasibility-" + index, assistant }));
-      const heading = html.match(/class="step-context">([\s\S]*?)<\/div>/)?.[1];
+      const heading = html.match(/class="task-breadcrumb"[^>]*>([\s\S]*?)<\/nav>/)?.[1];
       assert.ok(heading?.includes("Phase 2"));
-      assert.ok(heading?.includes('class="eyebrow">2.1.' + index + '</p><h1'));
+      assert.ok(heading?.includes("2.1 Study feasibility"));
+      assert.ok(heading?.includes(">2.1." + index + " "));
       const todo = html.indexOf('class="task-assistant-todo"');
       const requirements = html.indexOf("Purpose and requirements of this step");
       assert.ok(todo > -1 && requirements > todo);

@@ -28,7 +28,7 @@ test("the brief explains purpose, timeline, open project decisions and a vote th
   const text = decisionBriefText(newAssessment(), studyData());
   const introduction = text.slice(0, text.indexOf("## Building\n"));
   assert.match(introduction, /Purpose:[\s\S]*Current stage:[\s\S]*Next step:/);
-  assert.match(introduction, /Phase 2[\s\S]*2\.1\.5[\s\S]*before the D2/);
+  assert.match(introduction, /Phase 2[\s\S]*2\.1\.5[\s\S]*before the owners vote/);
   assert.match(introduction, /not to proceed with any scenario/);
   assert.match(introduction, /construction start date and duration/);
   assert.match(introduction, /cost for each owner have not been fixed/);

@@ -164,7 +164,7 @@ export function openAssessmentDatabase(path = projectDatabasePath()) {
       empty.building.revision = read().building.revision + 1;
       empty.building.updatedAt = new Date().toISOString();
       const exists = (table: string) => Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?").get(table));
-      for (const table of ["feasibility_component_links", "feasibility_scenarios", "feasibility_completion", "chat_chunks", "chat_pdf_pages", "chat_pdf_documents", "chat_knowledge", "chat_images", "mjop_intake", "workflow_completion"]) {
+      for (const table of ["feasibility_component_links", "feasibility_scenarios", "feasibility_completion", "feasibility_suspended_completion", "chat_chunks", "chat_pdf_pages", "chat_pdf_documents", "chat_knowledge", "chat_images", "mjop_intake", "workflow_completion"]) {
         if (exists(table)) db.exec(`DELETE FROM ${table}`);
       }
       if (exists("feasibility_projects")) db.exec(`UPDATE feasibility_projects SET revision=revision+1,

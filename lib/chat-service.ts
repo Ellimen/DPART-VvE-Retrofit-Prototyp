@@ -1,4 +1,6 @@
 import * as z from "zod";
+import { openFeasibilityDatabase } from "./feasibility-db.ts";
+import { asksAboutReviewConfirmation, reviewConfirmationHelp } from "./review-confirmation.ts";
 import { checkLocalModel, defaultLocalModel, type LocalImportOptions } from "./mjop-local.ts";
 import { ImportError } from "./mjop-common.ts";
 import { ChatBodyLimitError, readChatBody } from "./chat-body.ts";
@@ -46,6 +48,7 @@ const input = z.strictObject({
     view: z.string().max(80), detail: z.enum(["compact", "detailed"]),
     mode: z.enum(["workspace", "step"]).optional(),
     focus: z.string().max(500).optional(), unsaved: z.boolean().optional(),
+    reviewConfirmation: z.strictObject({ checked: z.boolean(), dirty: z.boolean() }).optional(),
     currentTodo: z.string().max(700).optional(), draftSummary: z.string().max(12000).optional(),
   }).optional(),
   webQuery: z.string().trim().max(500).optional(),
@@ -123,8 +126,17 @@ export function createChatHandlers(options: ChatOptions = {}) {
         return content.trim() ? [{ ...entry, content }] : [];
       });
       signal.throwIfAborted();
-      const model = await checkLocalModel(signal, settings());
       const lastQuestion = data.messages.at(-1)!.content;
+      let currentReview: { saved: boolean; complete: boolean; checked?: boolean; dirty?: boolean } | undefined;
+      if (data.context?.view === "feasibility-1") {
+        const db = openFeasibilityDatabase();
+        try { const study = db.read(); currentReview = { saved: study.data.reviewed, complete: study.completed.includes("2.1.1"), ...data.context.reviewConfirmation }; } finally { db.close(); }
+        if (asksAboutReviewConfirmation(lastQuestion) && !data.messages.some((item, index) => index === data.messages.length - 1 && item.role === "user" && item.attachments?.length)) {
+          active = false; abortUpstream();
+          return new Response(JSON.stringify({ type: "delta", text: reviewConfirmationHelp(currentReview) }) + "\n" + JSON.stringify({ type: "done", model: "Workspace guidance", sources: [], truncated: false, notice: "" }) + "\n", { headers: { ...headers, "Content-Type": "application/x-ndjson; charset=utf-8" } });
+        }
+      }
+      const model = await checkLocalModel(signal, settings());
       const detail = data.context?.detail ?? "compact";
       const stepMode = data.context?.mode === "step";
       const step = feasibilitySteps.find(item => item.view === data.context?.view);
@@ -168,6 +180,7 @@ export function createChatHandlers(options: ChatOptions = {}) {
       });
       const prompt = system        + "\nComplete application guide and workflow: " + JSON.stringify(appGuide)
         + (stepTask ? "\nThis is the separate step-guidance conversation. Its history belongs only to this step, not the general VvE chat. Interpret short follow-ups such as 'how?', 'what does that mean?' or 'what do I need?' in relation to the CURRENT STEP TASK below. The current task takes precedence over older tasks discussed in this conversation. Explain the immediate next action using the relevant saved or explicitly unsaved data. Do not divert to an old chat topic or assign work from later stages.\nCURRENT STEP TASK: " + JSON.stringify(stepTask) : "")
+        + (currentReview ? "\nAUTHORITATIVE CURRENT REVIEW: " + JSON.stringify(currentReview) + "\nUse this current form state over old chat replies or retrieved snapshots. saved means the checkbox was saved; checked is the current form checkbox and can differ. complete alone determines task completion. Say checkbox, never invent a Confirm the review button. Do not expose flag names or revision numbers. If not checked, explain selecting the checkbox below the summary. If checked but unsaved, save, then complete. If saved, only complete; never request another save without changes." : "")
         + "\nCurrent screen (user interface context): " + JSON.stringify(data.context ?? { view: "chat" })
         + "\nRetrieved evidence (JSON source data): " + JSON.stringify([...retrieved, ...web])
         + "\nChange preview for this response: " + (changeReview ? JSON.stringify({ status: "Pending user review, NOT saved. The review card is displayed with this answer. Briefly explain what needs checking; do not repeat every field or ask for another chat confirmation.", count: changeReview.changes.length, fields: changeReview.changes.map(c => c.label) }) : "No new change preview was prepared for this response. No values were saved by this response. Previously saved values in the current record remain authoritative. Do not claim a new review card exists. If requested values already match the saved record, say they are already recorded. For an edit with unclear values or targets, ask a concise clarification.")

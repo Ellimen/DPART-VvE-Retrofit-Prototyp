@@ -47,7 +47,7 @@ test("prompts match each task, available decision context and the workflow's nex
   }
   assert.match(stepPrompts("workflow", state)[1].prompt, /completed steps from pending steps/);
   assert.match(stepPrompts("workflow", { ...state, assessmentComplete: false })[0].prompt, /If 1.3 is incomplete, start there/);
-  assert.match(stepPrompts("workflow", { ...state, completed: all })[0].prompt, /all five are complete.*prepare for D2 without assuming a vote/);
+  assert.match(stepPrompts("workflow", { ...state, completed: all })[0].prompt, /all five are complete.*prepare for the owners vote on a scenario without assuming a vote/);
 });
 
 test("Yes shows task prompts in every guidance panel; No hides prompts without hiding guidance", async () => {

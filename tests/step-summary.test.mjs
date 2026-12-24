@@ -105,8 +105,9 @@ test("all substeps omit the repeated task menu and bottom checklist; only Detail
         const html = renderToStaticMarkup(h(Feasibility, { view: "feasibility-" + i, state }));
         assert.doesNotMatch(html, /aria-label="Feasibility steps"|Before completing|feasibility-side/);
         if (i === 1) {
-          assert.ok(html.indexOf("Saved building summary") < html.indexOf("Edit building data in 1.3"));
-          assert.ok(html.indexOf("Edit building data in 1.3") < html.indexOf("I reviewed the saved building"));
+          assert.ok(html.indexOf("Saved building summary") < html.indexOf("Confirm your review"));
+          assert.ok(html.indexOf("I reviewed the saved building") < html.indexOf("Update building information in 1.3"));
+          assert.match(html, /Need to correct building information/);
           assert.doesNotMatch(html, /Review the saved record from/);
         }
       }

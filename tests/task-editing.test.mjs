@@ -45,8 +45,8 @@ test("completed feasibility pages lock editable data while keeping reading, help
       assert.match(html, /class="secondary task-back" href="#workflow"/);
       assert.doesNotMatch(html, /class="breadcrumb"|class="step-navigation"|Previous ·|Next ·/);
       const status = html.match(/<div class="task-assistant-todo" data-complete="true"[\s\S]*?<div class="task-assistant-todo-text">([\s\S]*?)<\/div>/)?.[1];
-      assert.ok(status?.includes("Choose Reopen " + steps[index] + " in the bottom bar to edit its data."));
-      assert.equal((html.match(/Choose Reopen/g) ?? []).length, 1);
+      assert.ok(status?.includes("Use Reopen " + steps[index] + " only if you want to change this task"));
+      assert.equal((html.match(/Use Reopen/g) ?? []).length, 1);
       assert.doesNotMatch(html, /task-readonly-note|No to-dos open for this step/);
       assert.doesNotMatch(html, /<details[^>]*\sopen(?:[=>\s])/);
       if (index === 1) {
@@ -102,8 +102,8 @@ test("completed building assessment disables record edits while navigation and f
     const assistant = h(TaskAssistant, { view: "assessment", state: { ...state, completed: steps }, paused: false, onTodo() {} });
     const html = renderToStaticMarkup(h(BuildingAssessment, { assistant, onAskField() {} }));
     const status = html.match(/<div class="task-assistant-todo" data-complete="true"[\s\S]*?<div class="task-assistant-todo-text">([\s\S]*?)<\/div>/)?.[1];
-    assert.ok(status?.includes("Choose Reopen 1.3 in the bottom bar to edit its data."));
-    assert.equal((html.match(/Choose Reopen/g) ?? []).length, 1);
+    assert.ok(status?.includes("Use Reopen 1.3 only if you want to change this task"));
+    assert.equal((html.match(/Use Reopen/g) ?? []).length, 1);
     assert.doesNotMatch(html, /task-readonly-note|No to-dos open for this step/);
     assert.match(fieldControl(html, "Name"), /disabled/);
     assert.match(fieldControl(html, "Usable floor area (m²)"), /disabled/);

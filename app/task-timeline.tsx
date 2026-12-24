@@ -49,7 +49,7 @@ export function TaskTimeline({ view, assessmentComplete, completed }: TimelinePr
   </nav>;
 }
 
-export function TaskFooter({ view, assessmentComplete, completed, children, id }: TimelineProps & { children?: ReactNode; id?: string }) {
+export function TaskFooter({ view, assessmentComplete, completed, children, id, feedback }: TimelineProps & { children?: ReactNode; id?: string; feedback?: ReactNode }) {
   const footer = useRef<HTMLElement>(null);
 
   // The actual height may change when actions wrap, a font loads or the viewport
@@ -73,6 +73,7 @@ export function TaskFooter({ view, assessmentComplete, completed, children, id }
       <div className="task-footer-timeline"><TaskTimeline view={view} assessmentComplete={assessmentComplete} completed={completed} /></div>
       <div className="task-footer-actions">{children}</div>
     </div>
+    {feedback}
   </footer>;
 }
 

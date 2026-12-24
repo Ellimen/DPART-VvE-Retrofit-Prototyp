@@ -63,8 +63,8 @@ test("ready saved energy data cannot produce a new task, even when the model wou
   db.save(record); db.close();
   const post = createTaskGuidance({ fetcher: async () => { throw Error("No model call is permitted for a ready step"); } });
   const response = await post(request());
-  assert.equal(response.status, 200); assert.equal((await response.json()).todo, noOpenTasks);
-  assert.equal(assessmentTaskStatus(assessmentReadiness(record), false, false), noOpenTasks);
+  assert.equal(response.status, 200); assert.equal((await response.json()).todo, "All required information is saved. Choose Complete 1.3 to finish this task.");
+  assert.equal(assessmentTaskStatus(assessmentReadiness(record), false, false), "All required information is saved. Choose Complete 1.3 to finish this task.");
 });
 
 test("a complete unsaved draft asks only to save, instead of repeating saved-data gaps", async () => {
@@ -73,7 +73,7 @@ test("a complete unsaved draft asks only to save, instead of repeating saved-dat
   const post = createTaskGuidance({ fetcher: async () => { throw Error("Ready drafts do not require generation"); } });
   const response = await post(request({ dirty: true, draftSummary: draftTaskSummary(record) }));
   assert.equal(response.status, 200);
-  assert.equal((await response.json()).todo, "Save building data to keep your changes.");
+  assert.equal((await response.json()).todo, "Save building data in the bottom bar to keep your changes.");
 });
 
 test("large imported drafts retain valid completion context instead of cutting JSON mid-record", () => {
