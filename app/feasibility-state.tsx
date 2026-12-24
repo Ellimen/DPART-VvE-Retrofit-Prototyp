@@ -51,6 +51,7 @@ function useFeasibilityRecord() {
       const data = await response.json();
       if (!response.ok) throw Error(data.error ?? "Could not save feasibility data.");
       setRecord(data); resetDraft(data.data); setMessage(method === "PUT" ? "Feasibility data saved." : "Step status updated.");
+      return data as FeasibilityRecord;
     } catch (problem) { setError(problem instanceof Error ? problem.message : "Could not save feasibility data."); }
     finally { setSaving(false); }
   }
@@ -70,7 +71,7 @@ function useFeasibilityRecord() {
   }
   async function complete(step: StepId, done: boolean) {
     if (!record || saving || dirty || assessment.dirty) return;
-    await mutate("POST", { revision: record.revision, step, complete: done });
+    return await mutate("POST", { revision: record.revision, step, complete: done });
   }
   function discard() { setDraft(record?.data ?? null); setError(""); setMessage(""); }
   return { undo, redo, canUndo, canRedo, record, draft, setDraft, activeScenarioId, setActiveScenarioId, loading, saving, error, message, dirty, completed, reload, save, saveChatChanges, complete, discard };

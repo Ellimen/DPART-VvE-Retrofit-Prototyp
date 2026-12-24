@@ -33,3 +33,16 @@ export async function resetDemoFromBrowser(fetcher: typeof fetch, storage: Stora
     throw new Error("Saved demo data was deleted, but this browser's chats and settings could not be cleared. Allow browser storage and try Reset demo again.");
   }
 }
+
+// Remove only the deleted project’s browser records; keep shared appearance preferences.
+export function clearProjectBrowserData(storage: Storage, id: string, session?: Pick<Storage, "removeItem">) {
+  const chat = projectKey(id, chatStorageKey), prefix = "vve-project-" + id + ":";
+  const keys = Array.from({ length: storage.length }, (_, index) => storage.key(index));
+  for (const key of keys) if (key && (key.startsWith(prefix) || key === chat || key.startsWith(chat + "-step-") || key === projectKey(id, taskIntroductionStorageKey))) storage.removeItem(key);
+  session?.removeItem(projectKey(id, taskIntroductionSessionKey));
+}
+
+export function navigateAfterProjectDeletion(location: Pick<Location, "assign">) {
+  resetReload = true;
+  location.assign("/#dashboard");
+}

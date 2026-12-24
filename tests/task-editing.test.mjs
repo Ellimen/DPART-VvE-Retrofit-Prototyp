@@ -45,8 +45,8 @@ test("completed feasibility pages lock editable data while keeping reading, help
       assert.match(html, /class="secondary task-back" href="#workflow"/);
       assert.doesNotMatch(html, /class="breadcrumb"|class="step-navigation"|Previous ·|Next ·/);
       const status = html.match(/<div class="task-assistant-todo" data-complete="true"[\s\S]*?<div class="task-assistant-todo-text">([\s\S]*?)<\/div>/)?.[1];
-      assert.ok(status?.includes("Use Reopen this step only if you want to change this task"));
-      assert.equal((html.match(/Use Reopen/g) ?? []).length, 1);
+      assert.ok(status?.includes(index === 4 ? "Your decision brief is ready" : "Use Reopen this step only if you want to change this task"));
+      assert.equal((html.match(/Use Reopen/g) ?? []).length, index === 4 ? 0 : 1);
       assert.doesNotMatch(html, /task-readonly-note|No to-dos open for this step/);
       assert.doesNotMatch(html, /<details[^>]*\sopen(?:[=>\s])/);
       if (index === 1) {
@@ -61,7 +61,7 @@ test("completed feasibility pages lock editable data while keeping reading, help
         assert.doesNotMatch(help, /disabled/);
       }
       if (index === 4) {
-        const download = (html.match(/<button\b[^>]*>[\s\S]*?<\/button>/g) ?? []).find(button => button.endsWith("Download decision brief (Word)</button>"));
+        const download = (html.match(/<button\b[^>]*>[\s\S]*?<\/button>/g) ?? []).find(button => button.endsWith("Download decision brief (PDF / Word)</button>"));
         assert.ok(download);
         const decisionNav = html.match(/<nav class="scenario-sidebar" aria-label="Scenario decision sections">[\s\S]*?<\/nav>/)[0];
         assert.equal((decisionNav.match(/<button /g) ?? []).length, 4);
@@ -70,7 +70,7 @@ test("completed feasibility pages lock editable data while keeping reading, help
         const panels = [...html.matchAll(/<section id="decision-panel-([^"]+)"[^>]*>/g)];
         assert.equal(panels.length, 4);
         for (const [tag, id] of panels) assert.equal(tag.includes('hidden=""'), id !== "choice");
-        assert.equal((html.match(/Download decision brief \(Word\)<\/button>/g) ?? []).length, 1);
+        assert.equal((html.match(/Download decision brief \(PDF \/ Word\)<\/button>/g) ?? []).length, 2);
         assert.doesNotMatch(download, /disabled/);
       }
     }

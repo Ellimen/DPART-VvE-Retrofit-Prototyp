@@ -20,7 +20,6 @@ import { useProject } from "./project-context";
 import { TaskFooter, WorkflowHint } from "./task-timeline";
 import { energyLabelState } from "../lib/energy-label";
 import { Dialog, revealChat } from "./project-ui";
-import { DemoReset } from "./demo-reset";
 import { ThemeSettings } from "./theme-settings";
 import { InformationPreferences, type InformationPreferencesValue } from "./information-preferences";
 import { WorkspaceWelcome, WorkspaceTour } from "./workspace-onboarding";
@@ -58,7 +57,6 @@ export function Dashboard({ state, directory }: { state: ProjectState; directory
         active={{ id, name, buildingName: record?.building.name ?? "", city: record?.building.city ?? "",
           homes: record?.building.homes ?? null, componentCount: record?.components.length ?? 0,
           energyLabel: record ? energyLabelState(record).display : "", assessmentComplete, completed: state.completed }} />
-      <DemoReset name={name} />
     </section>
   );
 }

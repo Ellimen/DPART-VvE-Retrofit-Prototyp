@@ -15,7 +15,7 @@ import { useFeasibility } from "./feasibility-state";
 import { feasibilitySteps, type FeasibilityView, type ProjectState, type StepId } from "./prototype";
 import { feasibilityMissing, newScenario, technicalStatuses, costBases, type FeasibilityData, type RenovationScenario } from "../lib/feasibility-model";
 import { decisionBriefText } from "../lib/feasibility-brief";
-import { decisionWord, wordMime } from "../lib/decision-word";
+import { DecisionDownload, decisionDownloadEvent } from "./decision-download";
 import { ChatMarkdown } from "./chat-markdown";
 import { FeasibilityOverview } from "./feasibility-overview";
 import { firstChangedStep } from "../lib/feasibility-model";
@@ -99,20 +99,19 @@ export function Feasibility({ view, state, assistant, onAskField, projectName, i
     selectScenario(next?.id ?? "");
     requestAnimationFrame(() => document.getElementById(next ? "scenario-choice-" + next.id : "scenario-add")?.focus());
   }
-  function downloadBrief() {
-    if (!data || !building.record) return;
-    const bytes = decisionWord(building.record, data, projectName);
-    const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: wordMime }));
-    const name = (projectName || building.record.building.name).replace(/[^\p{L}\p{N}]+/gu, "-").slice(0, 80);
-    const link = document.createElement("a"); link.href = url; link.download = (name ? name + "-" : "") + "scenario-decision.docx"; link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  function downloadBrief() { window.dispatchEvent(new Event(decisionDownloadEvent)); }
+  async function toggleCompletion() {
+    if (!step || !store) return;
+    const result = await store.complete(step.id, !complete);
+    if (!complete && step.id === "2.1.5" && result?.completed.includes(step.id)) downloadBrief();
   }
   const finished = building.assessmentComplete && store?.completed.length === feasibilitySteps.length;
-  const download = <button type="button" className="primary" disabled={!building.record || !data || !choiceReady || !data.decisionReason.trim()} onClick={downloadBrief}><Icon name="arrowDown" />Download decision brief (Word)</button>;
+  const download = <button type="button" className="primary" disabled={!building.record || !data || !choiceReady || !data.decisionReason.trim()} onClick={downloadBrief} aria-haspopup="dialog"><Icon name="arrowDown" />Download decision brief (PDF / Word)</button>;
   return <section id={view} className="view phase-view" data-phase="2" aria-labelledby={view + "-title"}>
     <TaskHeading id={step?.id ?? "2.1"} title={step?.title ?? "Study feasibility"} titleId={view + "-title"} />
     {finished && !step && <div className="brief-download">{download}</div>}
     {assistant}
+    {(view === "feasibility-5" || !step) && <DecisionDownload building={building.record} data={data} projectName={projectName} ready={Boolean(building.record && data && choiceReady && data.decisionReason.trim())} completed={complete || Boolean(finished)} />}
     {step && <TaskIntroduction step={step.id} detailed={detailed} blocked={introductionBlocked || Boolean(store?.loading) || building.loading} />}
     {!building.assessmentComplete && <p className="example-output">Save and complete <a href="#assessment">1.3 Assess the building</a> before completing feasibility steps. You can already prepare your scenarios here.</p>}
     {store?.loading && <p role="status">Loading feasibility data…</p>}
@@ -153,7 +152,7 @@ export function Feasibility({ view, state, assistant, onAskField, projectName, i
       {step && <>
         <DraftEditControls dirty={store?.dirty} saving={store?.saving} loading={store?.loading} locked={complete} undo={store?.undo} redo={store?.redo} canUndo={store?.canUndo} canRedo={store?.canRedo} discard={store?.discard} />
         <button type="submit" form="feasibility-editor" className="primary action-save" data-slot="save" disabled={complete || !data || !store || store.loading || store.saving || !store.dirty} title={complete ? "Choose Reopen this step to edit this task." : store?.saving ? "Saving data." : !store?.dirty ? "There are no unsaved changes." : "Save feasibility data."}><Icon name="save" />Save feasibility data</button>
-        <button type="button" className={complete ? "primary action-danger" : "primary action-save"} data-slot="complete" disabled={!data || !store || store.loading || store.saving || store.dirty || building.dirty || !building.assessmentComplete || !complete && (!earlierDone || !!missing.length)} title={store?.dirty || building.dirty ? "Save or discard your edits first." : !building.assessmentComplete ? "Complete 1.3 first." : !complete && !earlierDone ? "Complete the earlier tasks first." : !complete && missing.length ? missing[0] : undefined} onClick={() => void store?.complete(step.id, !complete)}>{complete ? "Reopen this step" : "Complete " + step.id}</button>
+        <button type="button" className={complete ? "primary action-danger" : "primary action-save"} data-slot="complete" disabled={!data || !store || store.loading || store.saving || store.dirty || building.dirty || !building.assessmentComplete || !complete && (!earlierDone || !!missing.length)} title={store?.dirty || building.dirty ? "Save or discard your edits first." : !building.assessmentComplete ? "Complete 1.3 first." : !complete && !earlierDone ? "Complete the earlier tasks first." : !complete && missing.length ? missing[0] : undefined} onClick={() => void toggleCompletion()}>{complete ? "Reopen this step" : "Complete " + step.id}</button>
       </>}
     </TaskFooter>
   </section>;

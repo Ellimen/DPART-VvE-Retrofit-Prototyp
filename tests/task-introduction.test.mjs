@@ -42,6 +42,7 @@ test("each task introduction retains its accessible inline guide and a single Un
     assert.match(html,/Purpose and requirements of this step/);
     assert.match(html,/<dialog[^>]*aria-labelledby=/);
     assert.match(html,/>Understood<\/button>/);
+    for (const label of ["Purpose", "Goal", "How to do it", "Good to know"]) assert.equal((html.match(new RegExp("<dt><svg[^]*?<\\/svg>" + label + "<\\/dt>", "g")) ?? []).length, 2);
     assert.equal((html.match(/<button /g)??[]).length,1);
     assert.doesNotMatch(html,/show again for this task/);
     assert.doesNotMatch(html,/<dialog[^>]* open/);

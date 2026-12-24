@@ -12,6 +12,7 @@ import { useFeasibility } from "./feasibility-state";
 import { feasibilityTaskStatus, feasibilityMissing } from "../lib/feasibility-model";
 import { stepPrompts } from "../lib/step-prompts";
 import { PromptSuggestions } from "./prompt-suggestions";
+import { decisionDownloadEvent } from "./decision-download";
 
 export type StepQuestion = { id: string; text: string };
 export function TaskAssistantCard({ todo, busy, error, complete = false, stepId, disabled, onRefresh, children, conversation, settled = false, expanded = false, onToggleConversation, explanation, target, onOpen, next }: {
@@ -26,11 +27,12 @@ export function TaskAssistantCard({ todo, busy, error, complete = false, stepId,
     <div className="task-assistant-body">
       <div className="task-assistant-todo" data-complete={complete} role="status" aria-live="polite" aria-atomic="true">
         <div className="task-assistant-todo-heading"><strong>{complete ? "Step completed" : "Current to-do"}</strong>{!complete && !settled && <button className="quiet" type="button" disabled={busy || disabled} onClick={onRefresh} aria-label="Refresh next to-do">↻</button>}</div>
-        <div className="task-assistant-todo-text">{complete ? <span>{stepId ? "No further action is needed here. Use Reopen this step only if you want to change this task's data." : noOpenTasks}</span> : <span>{todo || (busy ? "Checking this step." : "Loading your current step.")}</span>}</div>
+        <div className="task-assistant-todo-text">{complete ? <span>{stepId === "2.1.5" ? "Your decision brief is ready. Download it as a PDF or Word document to share with the owners." : stepId ? "No further action is needed here. Use Reopen this step only if you want to change this task's data." : noOpenTasks}</span> : <span>{todo || (busy ? "Checking this step." : "Loading your current step.")}</span>}</div>
         {!complete && explanation && <p className="guidance-explanation">{explanation}</p>}
         {!complete && busy && <span className="muted guidance-update">Preparing a case-specific explanation…</span>}
         {!complete && error && <p className="form-error">{error} The required action above is still available. <button className="quiet" type="button" disabled={disabled} onClick={onRefresh}>Try again</button></p>}
         {!complete && target && onOpen && <button type="button" className="secondary task-target" onClick={onOpen}>{target.label}</button>}
+        {complete && stepId === "2.1.5" && <button type="button" className="primary task-target" aria-haspopup="dialog" onClick={() => window.dispatchEvent(new Event(decisionDownloadEvent))}><Icon name="arrowDown" />Download decision brief (PDF / Word)</button>}
         {complete && next && <a className="secondary task-target" href={next.href}>{next.label}</a>}
       </div>
       {children}<div className="step-chat-slot">{conversation}</div>

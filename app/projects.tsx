@@ -1,5 +1,6 @@
 "use client";
 
+import { clearProjectBrowserData, navigateAfterProjectDeletion } from "../lib/demo-browser";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { projectLink, type Project, type ProjectSummary } from "../lib/project";
 import { nextWorkspaceStep, taskLabels, type View } from "./prototype";
@@ -49,15 +50,14 @@ export function ProjectSwitcher({ directory, view, name }: { directory: Director
       const next = event.target.value;
       if (next !== id) window.location.assign(projectLink(next, view === "chat" || view === "dashboard" ? view : "workflow"));
     }}>
-      <option value={id}>{name}</option>
-      {directory.entries.filter(item => item.id !== id).map(item =>
-        <option value={item.id} disabled={"unavailable" in item} key={item.id}>{displayName(item)}</option>)}
+      {!directory.entries.some(item => item.id === id) && <option value={id}>{name}</option>}
+      {directory.entries.map(item => <option value={item.id} disabled={"unavailable" in item} key={item.id}>{item.id === id ? name : displayName(item)}</option>)}
     </select>
   </label>;
 }
 
 export function ProjectList({ active, directory, loading, loadError }: {
-  active: ProjectSummary; directory?: Directory; loading: boolean; loadError?: string;
+  active?: ProjectSummary; directory?: Directory; loading: boolean; loadError?: string;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [editing, setEditing] = useState<Project | null>(null);
@@ -87,7 +87,28 @@ export function ProjectList({ active, directory, loading, loadError }: {
     } catch (problem) { setError(problem instanceof Error ? problem.message : "Could not save your project."); }
     finally { setSaving(false); }
   }
-  const projects = [active, ...(directory?.entries ?? []).filter(entry => entry.id !== active.id)];
+
+  const deletion = useRef<HTMLDialogElement>(null);
+  const [deleting, setDeleting] = useState<Entry | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false), [deleteError, setDeleteError] = useState("");
+  function askDelete(entry: Entry) { setDeleting(entry); setDeleteError(""); deletion.current?.showModal(); }
+  async function removeProject() {
+    if (!deleting || deleteBusy) return;
+    setDeleteBusy(true); setDeleteError("");
+    try {
+      const response = await fetch("/api/projects", { method: "DELETE", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: deleting.id, confirmation: deleting.id }) });
+      const result = await response.json();
+      if (!response.ok || result.deleted !== deleting.id) throw Error(result.error || "Could not delete the project.");
+      try { clearProjectBrowserData(localStorage, deleting.id, sessionStorage); } catch { /* Project data is deleted even if browser storage is restricted. */ }
+      deletion.current?.close();
+      if (deleting.id === active?.id) navigateAfterProjectDeletion(window.location);
+      else directory?.refresh();
+    } catch (problem) { setDeleteError(problem instanceof Error ? problem.message : "Could not delete the project. Try again."); }
+    finally { setDeleteBusy(false); }
+  }
+
+  const projects = directory?.entries.length ? directory.entries.map(entry => entry.id === active?.id ? active : entry) : active ? [active] : [];
   return <>
     <div className="projects-heading">
       <h1 id="dashboard-title" tabIndex={-1}>Dashboard</h1>
@@ -95,9 +116,10 @@ export function ProjectList({ active, directory, loading, loadError }: {
     </div>
     {directory?.error && <p role="alert">Could not load the project list. <button className="quiet" type="button" onClick={directory.refresh}>Try again</button></p>}
     <div className="projects-grid">
+      {!projects.length && !directory?.error && <p>No projects yet. Choose New project to get started.</p>}
       {projects.map(entry => {
-        if ("unavailable" in entry) return <article className="dashboard-project" key={entry.id}><h2>{displayName(entry)}</h2><p role="alert">Project data unavailable.</p></article>;
-        const current = entry.id === active.id;
+        if ("unavailable" in entry) return <article className="dashboard-project" key={entry.id}><h2>{displayName(entry)}</h2><p role="alert">Project data unavailable.</p><button className="quiet action-danger" type="button" aria-haspopup="dialog" onClick={() => askDelete(entry)}><Icon name="trash" />Delete project</button></article>;
+        const current = entry.id === active?.id;
         const pending = current && loading;
         const next = nextWorkspaceStep(entry.assessmentComplete, entry.completed);
         const title = displayName(entry);
@@ -107,13 +129,12 @@ export function ProjectList({ active, directory, loading, loadError }: {
           <div className="project-hero">
             <div className="project-title-row">
               <p className="eyebrow">{current ? "Active project" : "Project"}</p>
-              <button type="button" className="quiet" disabled={saving} aria-label={"Rename " + title} onClick={() => open(entry)}>Rename</button>
+              <div className="project-card-tools"><button type="button" className="quiet" disabled={saving || deleteBusy} aria-label={"Rename " + title} onClick={() => open(entry)}>Rename</button><button type="button" className="quiet action-danger" disabled={saving || deleteBusy} aria-label={"Delete " + title} aria-haspopup="dialog" onClick={() => askDelete(entry)}><Icon name="trash" />Delete</button></div>
             </div>
             <h2 id={"project-" + entry.id}>{title}</h2>
             {location && <p className="muted">{location}</p>}
             <div className="project-actions">
               <a className="primary" href={link("workflow")}>Open project workflow <span aria-hidden="true">→</span></a>
-              <a className="secondary" href={link("chat")}><Icon name="chat" />VvE chat</a>
             </div>
           </div>
           <dl className="project-facts">
@@ -133,6 +154,18 @@ export function ProjectList({ active, directory, loading, loadError }: {
         </article>;
       })}
     </div>
+
+    <dialog ref={deletion} aria-labelledby="delete-project-title" aria-describedby="delete-project-description" onCancel={event => { if (deleteBusy) event.preventDefault(); }}>
+      <h2 id="delete-project-title">Delete “{deleting ? displayName(deleting) : ""}”?</h2>
+      <p id="delete-project-description">This permanently deletes this project's building information, scenarios, progress, uploaded files and saved AI knowledge. This cannot be undone.</p>
+      <p className="muted">Other projects are kept. This project's chats in this browser are also removed; chats stored in other browsers are separate.</p>
+      {deleteError && <p role="alert" className="form-error">{deleteError}</p>}
+      <div className="project-delete-actions">
+        <button type="button" className="secondary" disabled={deleteBusy} autoFocus onClick={() => deletion.current?.close()}>Cancel</button>
+        <button type="button" className="primary action-danger" disabled={deleteBusy} onClick={() => void removeProject()}><Icon name="trash" />{deleteBusy ? "Deleting…" : "Delete project"}</button>
+      </div>
+    </dialog>
+
     <Dialog id="project-editor" dialogRef={dialog} title={editing ? "Rename project" : "New project"}>
       <form className="project-form" onSubmit={submit}>
         <label>Project name<input autoFocus required maxLength={100} value={name} placeholder="e.g. Parkhof Bloei renovation" onChange={event => setName(event.target.value)} /></label>

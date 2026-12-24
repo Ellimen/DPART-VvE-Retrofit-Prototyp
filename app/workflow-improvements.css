@@ -467,3 +467,9 @@ details.summary-component > summary::-webkit-details-marker { display:none; }
 .building-overview-secondary dt .icon { width:17px; height:17px; flex:none; }
 .building-overview-secondary dd { margin:5px 0 0; font-weight:700; }
 @media(max-width:700px) { .building-overview-primary { grid-template-columns:minmax(0,1fr); } .building-overview-primary > div { padding:13px; } .building-overview-secondary { grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); } }
+
+.step-explanation dt { display:flex; align-items:center; gap:8px; }
+.decision-download-options { display:flex; gap:12px; flex-wrap:wrap; margin:24px 0; }
+#decision-download { width:min(660px,calc(100vw - 32px)); }
+.project-card-tools { display:flex; align-items:center; gap:14px; }
+.project-delete-actions { display:flex; justify-content:flex-end; gap:12px; margin-top:24px; }

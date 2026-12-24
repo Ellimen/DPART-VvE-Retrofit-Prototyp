@@ -9,7 +9,7 @@ import type { Assessment } from "../lib/assessment-model";
 const icons: IconName[] = ["note", "layers", "tool", "wallet", "check"];
 export function StepExplanation({ id }: { id: StepId | "1.3" }) {
   const guide = id === "1.3" ? assessmentGuide : feasibilityGuide[id];
-  return <dl className="step-explanation"><div><dt>Purpose</dt><dd>{guide.purpose}</dd></div><div><dt>Goal</dt><dd>{guide.goal}</dd></div><div><dt>How to do it</dt><dd>{guide.approach}</dd></div><div><dt>Good to know</dt><dd>{guide.consideration}</dd></div></dl>;
+  return <dl className="step-explanation"><div><dt><Icon name="note" />Purpose</dt><dd>{guide.purpose}</dd></div><div><dt><Icon name="target" />Goal</dt><dd>{guide.goal}</dd></div><div><dt><Icon name="check" />How to do it</dt><dd>{guide.approach}</dd></div><div><dt><Icon name="info" />Good to know</dt><dd>{guide.consideration}</dd></div></dl>;
 }
 export function FeasibilityOverview({ data, building, completed: savedCompleted, detailed, dirty, assessmentComplete }: { data: FeasibilityData; building: Assessment | null; completed: StepId[]; detailed: boolean; dirty: boolean; assessmentComplete: boolean }) {
   const completed = assessmentComplete ? savedCompleted : [];
