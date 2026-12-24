@@ -80,7 +80,7 @@
   display:grid; gap:6px; min-width:0; align-items:stretch; grid-template-rows:minmax(46px,auto);
 }
 .task-footer-links { grid-area:links; grid-template-areas:"workflow"; grid-template-columns:minmax(0,1fr); }
-.task-footer-actions { grid-area:actions; grid-template-areas:"save discard complete"; grid-template-columns:minmax(0,1.35fr) minmax(0,1fr) minmax(0,1fr); }
+.task-footer-actions { grid-area:actions; grid-template-areas:"discard save complete"; grid-template-columns:minmax(0,1fr) minmax(0,1.35fr) minmax(0,1fr); }
 .task-footer-timeline { grid-area:timeline; min-width:0; }
 .task-footer [data-slot="workflow"] { grid-area:workflow; }
 .task-footer [data-slot="save"] { grid-area:save; }

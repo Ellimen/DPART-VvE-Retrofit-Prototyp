@@ -160,7 +160,7 @@ test("all three footer regions and named action slots remain in place when contr
       assert.equal(html.includes('data-slot="complete"'), view !== "workflow");
     }
     const css = readFileSync(resolve("app/project-workspace.css"), "utf8");
-    for (const areas of ["links timeline actions", "workflow", "save discard complete", "previous current next"]) {
+    for (const areas of ["links timeline actions", "workflow", "discard save complete", "previous current next"]) {
       assert.ok(css.includes('grid-template-areas:"' + areas + '"'), areas + " retain fixed grid tracks");
     }
     assert.match(css, /\.workflow-substeps > li\.workflow-substep\.workflow-next\s*\{[^}]*border-color:var\(--workflow-current\)/);

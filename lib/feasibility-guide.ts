@@ -6,14 +6,14 @@ export const assessmentGuide: TaskGuide = {
   purpose: "Understand your building before deciding what to renovate.",
   goal: "One shared record of the building, its main components and its energy use.",
   approach: "Use the records you already have. Enter the building details, the assessment date, at least one component and an energy-use record with its period and scope. Save the information, then complete this task.",
-  consideration: "The assessment summary, sources, floor area, energy label and maintenance plan are optional. An inspection or energy adviser can help you understand the condition and possible improvements.",
+  consideration: "The assessment summary, sources, floor area, energy label and maintenance plan are optional. Focus on the information you think is relevant to the energy renovation. The record does not need to be 100% complete, and you can return to this step to add or update information later. An inspector or energy adviser can help you understand the condition and possible improvements.",
 };
 
 export const feasibilityGuide: Record<StepId, TaskGuide> = {
   "2.1.1": {
     purpose: "Check that the renovation study starts from the right building information.",
     goal: "A reviewed building summary, with missing or outdated information identified.",
-    approach: "Read the summary and compare it with the records you have. Correct information in 1.3 only when needed. When you have reviewed it, choose Go to review confirmation in the left navigation, select I have reviewed the building information below the summary, then save and complete this task.",
+    approach: "Read the summary and compare it with the records you have. Correct information in 1.3, the previous step, only when needed. When you have reviewed it, choose Go to review confirmation in the left navigation, select I have reviewed the building information below the summary, then save and complete this task.",
     consideration: "You are confirming that you reviewed the information. This does not replace a building inspection. Optional information may remain unknown; record important questions in Review notes.",
   },
   "2.1.2": {
