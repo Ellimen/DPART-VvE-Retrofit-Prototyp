@@ -27,7 +27,10 @@ export function taskTarget(view: string, building: Assessment | null, data?: Fea
   }
   if (view === "feasibility-4") {
     const row = data.scenarios.find(row => row.technicalStatus !== "Not feasible" && [row.costLow, row.costHigh, row.savingsLow, row.savingsHigh].some(value => value === null) && !row.estimateNote.trim());
-    return row ? { label: "Open " + (row.title || "scenario") + " → Estimates and unknowns", scenarioId: row.id, field: "Assumptions or why an estimate is unknown" } : quality;
+    if (row) return { label: "Open " + (row.title || "scenario") + " → Estimates and unknowns", scenarioId: row.id, field: "Assumptions or why an estimate is unknown" };
+    if (quality) return quality;
+    const review = data.scenarios.find(row => row.technicalStatus !== "Not feasible");
+    return review ? { label: "Review " + (review.title || "scenario") + " → Cost and energy estimates", scenarioId: review.id, field: "Investment basis" } : null;
   }
   if (view === "feasibility-5") {
     const ids = scenarioSelectionIds(data), valid = ids.length > 0 && ids.every(id => data.scenarios.some(row => row.id === id && row.technicalStatus !== "Not feasible"));

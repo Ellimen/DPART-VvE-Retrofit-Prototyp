@@ -1,4 +1,5 @@
 "use client";
+import { openFeasibilityTaskTarget } from "../lib/feasibility-navigation";
 import { scenarioDocumentHelp } from "../lib/scenario-documents";
 import { TaskIntroduction } from "./task-introduction";
 import { useRef, useState, useEffect, type ReactNode } from "react";
@@ -64,7 +65,11 @@ export function Feasibility({ view, state, assistant, onAskField, projectName, i
   const [decisionSection, setDecisionSection] = useState<DecisionSection>("choice");
   const activeScenarioId = store?.activeScenarioId || localScenarioId;
   function selectScenario(id: string) { setLocalScenarioId(id); store?.setActiveScenarioId?.(id); }
-  useEffect(() => { const navigate = (event: Event) => { const target = (event as CustomEvent).detail; if (!target || target.assessment) return; if (target.scenarioId) selectScenario(target.scenarioId); if (target.decision) setDecisionSection(target.decision); requestAnimationFrame(() => { const root = target.id ? document.getElementById(target.id) : document.querySelector<HTMLElement>(target.decision ? ".decision-workspace" : "#scenario-panel"); const field = Array.from(root?.querySelectorAll<HTMLElement>("[data-field]") ?? []).find(row => row.dataset.field === target.field); const control = field?.querySelector<HTMLElement>("input,select,textarea") ?? root; for (let parent = (field ?? root) as HTMLElement | null; parent; parent = parent.parentElement) if (parent instanceof HTMLDetailsElement) parent.open = true; control?.focus(); (field ?? root)?.scrollIntoView({ block: "center" }); }); }; window.addEventListener("open-task-target", navigate); return () => window.removeEventListener("open-task-target", navigate); }, [view]);
+  useEffect(() => {
+    const navigate = (event: Event) => openFeasibilityTaskTarget((event as CustomEvent).detail, { selectScenario, selectDecision: setDecisionSection });
+    window.addEventListener("open-task-target", navigate);
+    return () => window.removeEventListener("open-task-target", navigate);
+  }, [view]);
   const detailed = state.detail === "detailed";
   const { upcomingOnly, toggle: toggleUpcomingWork } = useUpcomingWorkFilter(detailed);
   const [showValidation, setShowValidation] = useState(false);

@@ -1,4 +1,5 @@
 import * as z from "zod";
+import { matchingEstimateSources } from "./estimate-notice.ts";
 import { feasibilityTextIssues } from "./text-quality.ts";
 import type { Assessment } from "./assessment-model.ts";
 import { feasibilitySteps, type StepId } from "../app/prototype.ts";
@@ -99,6 +100,13 @@ export function feasibilityTaskStatus(data: FeasibilityData, step: StepId, asses
   const index = feasibilitySteps.findIndex(item => item.id === step);
   const previous = feasibilitySteps.slice(0, index).find(item => !state.completed.includes(item.id));
   if (previous) return `Complete ${previous.id} first, then choose Complete ${step} in the bottom bar.`;
+  if (step === "2.1.4") {
+    const carriedForward = data.scenarios.some(row => row.technicalStatus !== "Not feasible" && matchingEstimateSources(row).some(entry => typeof entry.value === "number" && entry.acceptedInStep && ["2.1.1", "2.1.2", "2.1.3"].includes(entry.acceptedInStep)));
+    return (carriedForward
+      ? "Some figures were accepted in Mr VvE in an earlier step and carried forward into this comparison. "
+      : "The cost and energy information is already saved. ")
+      + "Review the investment basis, cost and energy estimates, sources and assumptions for each scenario you are comparing. Correct and save anything that needs changing, then choose Complete 2.1.4 in the bottom bar.";
+  }
   if (step === "2.1.5") return "The required information is saved. Before completing, review Benefits and remarks and the optional meeting questions. Add useful information or leave these fields blank when they are not relevant, then choose Complete 2.1.5.";
   return `Everything needed is saved. Choose Complete ${step} in the bottom bar to finish this task.`;
 }
