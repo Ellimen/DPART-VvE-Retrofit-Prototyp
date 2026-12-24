@@ -1,4 +1,5 @@
 "use client";
+import { selectedScenarios } from "../lib/feasibility-model";
 import { useProject } from "./project-context";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { draftTaskSummary, noOpenTasks, assessmentTaskStatus, overviewTaskStatus } from "../lib/task-context";
@@ -69,5 +70,5 @@ export function TaskAssistant({ view, state, paused, onTodo, onAsk, children, co
     }, dirty ? 1400 : 300);
     return () => { clearTimeout(timer); controller.abort(); };
   }, [key, payload, loading, waitingForStudy, mjopLoading, paused, contextual, refresh]);
-  return <TaskAssistantCard todo={todo} busy={contextual && busy} error={contextual ? error : ""} explanation={contextual && result?.key === key ? result.todo : ""} target={target} onOpen={() => window.dispatchEvent(new CustomEvent("open-task-target", { detail:target }))} next={next} complete={complete} stepId={view === "assessment" ? "1.3" : step?.id} settled={!contextual} disabled={paused || loading || waitingForStudy} onRefresh={() => setRefresh(value => value + 1)} conversation={conversation} expanded={expanded} onToggleConversation={onToggleConversation}>{children}{state.delivery === "auto" && onAsk && <PromptSuggestions prompts={stepPrompts(view, { assessmentComplete, completed:state.completed, hasPreferredScenario:Boolean(feasibility?.draft?.scenarios.some(row => row.id === feasibility.draft?.selectedScenarioId)) })} disabled={paused || loading || waitingForStudy} onAsk={onAsk} />}</TaskAssistantCard>;
+  return <TaskAssistantCard todo={todo} busy={contextual && busy} error={contextual ? error : ""} explanation={contextual && result?.key === key ? result.todo : ""} target={target} onOpen={() => window.dispatchEvent(new CustomEvent("open-task-target", { detail:target }))} next={next} complete={complete} stepId={view === "assessment" ? "1.3" : step?.id} settled={!contextual} disabled={paused || loading || waitingForStudy} onRefresh={() => setRefresh(value => value + 1)} conversation={conversation} expanded={expanded} onToggleConversation={onToggleConversation}>{children}{state.delivery === "auto" && onAsk && <PromptSuggestions prompts={stepPrompts(view, { assessmentComplete, completed:state.completed, hasPreferredScenario:Boolean(feasibility?.draft && selectedScenarios(feasibility.draft).length) })} disabled={paused || loading || waitingForStudy} onAsk={onAsk} />}</TaskAssistantCard>;
 }

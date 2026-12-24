@@ -387,4 +387,25 @@ a[href]:not(.primary,.secondary,.brand) { text-underline-offset:3px; }
 .task-footer-actions .draft-edit-controls .icon { width:13px; height:13px; }
 .task-footer-actions .draft-edit-controls button:focus-visible { outline:2px solid var(--focus,var(--accent)); outline-offset:-3px; position:relative; z-index:1; }
 .task-footer-actions .draft-edit-controls button:disabled { border-style:dashed; }
+
+.scenario-estimate-origin { padding:12px 14px; border:1px solid var(--control-line,#a6bcb5); border-left:4px solid var(--accent); border-radius:10px; background:var(--green); overflow-wrap:anywhere; }
+.scenario-estimate-origin p { margin:6px 0; }
+.scenario-estimate-origin details { margin-top:8px; }
+.scenario-estimate-origin summary { cursor:pointer; font-weight:700; text-decoration:underline; text-underline-offset:3px; }
+.scenario-estimate-origin ul { padding-left:20px; }
+.scenario-estimate-origin li + li { margin-top:12px; }
+.scenario-estimate-origin blockquote { margin:5px 0; padding:6px 10px; border-left:2px solid var(--control-line,#a6bcb5); white-space:pre-wrap; font-size:.9rem; }
+.estimate-source-note { white-space:pre-wrap; }
+.estimate-reference { font-size:.9rem; }
+.scenario-decision-choice { margin:0; padding:12px; border:1px solid var(--control-line,#a6bcb5); border-radius:10px; }
+.scenario-decision-choice legend { font-weight:700; padding:0 6px; }
+.scenario-decision-choice > p { margin:0 0 12px; }
+.scenario-decision-options { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr)); gap:10px; }
+.scenario-decision-option { display:flex; gap:10px; align-items:flex-start; border:1px solid var(--control-line,#a6bcb5); border-radius:8px; padding:12px; background:var(--paper); cursor:pointer; }
+.scenario-decision-option[data-selected] { border:2px solid var(--accent); padding:11px; background:var(--green); }
+.scenario-decision-option:has(input:disabled) { cursor:not-allowed; border-style:dashed; }
+.scenario-decision-option:focus-within { outline:2px solid var(--accent); outline-offset:2px; }
+.scenario-decision-option input { width:20px; height:20px; margin:1px 0 0; flex:none; accent-color:var(--accent); }
+.scenario-decision-option span { min-width:0; overflow-wrap:anywhere; }
+.scenario-decision-option small { display:block; margin-top:4px; }
 @media(max-width:600px) { .task-feedback { grid-template-columns:minmax(0,1fr); gap:0; } }

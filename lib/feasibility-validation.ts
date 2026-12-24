@@ -1,6 +1,6 @@
 import { feasibilityDataSchema, type FeasibilityData } from "./feasibility-model.ts";
 export type FeasibilityFieldError = { scenarioId?: string; field: string; label: string; message: string };
-const labels: Record<string,string> = { costLow:"Investment — low (EUR)", costHigh:"Investment — high (EUR)", savingsLow:"Annual energy benefit — low (kWh/year)", savingsHigh:"Annual energy benefit — high (kWh/year)", selectedScenarioId:"Preferred scenario", decisionReason:"Reason for the proposed choice" };
+const labels: Record<string,string> = { costLow:"Investment — low (EUR)", costHigh:"Investment — high (EUR)", savingsLow:"Annual energy benefit — low (kWh/year)", savingsHigh:"Annual energy benefit — high (kWh/year)", selectedScenarioId:"Scenarios to develop further", selectedScenarioIds:"Scenarios to develop further", decisionReason:"Reason for the proposed choice" };
 export function feasibilityFieldErrors(data: unknown): FeasibilityFieldError[] {
   const result = feasibilityDataSchema.safeParse(data);
   if (result.success) return [];

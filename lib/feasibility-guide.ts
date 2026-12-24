@@ -18,7 +18,7 @@ export const feasibilityGuide: Record<StepId, TaskGuide> = {
   },
   "2.1.2": {
     purpose: "Describe the renovation options you want to compare.",
-    goal: "At least one named scenario that clearly explains which work is included.",
+    goal: "Clearly described renovation options to compare for technical feasibility, indicative costs, energy effects and other benefits, so you can choose which option or options to develop further.",
     approach: "Create a scenario for each option. Give it a clear name and describe the measures, such as roof insulation together with solar panels. If you already have a document describing the scenarios, use Upload scenario document to attach it to Mr VvE and request draft scenarios for review. Linking components connects the options to their condition and planned maintenance in later checks. Add alternatives or a maintenance-only option if they help the comparison.",
     consideration: "An energy adviser can help combine measures that work well together. Detailed technical checks and estimates come in the following tasks.",
   },
@@ -36,8 +36,8 @@ export const feasibilityGuide: Record<StepId, TaskGuide> = {
   },
   "2.1.5": {
     purpose: "Prepare a clear proposal for the owners to discuss and vote on.",
-    goal: "A preferred scenario, a reason for choosing it and a decision brief with the remaining questions.",
-    approach: "Compare the options, select the scenario you recommend and explain why it suits the building. Add benefits and open questions, then review and download the decision brief to share with the owners.",
-    consideration: "The owners still need to vote on which scenario to develop further. Completing this task does not record that vote or approve construction.",
+    goal: "One or more scenarios proposed for further development, a reason for the choice and a decision brief with the remaining questions.",
+    approach: "Compare the options, select one or more scenarios you recommend and explain why they suit the building. Add benefits and open questions, then review and download the decision brief to share with the owners.",
+    consideration: "The owners still need to vote on which scenarios to develop further. Selecting several options does not combine them or add their budgets together. Completing this task does not record a vote or approve construction.",
   },
 };

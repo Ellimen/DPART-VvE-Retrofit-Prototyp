@@ -7,12 +7,19 @@ const id = z.string().min(1).max(100).regex(/^[\w-]+$/);
 const amount = z.number().finite().min(0).max(1e12).nullable();
 export const costBases = ["Additional investment", "Total investment", "Not specified"] as const;
 export const technicalStatuses = ["Not checked", "Feasible", "Needs specialist", "Not feasible"] as const;
+export const estimateFields = ["costLow", "costHigh", "savingsLow", "savingsHigh", "costBasis"] as const;
+const estimateProvenanceSchema = z.strictObject({
+  field: z.enum(estimateFields), value: z.union([z.number().finite(), z.string().max(100)]),
+  source: z.string().max(500), quote: z.string().max(900), origin: z.enum(["document", "message"]),
+  costBasis: z.enum(costBases).optional(), benefitType: z.enum(["Energy savings", "Energy generation"]).optional(),
+});
 export const scenarioSchema = z.strictObject({
   id, title: z.string().trim().max(200), measures: text, componentIds: z.array(id).max(100),
   technicalStatus: z.enum(technicalStatuses), technicalFinding: text, specialistCheck: text,
   benefitType: z.enum(["Energy savings", "Energy generation"]),
   costBasis: z.enum(costBases).default("Additional investment"), costLow: amount, costHigh: amount, savingsLow: amount, savingsHigh: amount, estimateNote: text, source: text,
   additionalBenefits: text.default(""), decisionRemarks: text.default(""),
+  estimateProvenance: z.array(estimateProvenanceSchema).max(10).default([]),
 }).superRefine((row, ctx) => {
   for (const [low, high] of [["costLow", "costHigh"], ["savingsLow", "savingsHigh"]] as const) {
     if (row[low] !== null && row[high] !== null && row[low]! > row[high]!) ctx.addIssue({ code: "custom", path: [high], message: "The high estimate must be at least the low estimate." });
@@ -23,19 +30,31 @@ export const feasibilityDataSchema = z.strictObject({
   reviewed: z.boolean(), reviewNotes: text, scenarios: z.array(scenarioSchema).max(20),
   // Retained for stored-record compatibility; no longer edited or required for completion.
   baselineScope: z.string().trim().max(500), baselineKwh: amount,
-  selectedScenarioId: z.string().max(100), decisionReason: text, decisionQuestions: text,
+  // The singular field keeps older saved records and pending chat proposals readable.
+  selectedScenarioId: z.string().max(100), selectedScenarioIds: z.array(id).max(20).optional(), decisionReason: text, decisionQuestions: text,
 }).superRefine((data, ctx) => {
   if (new Set(data.scenarios.map(row => row.id)).size !== data.scenarios.length) ctx.addIssue({ code: "custom", path: ["scenarios"], message: "Each scenario needs a unique ID." });
-  if (data.selectedScenarioId && !data.scenarios.some(row => row.id === data.selectedScenarioId)) ctx.addIssue({ code: "custom", path: ["selectedScenarioId"], message: "Choose an existing scenario." });
-});
+  const selected = scenarioSelectionIds(data);
+  if (new Set(selected).size !== selected.length) ctx.addIssue({ code: "custom", path: ["selectedScenarioIds"], message: "Choose each scenario once." });
+  if (selected.some(id => !data.scenarios.some(row => row.id === id))) ctx.addIssue({ code: "custom", path: [data.selectedScenarioIds ? "selectedScenarioIds" : "selectedScenarioId"], message: "Choose existing scenarios." });
+}).transform(data => ({ ...data, selectedScenarioId: scenarioSelectionIds(data)[0] ?? "" }));
 export type RenovationScenario = z.infer<typeof scenarioSchema>;
 export type FeasibilityData = z.infer<typeof feasibilityDataSchema>;
 export type FeasibilityRecord = { revision: number; buildingRevision: number; reviewedRevision: number | null; updatedAt: string; completed: StepId[]; data: FeasibilityData };
+export function scenarioSelectionIds(data: { selectedScenarioId: string; selectedScenarioIds?: string[] }): string[] {
+  return data.selectedScenarioIds ?? (data.selectedScenarioId ? [data.selectedScenarioId] : []);
+}
+export function scenarioSelectionPatch(ids: string[]) {
+  return { selectedScenarioIds: ids, selectedScenarioId: ids[0] ?? "" };
+}
+export function selectedScenarios(data: Pick<FeasibilityData, "scenarios" | "selectedScenarioId" | "selectedScenarioIds">) {
+  return scenarioSelectionIds(data).flatMap(id => data.scenarios.find(row => row.id === id) ?? []);
+}
 export function emptyFeasibility(): FeasibilityData {
   return { reviewed: false, reviewNotes: "", scenarios: [], baselineScope: "", baselineKwh: null, selectedScenarioId: "", decisionReason: "", decisionQuestions: "" };
 }
 export function newScenario(id: string): RenovationScenario {
-  return { id, title: "", measures: "", componentIds: [], technicalStatus: "Not checked", technicalFinding: "", specialistCheck: "", benefitType: "Energy savings", costBasis: "Additional investment", costLow: null, costHigh: null, savingsLow: null, savingsHigh: null, estimateNote: "", source: "", additionalBenefits: "", decisionRemarks: "" };
+  return { id, title: "", measures: "", componentIds: [], technicalStatus: "Not checked", technicalFinding: "", specialistCheck: "", benefitType: "Energy savings", costBasis: "Additional investment", costLow: null, costHigh: null, savingsLow: null, savingsHigh: null, estimateNote: "", source: "", additionalBenefits: "", decisionRemarks: "", estimateProvenance: [] };
 }
 export function feasibilityMissing(data: FeasibilityData, step: StepId, assessment?: Assessment): string[] {
   const rows = data.scenarios;
@@ -55,8 +74,10 @@ export function feasibilityMissing(data: FeasibilityData, step: StepId, assessme
     ...(!viable.length ? ["Keep at least one feasible scenario to compare, or revise the scenarios in 2.1.2."] : []),
     ...viable.flatMap(row => (row.costLow === null || row.costHigh === null || row.savingsLow === null || row.savingsHigh === null) && !row.estimateNote ? [`Add estimate ranges or explain what is still unknown for ${row.title}.`] : []),
   ];
-  const selected = viable.find(row => row.id === data.selectedScenarioId);
-  return [...(!selected ? ["Choose a scenario to work out further."] : []), ...(!data.decisionReason ? ["Explain the proposed choice for the owners meeting."] : [])];
+  const ids = scenarioSelectionIds(data);
+  return [...(!ids.length ? ["Choose one or more scenarios to develop further."] : []),
+    ...(ids.some(id => !viable.some(row => row.id === id)) ? ["Remove scenarios marked Not feasible from the proposed choice, or review their technical status."] : []),
+    ...(!data.decisionReason ? ["Explain the proposed choice for the owners meeting."] : [])];
 }
 export function feasibleCompleted(record: FeasibilityRecord | null, buildingRevision: number | undefined, assessmentComplete: boolean): StepId[] {
   return record && assessmentComplete && record.reviewedRevision === buildingRevision ? record.completed : [];
@@ -81,8 +102,8 @@ export function firstChangedStep(before: FeasibilityData, after: FeasibilityData
     [data.reviewed, data.reviewNotes],
     data.scenarios.map(({ id, title, measures, componentIds }) => ({ id, title, measures, componentIds })),
     data.scenarios.map(({ id, technicalStatus, technicalFinding, specialistCheck }) => ({ id, technicalStatus, technicalFinding, specialistCheck })),
-    [data.scenarios.map(({ id, benefitType, costBasis, costLow, costHigh, savingsLow, savingsHigh, estimateNote, source }) => ({ id, benefitType, costBasis, costLow, costHigh, savingsLow, savingsHigh, estimateNote, source }))],
-    [data.selectedScenarioId, data.decisionReason, data.decisionQuestions, data.scenarios.map(({ id, additionalBenefits, decisionRemarks }) => ({ id, additionalBenefits, decisionRemarks }))],
+    [data.scenarios.map(({ id, benefitType, costBasis, costLow, costHigh, savingsLow, savingsHigh, estimateNote, source, estimateProvenance }) => ({ id, benefitType, costBasis, costLow, costHigh, savingsLow, savingsHigh, estimateNote, source, estimateProvenance }))],
+    [scenarioSelectionIds(data), data.decisionReason, data.decisionQuestions, data.scenarios.map(({ id, additionalBenefits, decisionRemarks }) => ({ id, additionalBenefits, decisionRemarks }))],
   ];
   const old = segments(before), next = segments(after);
   const index = old.findIndex((value, i) => JSON.stringify(value) !== JSON.stringify(next[i]));
@@ -90,11 +111,13 @@ export function firstChangedStep(before: FeasibilityData, after: FeasibilityData
 }
 /** Valid, bounded context for chat; no invented estimates or sliced JSON. */
 export function feasibilityContext(data: FeasibilityData) {
-  const preferred = data.scenarios.find(row => row.id === data.selectedScenarioId);
-  const ordered = preferred ? [preferred, ...data.scenarios.filter(row => row.id !== preferred.id)] : data.scenarios;
+  const selected = selectedScenarios(data), preferred = selected[0], ids = scenarioSelectionIds(data);
+  const ordered = [...selected, ...data.scenarios.filter(row => !ids.includes(row.id))];
   const result = { reviewed: data.reviewed, reviewNotes: data.reviewNotes.slice(0, 250),
-    scenarioCount: data.scenarios.length, preferredScenario: preferred?.title.slice(0, 100) ?? null, scenarios: ordered.slice(0, 8).map(row => ({ ...row, title: row.title.slice(0, 100), componentIds: row.componentIds.slice(0, 4), measures: row.measures.slice(0, 120), technicalFinding: row.technicalFinding.slice(0, 100), specialistCheck: row.specialistCheck.slice(0, 100), estimateNote: row.estimateNote.slice(0, 100), source: row.source.slice(0, 80), additionalBenefits: (row.additionalBenefits ?? "").slice(0, 120), decisionRemarks: (row.decisionRemarks ?? "").slice(0, 120) })),
-    selectedScenarioId: data.selectedScenarioId, decisionReason: data.decisionReason.slice(0, 400), decisionQuestions: data.decisionQuestions.slice(0, 200) };
-  while (JSON.stringify(result).length > 3000 && result.scenarios.length) result.scenarios.pop();
+    scenarioCount: data.scenarios.length, preferredScenario: preferred?.title.slice(0, 100) ?? null, preferredScenarios: selected.map(row => row.title.slice(0, 100)), scenarios: ordered.slice(0, 8).map(({ estimateProvenance, ...row }) => ({ ...row, title: row.title.slice(0, 100), componentIds: row.componentIds.slice(0, 4), measures: row.measures.slice(0, 120), technicalFinding: row.technicalFinding.slice(0, 100), specialistCheck: row.specialistCheck.slice(0, 100), estimateNote: row.estimateNote.slice(0, 100), source: row.source.slice(0, 80), additionalBenefits: (row.additionalBenefits ?? "").slice(0, 120), decisionRemarks: (row.decisionRemarks ?? "").slice(0, 120) })),
+    selectedScenarioId: ids[0] ?? "", selectedScenarioIds: ids, decisionReason: data.decisionReason.slice(0, 400), decisionQuestions: data.decisionQuestions.slice(0, 200) };
+  // Keep the usual 3 KB budget; a large selection must retain all chosen names/IDs.
+  const limit = Math.max(3000, JSON.stringify({ ...result, scenarios: [] }).length);
+  while (JSON.stringify(result).length > limit && result.scenarios.length) result.scenarios.pop();
   return result;
 }

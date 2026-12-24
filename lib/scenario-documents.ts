@@ -2,10 +2,10 @@ type ScenarioDocumentHelp = { title: string; instruction: string; button: string
 const help: Record<string, ScenarioDocumentHelp> = {
   "feasibility-2": {
     title: "Already have a document describing your scenarios?",
-    instruction: "Ask it to draft the scenarios from the document, then review the proposed fields and choose Save selected changes.",
+    instruction: "Ask it to draft the scenarios from the document, then review the proposed fields and choose Save selected changes. Any cost or energy figures you accept are carried forward to the cost comparison in 2.1.4, with their source information.",
     button: "Upload scenario document",
     reopen: "Choose Reopen this step to add or change scenarios.",
-    prompt: "Create scenarios for this building using the attached document. Prepare scenario names, measures and scope as field changes for review. Leave unsupported information unknown and limit the draft to those scenario fields.",
+    prompt: "Create scenarios for this building using the attached document. Prepare scenario names, measures and scope as field changes for review. Also include any explicitly documented investment ranges, investment basis, annual energy figures in kWh and estimate assumptions with their source passages, so I can review them in the cost comparison later. Leave unsupported information unknown. Do not select preferred scenarios or change other study fields.",
   },
   "feasibility-3": {
     title: "Already have a technical report for your scenarios?",

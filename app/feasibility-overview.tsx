@@ -3,7 +3,7 @@ import { Icon, type IconName } from "./icons";
 import { FlowArrow } from "./workflow-visuals";
 import { feasibilitySteps, taskLabels, type StepId } from "./prototype";
 import { feasibilityGuide, assessmentGuide } from "../lib/feasibility-guide";
-import { feasibilityMissing, type FeasibilityData } from "../lib/feasibility-model";
+import { feasibilityMissing, selectedScenarios, type FeasibilityData } from "../lib/feasibility-model";
 import type { Assessment } from "../lib/assessment-model";
 
 const icons: IconName[] = ["note", "layers", "tool", "wallet", "check"];
@@ -13,14 +13,14 @@ export function StepExplanation({ id }: { id: StepId | "1.3" }) {
 }
 export function FeasibilityOverview({ data, building, completed: savedCompleted, detailed, dirty, assessmentComplete }: { data: FeasibilityData; building: Assessment | null; completed: StepId[]; detailed: boolean; dirty: boolean; assessmentComplete: boolean }) {
   const completed = assessmentComplete ? savedCompleted : [];
-  const preferred = data.scenarios.find(row => row.id === data.selectedScenarioId);
+  const preferred = selectedScenarios(data);
   const next = assessmentComplete ? feasibilitySteps.find(item => !completed.includes(item.id)) : undefined;
   const outputs = [
     `${building?.components.length ?? 0} components · ${building?.maintenance.length ?? 0} maintenance items`,
     `${data.scenarios.length} scenarios defined`,
     `${data.scenarios.filter(row => row.technicalStatus !== "Not checked" && row.technicalFinding).length} / ${data.scenarios.length} scenarios screened`,
     `${data.scenarios.filter(row => row.costLow !== null && row.costHigh !== null).length} / ${data.scenarios.length} investment ranges recorded`,
-    preferred ? `Preferred: ${preferred.title}` : "No preferred scenario selected",
+    preferred.length ? `Proposed: ${preferred.map(row => row.title).join(", ")}` : "No scenarios proposed yet",
   ];
   return <div className="feasibility-dashboard">
     <section className="card feasibility-progress"><div className="feasibility-progress-heading"><div><p className="eyebrow">YOUR FEASIBILITY STUDY</p><h2>{!assessmentComplete ? "Complete the building assessment first" : completed.length === 5 && !dirty ? "Ready for the scenario decision" : "Build your renovation comparison"}</h2><p className="muted">{building?.building.name || "Your building"}</p></div><a className="primary" href={"#" + (!assessmentComplete ? "assessment" : next?.view ?? "feasibility-5")}>{!assessmentComplete ? "Return to 1.3" : next ? "Continue with " + next.id : "Review decision brief"}<span aria-hidden="true"> →</span></a></div>

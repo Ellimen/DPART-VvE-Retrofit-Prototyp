@@ -1,5 +1,5 @@
 import type { Assessment } from "./assessment-model.ts";
-import type { FeasibilityData } from "./feasibility-model.ts";
+import { selectedScenarios, type FeasibilityData } from "./feasibility-model.ts";
 const number = (value: number | null) => value === null ? "Not estimated" : new Intl.NumberFormat("en-GB", { maximumFractionDigits: 2 }).format(value);
 function range(low: number | null, high: number | null, unit: string) {
   if (low === null && high === null) return "Not estimated";
@@ -16,13 +16,13 @@ const paragraph = (text: string, label?: string): BriefBlock => ({ kind: "text",
 const section = (text: string): BriefBlock => ({ kind: "section", text });
 
 export function decisionBriefBlocks(building: Assessment, data: FeasibilityData): BriefBlock[] {
-  const selected = data.scenarios.find(row => row.id === data.selectedScenarioId);
+  const selected = selectedScenarios(data);
   return [
     { kind: "title", text: `Scenario decision brief — ${building.building.name || "Building name not recorded"}` },
     section("Purpose and current stage"),
-    paragraph("Help the owners understand the renovation scenarios and decide whether an option should be developed further.", "Purpose:"),
+    paragraph("Help the owners understand the renovation scenarios and decide which option or options should be developed further.", "Purpose:"),
     paragraph("Phase 2 - In-depth, step 2.1.5 Prepare the scenario decision. This is the end of the preliminary feasibility study (2.1), before the owners vote on which renovation scenario to develop further.", "Current stage:"),
-    paragraph("At the next owners meeting, the owners vote on a scenario for further development. They can choose a proposed scenario, ask for changes or more information, or decide not to proceed with any scenario.", "Next step:"),
+    paragraph("At the next owners meeting, the owners vote on one or more scenarios for further development. They can choose proposed scenarios, ask for changes or more information, or decide not to proceed with any scenario.", "Next step:"),
     paragraph("This is a scenario draft, not a final renovation plan. The construction start date and duration, detailed specifications, exact project costs, funding and the cost for each owner have not been fixed at this stage. These are worked out in later planning steps if the project continues. The investment figures below are preliminary estimates."),
     paragraph("No vote or approval of renovation work is recorded by this brief. Choosing a scenario for further study does not by itself approve construction."),
     section("Building"),
@@ -44,7 +44,7 @@ export function decisionBriefBlocks(building: Assessment, data: FeasibilityData)
       ...(row.additionalBenefits?.trim() ? [paragraph(row.additionalBenefits.trim(), "Additional benefits:")] : []),
       ...(row.decisionRemarks?.trim() ? [paragraph(row.decisionRemarks.trim(), "Additional remarks:")] : []),
     ]),
-    section("Proposed choice"), paragraph(selected?.title || "No preferred scenario selected."), paragraph(data.decisionReason || "Reason not recorded."),
+    section("Proposed choice"), ...(selected.length ? selected.map(row => paragraph(row.title || "Unnamed scenario")) : [paragraph("No scenarios selected for further development.")]), ...(selected.length > 1 ? [paragraph("These options are proposed for further development. Their budgets remain separate and have not been added together.")] : []), paragraph(data.decisionReason || "Reason not recorded."),
     section("Questions for the owners meeting"), paragraph(data.decisionQuestions || "None recorded."),
   ];
 }

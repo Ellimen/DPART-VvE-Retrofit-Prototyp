@@ -92,7 +92,7 @@ test("guidance is scoped to the current step and knows the remembered MJOP answe
   assert.match(todos[2], /Save and complete 1.3/);
   assert.match(todos[3], /technical status and finding/);
   assert.match(todos[4], /estimate ranges.*Scenario a/);
-  assert.match(todos[5], /Choose a scenario/);
+  assert.match(todos[5], /Choose one or more scenarios/);
   assert.match(calls[0].messages[0].content, /If mjopAvailability is no or later, do not remind/);
   assert.match(calls[0].messages[0].content, /All sources are optional/);
 });

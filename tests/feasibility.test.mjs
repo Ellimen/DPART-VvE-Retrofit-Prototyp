@@ -95,7 +95,7 @@ test("sources are optional, unknown estimates are explained and a technically re
   data.scenarios[0].estimateNote = "Awaiting an indicative quote and energy assessment.";
   assert.deepEqual(feasibilityMissing(data, "2.1.4"), []);
   data.scenarios[1].technicalStatus = "Not feasible";
-  assert.match(feasibilityMissing(data, "2.1.5")[0], /Choose a scenario/);
+  assert.match(feasibilityMissing(data, "2.1.5")[0], /Remove scenarios marked Not feasible/);
   data.selectedScenarioId = "option-0";
   assert.deepEqual(feasibilityMissing(data, "2.1.5"), []);
   data.scenarios[0].specialistCheck = "";
