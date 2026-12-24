@@ -46,14 +46,17 @@ function useBuildingRecord() {
     finally { setMjopSaving(false); }
   }
   const dirty = Boolean(draft && record && JSON.stringify(draft) !== JSON.stringify(record));
+  const dirtyRef = useRef(false);
+  dirtyRef.current = dirty;
 
-  const reload = useCallback(async () => {
+  const reload = useCallback(async (discardDraft = true) => {
     setLoading(true);
     setError("");
     try {
       const response = await project.request("/api/assessment", { cache: "no-store" });
       if (!response.ok) throw new Error("Could not load the building record.");
       const data: Assessment = await response.json();
+      if (!discardDraft && dirtyRef.current) return;
       setRecord(data);
       resetDraft(data);
     } catch (error) { setError(error instanceof Error ? error.message : "Could not load the building record."); }

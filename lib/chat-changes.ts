@@ -11,7 +11,7 @@ import { energyLabels, energyLabelState } from "./energy-label.ts";
 import { statedEnergyLabel } from "./chat-energy-label.ts";
 import { statedComponentCondition } from "./chat-component-condition.ts";
 import { parseOllamaJson, thinkingOptions, type ThinkingModel } from "./ollama-response.ts";
-import { feasibilityChangeReview, isFeasibilityChangeId, saveFeasibilityChanges } from "./feasibility-changes.ts";
+import { feasibilityChangeReview, isFeasibilityChangeId, saveFeasibilityChanges, refreshFeasibilityChanges } from "./feasibility-changes.ts";
 
 const fields = {
   building: ["name", "city", "address", "constructionYear", "homes", "floorAreaM2", "heritageStatus", "assessmentDate", "summary", "maintenancePlan", "energyAdvice"],
@@ -183,6 +183,26 @@ function getStored(id: string): Stored {
     return stored;
   } finally { db.close(); }
 }
+
+function refreshBuildingChanges(id: string): BuildingChangeReview {
+  const stored = getStored(id), draft = currentAssessment(), nextId = "change-" + randomUUID();
+  if (stored.review.status === "saved") throw new RevisionConflict("These changes were already saved.");
+  const changes = stored.operations.map((op, index) => {
+    const previous = stored.review.changes[index];
+    const value = op.action === "set" ? target(draft, op)[op.field] : null;
+    const before = op.action === "add" ? "New entry" : op.field === "componentId" ? value ? draft.components.find(row => row.id === value)?.name ?? "Unknown component" : "Whole building" : display(value);
+    apply(draft, op, previous.source + " — " + previous.quote, index, nextId);
+    return { ...previous, before, ...(previous.rating ? { rating: { ...previous.rating, before: value as string | number | null } as RatingComparison } : {}) };
+  });
+  parseAssessment(draft);
+  const review: BuildingChangeReview = { ...stored.review, id: nextId, revision: draft.building.revision, changes,
+    refreshNotice: "The current values have been updated from your saved data. The proposal and its evidence are unchanged and were prepared from the earlier information. Review the comparison again before saving." };
+  const knowledge = openKnowledge();
+  try { knowledge.put(nextId, "Updated building change preview", JSON.stringify({ ...stored, review }), "change"); }
+  finally { knowledge.close(); }
+  return review;
+}
+
 const headers = { "Cache-Control": "no-store" };
 export async function GET(request: Request) {
   try { const id = new URL(request.url).searchParams.get("id") ?? ""; return Response.json(isFeasibilityChangeId(id) ? feasibilityChangeReview(id) : getStored(id).review, { headers }); }
@@ -192,12 +212,18 @@ export async function POST(request: Request) {
   if (request.headers.get("sec-fetch-site") === "cross-site") return Response.json({ error: "Save changes from this workspace." }, { status: 403, headers });
   try {
     const body = await readChatBody(request, 16000, request.signal);
-    const input = z.strictObject({ id: z.string().regex(/^(?:study-)?change-[a-f0-9-]{36}$/), selected: z.array(z.number().int().min(0).max(99)).min(1).max(100) }).parse(JSON.parse(body.toString("utf8")));
+    const raw = JSON.parse(body.toString("utf8"));
+    if (raw?.action === "refresh") {
+      const input = z.strictObject({ id: z.string().regex(/^(?:study-)?change-[a-f0-9-]{36}$/), action: z.literal("refresh") }).parse(raw);
+      request.signal.throwIfAborted();
+      return Response.json(isFeasibilityChangeId(input.id) ? refreshFeasibilityChanges(input.id) : refreshBuildingChanges(input.id), { headers });
+    }
+    const input = z.strictObject({ id: z.string().regex(/^(?:study-)?change-[a-f0-9-]{36}$/), selected: z.array(z.number().int().min(0).max(99)).min(1).max(100) }).parse(raw);
     if (isFeasibilityChangeId(input.id)) { request.signal.throwIfAborted(); return Response.json(saveFeasibilityChanges(input.id, input.selected), { headers }); }
     const stored = getStored(input.id);
     if (stored.review.status === "saved") throw new RevisionConflict("These changes were already saved.");
     const current = currentAssessment();
-    if (current.building.revision !== stored.review.revision) throw new RevisionConflict("Building data changed after this preview. Ask Mr VvE for a new preview before saving.");
+    if (current.building.revision !== stored.review.revision) throw new RevisionConflict("Building data changed after this preview. Update the preview with your saved data, then review it again.");
     const selected = [...new Set(input.selected)];
     if (selected.some(i => !stored.operations[i])) throw new ValidationError("Invalid change selection.");
     for (const i of selected) { const c = stored.review.changes[i]; apply(current, stored.operations[i], c.source + " — " + c.quote, i, input.id); }

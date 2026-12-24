@@ -409,3 +409,5 @@ a[href]:not(.primary,.secondary,.brand) { text-underline-offset:3px; }
 .scenario-decision-option span { min-width:0; overflow-wrap:anywhere; }
 .scenario-decision-option small { display:block; margin-top:4px; }
 @media(max-width:600px) { .task-feedback { grid-template-columns:minmax(0,1fr); gap:0; } }
+
+.estimate-origin-understood { margin-top:12px; }

@@ -283,7 +283,7 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
                   {source.url && /^https?:\/\//i.test(source.url) ? <a href={source.url} target="_blank" rel="noopener noreferrer">{source.title}</a> : source.title}
                 </li>)}</ul>
               </details> : null}
-              {message.role === "assistant" && message.changeId && <ChatChanges id={message.changeId} busy={busy || reading} detail={detail} />}
+              {message.role === "assistant" && message.changeId && <ChatChanges id={message.changeId} busy={busy || reading} detail={detail} onReplacement={changeId => updateAnswer(currentThread.id, message.id, current => ({ ...current, changeId }))} />}
               {message.status === "stopped" && <small>Response stopped</small>}
               {message.status === "error" && <small>Response incomplete</small>}
             </div>

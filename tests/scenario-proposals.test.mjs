@@ -113,6 +113,7 @@ test("document estimates accepted while creating a scenario retain exact field s
   assert.equal(row.costLow, 20000); assert.equal(row.costBasis, "Total investment");
   assert.equal(row.estimateProvenance.find(entry => entry.field === "costLow").quote, quote);
   assert.equal(row.estimateProvenance.find(entry => entry.field === "costLow").source, "Scenario ideas.pdf");
+  assert.equal(row.estimateProvenance.find(entry => entry.field === "costLow").acceptedInStep, "2.1.2");
     assert.equal(row.estimateProvenance.find(entry => entry.field === "costLow").costBasis, "Total investment");
   assert.deepEqual(read().data.scenarios[0].estimateProvenance, row.estimateProvenance);
   const modules = uiModules();

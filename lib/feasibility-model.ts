@@ -12,6 +12,7 @@ const estimateProvenanceSchema = z.strictObject({
   field: z.enum(estimateFields), value: z.union([z.number().finite(), z.string().max(100)]),
   source: z.string().max(500), quote: z.string().max(900), origin: z.enum(["document", "message"]),
   costBasis: z.enum(costBases).optional(), benefitType: z.enum(["Energy savings", "Energy generation"]).optional(),
+  acceptedInStep: z.enum(["2.1.1", "2.1.2", "2.1.3", "2.1.4", "2.1.5"]).optional(),
 });
 export const scenarioSchema = z.strictObject({
   id, title: z.string().trim().max(200), measures: text, componentIds: z.array(id).max(100),

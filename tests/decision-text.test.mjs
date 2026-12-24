@@ -105,8 +105,10 @@ test("unresolved prose directions are rewritten through a corrected proposal, wi
   assert.equal(savedStudy().data.decisionQuestions, "");
 });
 
-test("both decision drafting buttons ask for self-contained owner text with separate supporting evidence", () => {
+test("decision drafting buttons name one target field without exposing shared system instructions", () => {
   const prompts = stepPrompts("feasibility-5", { assessmentComplete: true, completed: [], hasPreferredScenario: true });
   assert.deepEqual(prompts.map(item => item.label), ["Draft the reason", "Draft meeting questions"]);
-  for (const item of prompts) { assert.match(item.prompt, /stand-alone text for VvE members/); assert.match(item.prompt, /separate source\/evidence metadata/); assert.match(item.prompt, /maintenance years naturally/); }
+  assert.match(prompts[0].prompt, /only the Reason for the proposed choice field/);
+  assert.match(prompts[1].prompt, /only the Questions for the owners meeting \(optional\) field/);
+  for (const item of prompts) { assert.match(item.prompt, /self-contained for the owners/); assert.doesNotMatch(item.prompt, /decisionReason|decisionQuestions|source\/evidence metadata/); }
 });
