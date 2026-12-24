@@ -2,7 +2,7 @@
 import { MoreInformation } from "./more-information";
 import { useRef, useState, useEffect, type ReactNode } from "react";
 import { Icon } from "./icons";
-import { TaskFeedback } from "./task-feedback";
+import { TaskFeedback, DraftEditControls } from "./task-feedback";
 import { TaskHeading } from "./task-heading";
 import { feasibilityFieldErrors } from "../lib/feasibility-validation";
 import { TaskFooter } from "./task-timeline";
@@ -138,10 +138,10 @@ export function Feasibility({ view, state, assistant, onAskField, projectName }:
       </form></TaskEditScope>
       </>}
     </div></div>}
-    <TaskFooter view={view} assessmentComplete={building.assessmentComplete} completed={store?.completed ?? state.completed} feedback={step && <TaskFeedback dirty={store?.dirty} saving={store?.saving} loading={store?.loading} error={store?.error} undo={store?.undo} redo={store?.redo} canUndo={store?.canUndo} canRedo={store?.canRedo} locked={complete} hint={store?.dirty || building.dirty ? "Complete is unavailable until you save or discard your changes." : !building.assessmentComplete ? "Complete is unavailable: finish 1.3 first." : !earlierDone ? "Complete is unavailable: finish the earlier tasks first." : !complete && missing.length ? "Complete is unavailable: " + missing[0] : ""} />}>
+    <TaskFooter view={view} assessmentComplete={building.assessmentComplete} completed={store?.completed ?? state.completed} feedback={step && <TaskFeedback dirty={store?.dirty} saving={store?.saving} loading={store?.loading} error={store?.error} hint={store?.dirty || building.dirty ? "Complete is unavailable until you save or discard your changes." : !building.assessmentComplete ? "Complete is unavailable: finish 1.3 first." : !earlierDone ? "Complete is unavailable: finish the earlier tasks first." : !complete && missing.length ? "Complete is unavailable: " + missing[0] : ""} />}>
       {step && <>
         <button type="submit" form="feasibility-editor" className="primary action-save" data-slot="save" disabled={complete || !data || !store || store.loading || store.saving || !store.dirty} title={complete ? "Reopen the completed step to edit it." : store?.saving ? "Saving data." : !store?.dirty ? "There are no unsaved changes." : "Save feasibility data."}><Icon name="save" />Save feasibility data</button>
-        <button className="secondary action-danger" data-slot="discard" type="button" disabled={!store?.dirty || store.loading || store.saving} onClick={() => store?.discard()} title={store?.dirty ? "Discard unsaved feasibility edits." : "There are no unsaved changes."}>Discard edits</button>
+        <DraftEditControls dirty={store?.dirty} saving={store?.saving} loading={store?.loading} locked={complete} undo={store?.undo} redo={store?.redo} canUndo={store?.canUndo} canRedo={store?.canRedo} discard={store?.discard} />
         <button type="button" className={complete ? "primary action-danger" : "primary action-save"} data-slot="complete" disabled={!data || !store || store.loading || store.saving || store.dirty || building.dirty || !building.assessmentComplete || !complete && (!earlierDone || !!missing.length)} title={store?.dirty || building.dirty ? "Save or discard your edits first." : !building.assessmentComplete ? "Complete 1.3 first." : !complete && !earlierDone ? "Complete the earlier tasks first." : !complete && missing.length ? missing[0] : undefined} onClick={() => void store?.complete(step.id, !complete)}>{complete ? "Reopen " : "Complete "}{step.id}</button>
       </>}
     </TaskFooter>

@@ -14,7 +14,9 @@ import { HeritageStatusField } from "./heritage-status-field";
 import { MjopIntake } from "./mjop-intake";
 import { MjopImport } from "./mjop-import";
 import { Icon, sectionIcons, buildingGroupIcons, type IconName } from "./icons";
-import { TaskFeedback } from "./task-feedback";
+import { MoreInformation } from "./more-information";
+import { StepExplanation } from "./feasibility-overview";
+import { TaskFeedback, DraftEditControls } from "./task-feedback";
 import { TaskHeading } from "./task-heading";
 import { TaskFooter } from "./task-timeline";
 import type { StepId } from "./prototype";
@@ -191,6 +193,7 @@ export function BuildingAssessment({ completed = [], detail = "compact", assista
     <section id="assessment" className="view phase-view" data-phase="1" aria-labelledby="assessment-title">
       <TaskHeading assessment id="1.3" title="Assess the building" titleId="assessment-title" />
       {typeof assistant === "function" ? assistant(<AssessmentCompletion checks={checks} complete={assessmentComplete} dirty={dirty} saving={saving} onOpen={openCheck} />) : <>{assistant}<AssessmentCompletion checks={checks} complete={assessmentComplete} dirty={dirty} saving={saving} onOpen={openCheck} /></>}
+      <MoreInformation title="Purpose and requirements of this step" preload={detailed}><StepExplanation id="1.3" /></MoreInformation>
       {draft && !loading && !assessmentComplete && <MjopIntake />}
       {loading && <p role="status">Loading building data…</p>}
       {error && <div className="card form-error" role="alert"><p>{error}</p><button className={draft ? "secondary action-danger" : "secondary"} type="button" onClick={() => void reload()}>{draft ? "Reload saved record and discard edits" : "Try loading again"}</button></div>}
@@ -226,7 +229,7 @@ export function BuildingAssessment({ completed = [], detail = "compact", assista
                 <OptionalFields title="Assessment source (optional)">
                 <Text label="Assessment source" value={b.assessmentSource} onChange={(assessmentSource) => updateBuilding({ assessmentSource })} />
                 </OptionalFields>
-                <div className="field-wide"><Text label="Assessment summary" multiline value={b.summary} onChange={(summary) => updateBuilding({ summary })} /></div>
+                <div className="field-wide"><Text label="Assessment summary (optional)" multiline value={b.summary} onChange={(summary) => updateBuilding({ summary })} /></div>
               </div></details>
               {!!buildingEvidence.length && <details className="building-group building-evidence"><summary><Icon name="note" /><span>Building sources (optional)</span><Icon name="chevron" /></summary>
                 <div className="reading-body"><RecordList rows={buildingEvidence} detailed={detailed} label="Building sources" describe={r => r.text}>{r => <p key={r.id}><strong>{r.text}</strong><br />{r.source}</p>}</RecordList></div>
@@ -309,9 +312,9 @@ export function BuildingAssessment({ completed = [], detail = "compact", assista
           </section>
         </div></fieldset>
       </form></TaskEditScope>}
-      <TaskFooter id="building-record-tools" view="assessment" assessmentComplete={assessmentComplete} completed={completed} feedback={<TaskFeedback dirty={dirty} saving={saving} loading={loading} error={error} undo={undo} redo={redo} canUndo={canUndo} canRedo={canRedo} locked={assessmentComplete} hint={dirty ? "Save or discard your changes before finishing this task." : !ready && !assessmentComplete ? "Complete the required building information to enable Complete 1.3." : ""} />}>
+      <TaskFooter id="building-record-tools" view="assessment" assessmentComplete={assessmentComplete} completed={completed} feedback={<TaskFeedback dirty={dirty} saving={saving} loading={loading} error={error} hint={dirty ? "Save or discard your changes before finishing this task." : !ready && !assessmentComplete ? "Complete the required building information to enable Complete 1.3." : ""} />}>
         <button type="submit" form="building-assessment-form" className="primary action-save" data-slot="save" disabled={!draft || loading || assessmentComplete || saving || !dirty} title={assessmentComplete ? "Reopen the completed step to edit it." : saving ? "Saving data." : !dirty ? "There are no unsaved changes." : "Save the building record."}><Icon name="save" />Save building data</button>
-        <button className="secondary action-danger" data-slot="discard" type="button" disabled={!dirty || saving || loading} onClick={discard} title={dirty ? "Discard unsaved building edits." : "There are no unsaved changes."}>Discard edits</button>
+        <DraftEditControls dirty={dirty} saving={saving} loading={loading} locked={assessmentComplete} undo={undo} redo={redo} canUndo={canUndo} canRedo={canRedo} discard={discard} />
         <button type="button" className={assessmentComplete ? "primary action-danger" : "primary action-save"} data-slot="complete" disabled={!draft || loading || saving || dirty || (!assessmentComplete && !ready)} title={dirty ? "Save or discard your edits first." : !assessmentComplete && !ready ? "Fill in the required building information first." : undefined} onClick={() => void completeAssessment(!assessmentComplete)}>{assessmentComplete ? "Reopen 1.3" : "Complete 1.3"}</button>
       </TaskFooter>
     </section>

@@ -48,12 +48,12 @@ test("save feedback reserves the same slots for every state and shows completion
   const modules=uiModules();
   try {
     const {TaskFeedback}=await modules.load("app/task-feedback.tsx");
-    for(const [props,label] of [[{dirty:true},"Unsaved changes"],[{saving:true},"Saving…"],[{},"All changes saved"]]){
-      const html=renderToStaticMarkup(h(TaskFeedback,{...props,hint:"Complete is unavailable: confirm the review first.",canUndo:true}));
+    for(const [props,label] of [[{dirty:true},"Unsaved changes"],[{saving:true},"Saving…"],[{},""]]){
+      const html=renderToStaticMarkup(h(TaskFeedback,{...props,hint:"Complete is unavailable: confirm the review first."}));
       assert.ok(html.includes(label));
       assert.match(html,/class="save-status" role="status"/);
       assert.match(html,/class="task-action-hint">Complete is unavailable/);
-      assert.match(html,/>Undo<\/button>/); assert.match(html,/>Redo<\/button>/);
+      assert.doesNotMatch(html,/All changes saved|Undo|Redo/);
     }
   }finally{modules.close();}
 });
@@ -78,4 +78,29 @@ test("review-location questions use current checkbox state without a model guess
   assert.match(events[0].text,/Select.*checkbox/s);
   assert.doesNotMatch(events[0].text,/revision|reviewed:|already confirmed|Confirm the review/);
   assert.deepEqual(events.at(-1).sources,[]);
+});
+
+test("grouped edit controls preserve independent undo, redo and discard actions and lock states",async()=>{
+  const modules=uiModules();
+  try {
+    const {DraftEditControls}=await modules.load("app/task-feedback.tsx");
+    const calls=[];
+    const props={dirty:true,canUndo:true,canRedo:true,undo:()=>calls.push("undo"),redo:()=>calls.push("redo"),discard:()=>calls.push("discard")};
+    const element=DraftEditControls(props);
+    assert.equal(element.props["data-slot"],"discard");
+    assert.equal(element.props.role,"group");
+    for(const child of element.props.children){assert.equal(Boolean(child.props.disabled),false);child.props.onClick();}
+    assert.deepEqual(calls,["undo","redo","discard"]);
+    for(const locked of [{locked:true},{loading:true},{saving:true}]) {
+      const group=DraftEditControls({...props,...locked});
+      assert.ok(group.props.children.every(child=>child.props.disabled));
+    }
+    const clean=DraftEditControls({...props,dirty:false,canRedo:false});
+    assert.equal(clean.props.children[0].props.disabled,false);
+    assert.equal(clean.props.children[1].props.disabled,true);
+    assert.equal(clean.props.children[2].props.disabled,true);
+    const html=renderToStaticMarkup(h(DraftEditControls,props));
+    assert.equal((html.match(/<button /g)??[]).length,3);
+    assert.equal((html.match(/<svg /g)??[]).length,3);
+  }finally{modules.close();}
 });

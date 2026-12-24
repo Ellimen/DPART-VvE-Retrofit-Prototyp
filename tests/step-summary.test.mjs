@@ -100,7 +100,7 @@ test("all substeps omit the repeated task menu and bottom checklist; only Detail
     for (const detail of ["compact", "detailed"]) {
       const state = { completed: [], detail, delivery: "auto" };
       const overview = renderToStaticMarkup(h(Feasibility, { view: "feasibility", state }));
-      assert.equal((overview.match(/What you need/g) ?? []).length, detail === "detailed" ? 5 : 0);
+      assert.equal((overview.match(/How to do it/g) ?? []).length, detail === "detailed" ? 5 : 0);
       for (let i = 1; i <= 5; i++) {
         const html = renderToStaticMarkup(h(Feasibility, { view: "feasibility-" + i, state }));
         assert.doesNotMatch(html, /aria-label="Feasibility steps"|Before completing|feasibility-side/);

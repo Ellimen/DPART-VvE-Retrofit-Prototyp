@@ -12,7 +12,7 @@ import { proposeBuildingChanges } from "./chat-changes.ts";
 import { ValidationError } from "./assessment-model.ts";
 import { responseInstruction } from "./chat-answer.ts";
 import { feasibilitySteps } from "../app/prototype.ts";
-import { feasibilityGuide } from "./feasibility-guide.ts";
+import { feasibilityGuide, assessmentGuide } from "./feasibility-guide.ts";
 import { finalAnswer, thinkingOptions } from "./ollama-response.ts";
 import {
   jsonLines, maxChatUserChars, maxChatAnswerChars, maxChatContextChars, maxChatMessages,
@@ -141,7 +141,7 @@ export function createChatHandlers(options: ChatOptions = {}) {
       const stepMode = data.context?.mode === "step";
       const step = feasibilitySteps.find(item => item.view === data.context?.view);
       const stepTitle = step ? step.id + " " + step.title : data.context?.view === "workflow" ? "Project workflow" : data.context?.view === "feasibility" ? "2.1 Study feasibility" : data.context?.view === "assessment" ? "1.3 Assess the building" : "Current workspace step";
-      const stepTask = stepMode ? { step: stepTitle, task: data.context?.currentTodo || "Explain the current step.", ...(step ? { requirements: feasibilityGuide[step.id] } : {}) } : null;
+      const stepTask = stepMode ? { step: stepTitle, task: data.context?.currentTodo || "Explain the current step.", ...(step ? { requirements: feasibilityGuide[step.id] } : data.context?.view === "assessment" ? { requirements: assessmentGuide } : {}) } : null;
       const documentIds = [...(data.documentIds ?? []), ...data.messages.flatMap(m => m.role === "user" ? m.attachments?.flatMap(a => a.documentId ? [a.documentId] : []) ?? [] : [])];
       const recentTopic = data.messages.slice(-5, -1).map(item => item.content.slice(-350)).join(" ");
       const retrieved = (options.retrieve ?? workspaceKnowledge)(lastQuestion.slice(-5000) + " " + recentTopic + " " + (data.context?.focus ?? "") + (stepTask ? " " + stepTask.step + " " + stepTask.task : ""), detail, documentIds, lastQuestion).filter(item => !stepMode || item.kind !== "memory");

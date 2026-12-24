@@ -373,11 +373,18 @@ a[href]:not(.primary,.secondary,.brand) { text-underline-offset:3px; }
   }
 }
 
-/* Reserved feedback row: changing save state never shifts the action buttons. */
-.task-feedback { display:grid; grid-template-columns:minmax(150px,.8fr) minmax(0,3.3fr) minmax(140px,2fr); align-items:center; gap:12px; min-height:40px; max-width:1640px; margin:auto; padding:0 clamp(12px,2vw,32px) calc(5px + env(safe-area-inset-bottom,0px)); font-size:.78rem; line-height:1.4; }
+/* Keep status and completion reasons in a reserved row without a saved-message label. */
+.task-feedback { display:grid; grid-template-columns:minmax(150px,.8fr) minmax(0,5.3fr); align-items:center; gap:12px; min-height:40px; max-width:1640px; margin:auto; padding:0 clamp(12px,2vw,32px) calc(5px + env(safe-area-inset-bottom,0px)); font-size:.78rem; line-height:1.4; }
 .save-status { font-weight:650; min-height:2.8em; display:flex; align-items:center; }
 .task-action-hint { display:flex; align-items:center; height:2.8em; overflow:auto; }
-.draft-history { display:flex; justify-content:flex-end; gap:6px; }
-.draft-history button { min-height:30px; padding:4px 10px; font-size:.8rem; margin:0; }
-@media(max-width:1050px) { .task-feedback { grid-template-columns:150px minmax(0,1fr) 140px; } }
-@media(max-width:600px) { .task-feedback { grid-template-columns:minmax(0,1fr) auto; gap:4px 10px; } .task-action-hint { grid-column:1/-1; grid-row:2; } .draft-history { grid-column:2; grid-row:1; } }
+/* One action footprint, with Undo/Redo above the full-width Discard action. */
+.draft-edit-controls { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-areas:"undo redo" "discard discard"; grid-template-rows:repeat(2,minmax(27px,auto)); min-width:0; align-self:stretch; border:1px solid var(--control-line,#a6bcb5); border-radius:8px; overflow:hidden; background:var(--paper); }
+.task-footer-actions .draft-edit-controls button { min-width:0; min-height:27px; padding:3px 4px; border:0; border-radius:0; box-shadow:none; font-size:.75rem; line-height:1.25; gap:4px; }
+.draft-edit-controls .draft-undo { grid-area:undo; }
+.draft-edit-controls .draft-redo { grid-area:redo; border-left:1px solid var(--control-line,#a6bcb5); }
+.task-footer-actions .draft-edit-controls .draft-redo { border-left:1px solid var(--control-line,#a6bcb5); }
+.task-footer-actions .draft-edit-controls .draft-discard { grid-area:discard; border-top:1px solid var(--control-line,#a6bcb5); }
+.task-footer-actions .draft-edit-controls .icon { width:13px; height:13px; }
+.task-footer-actions .draft-edit-controls button:focus-visible { outline:2px solid var(--focus,var(--accent)); outline-offset:-3px; position:relative; z-index:1; }
+.task-footer-actions .draft-edit-controls button:disabled { border-style:dashed; }
+@media(max-width:600px) { .task-feedback { grid-template-columns:minmax(0,1fr); gap:0; } }

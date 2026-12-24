@@ -36,7 +36,7 @@ export const feasibilitySteps = [
     id: "2.1.5",
     view: "feasibility-5",
     title: "Prepare the scenario decision",
-    description: "Summarise the scenarios, key differences and open checks in a decision brief for D2.",
+    description: "Summarise the scenarios, key differences and open checks in a brief for the owners to discuss and vote on.",
   },
 ] as const satisfies readonly {
   id: string;
@@ -217,6 +217,7 @@ const permissions = {
   text: "Check loan approval and changes to the deed of division separately. Check permits and tenant consent in 3.3 where applicable.",
 };
 export const workflowNotes: Record<string, { title: string; text: string }> = {
+  "2.3": { title: "Financial support", text: "Work out the project budget and likely costs for each owner with your VvE manager or a financial adviser. Check reserves, owner contributions and possible funding before proposing a financial plan." },
   "3.2": funding, "4.1": funding, "3.3": permissions, "3.4": permissions,
 };
 

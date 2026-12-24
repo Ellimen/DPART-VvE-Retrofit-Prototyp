@@ -26,6 +26,9 @@ const paths = {
   vote: <><path d="m8 3 10 5-4 8-10-5 4-8ZM9 8l2 3 4-1M5 14H3v7h18v-7h-5M8 17h8" /></>,
   save: <><path d="M4 3h13l4 4v14H3V3h1ZM7 3v6h10V3M7 21v-8h10v8" /></>,
   chevron: <path d="m8 10 4 4 4-4" />,
+  undo: <path d="M9 5 4 10l5 5M4 10h10a6 6 0 0 1 0 12" />,
+  redo: <path d="m15 5 5 5-5 5m5-5H10a6 6 0 0 0 0 12" />,
+  discard: <><path d="M4 7v5h5M4 12a8 8 0 1 1 3 6" /><path d="m10 9 5 6m0-6-5 6" /></>,
   trash: <><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7" /></>,
 } satisfies Record<string, ReactNode>;
 export type IconName = keyof typeof paths;

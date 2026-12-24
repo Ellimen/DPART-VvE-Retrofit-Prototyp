@@ -53,7 +53,6 @@ test("identical names and locations still produce distinct labels without droppi
 
 test("building checks and uniquely named components retain the existing guidance text", () => {
   assert.deepEqual(missingAssessmentInfo(emptyAssessment()), [
-    "Building assessment summary is missing.",
     "No building components have been recorded.",
     "No energy consumption value has been recorded.",
   ]);

@@ -25,7 +25,7 @@ test("the overview presents five actionable status cards, saved outputs and fold
       assert.match(html, /5 of 5 steps completed/); assert.match(html, /<progress max="5" value="5"/);
       assert.match(html, /Preferred: Roof insulation/); assert.match(html, /3 components · 1 maintenance items/);
       assert.match(html, /Ready for the scenario decision/);
-      assert.equal((html.match(/What you need/g) ?? []).length, detailed ? 5 : 0);
+      assert.equal((html.match(/How to do it/g) ?? []).length, detailed ? 5 : 0);
       assert.doesNotMatch(html, /<details[^>]*\sopen(?:[=>\s])/);
     }
     const partial = renderToStaticMarkup(h(FeasibilityOverview, { data, building: newAssessment(), assessmentComplete: true, completed: ["2.1.1"], detailed: false, dirty: false }));

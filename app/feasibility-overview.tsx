@@ -2,14 +2,14 @@ import { MoreInformation } from "./more-information";
 import { Icon, type IconName } from "./icons";
 import { FlowArrow } from "./workflow-visuals";
 import { feasibilitySteps, taskLabels, type StepId } from "./prototype";
-import { feasibilityGuide } from "../lib/feasibility-guide";
+import { feasibilityGuide, assessmentGuide } from "../lib/feasibility-guide";
 import { feasibilityMissing, type FeasibilityData } from "../lib/feasibility-model";
 import type { Assessment } from "../lib/assessment-model";
 
 const icons: IconName[] = ["note", "layers", "tool", "wallet", "check"];
-export function StepExplanation({ id }: { id: StepId }) {
-  const guide = feasibilityGuide[id];
-  return <dl className="step-explanation"><div><dt>Purpose</dt><dd>{guide.purpose}</dd></div><div><dt>Goal</dt><dd>{guide.goal}</dd></div><div><dt>What you need</dt><dd>{guide.needs}</dd></div><div><dt>How to finish</dt><dd>{guide.finish}</dd></div></dl>;
+export function StepExplanation({ id }: { id: StepId | "1.3" }) {
+  const guide = id === "1.3" ? assessmentGuide : feasibilityGuide[id];
+  return <dl className="step-explanation"><div><dt>Purpose</dt><dd>{guide.purpose}</dd></div><div><dt>Goal</dt><dd>{guide.goal}</dd></div><div><dt>How to do it</dt><dd>{guide.approach}</dd></div><div><dt>Good to know</dt><dd>{guide.consideration}</dd></div></dl>;
 }
 export function FeasibilityOverview({ data, building, completed: savedCompleted, detailed, dirty, assessmentComplete }: { data: FeasibilityData; building: Assessment | null; completed: StepId[]; detailed: boolean; dirty: boolean; assessmentComplete: boolean }) {
   const completed = assessmentComplete ? savedCompleted : [];

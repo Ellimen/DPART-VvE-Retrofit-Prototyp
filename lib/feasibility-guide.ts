@@ -1,34 +1,43 @@
 import type { StepId } from "../app/prototype.ts";
 
-export const feasibilityGuide: Record<StepId, { purpose: string; goal: string; needs: string; finish: string }> = {
+export type TaskGuide = { purpose: string; goal: string; approach: string; consideration: string };
+
+export const assessmentGuide: TaskGuide = {
+  purpose: "Understand your building before deciding what to renovate.",
+  goal: "One shared record of the building, its main components and its energy use.",
+  approach: "Use the records you already have. Enter the building details, the assessment date, at least one component and an energy-use record with its period and scope. Save the information, then complete this task.",
+  consideration: "The assessment summary, sources, floor area, energy label and maintenance plan are optional. An inspection or energy adviser can help you understand the condition and possible improvements.",
+};
+
+export const feasibilityGuide: Record<StepId, TaskGuide> = {
   "2.1.1": {
-    purpose: "Start from what is already known about the building, rather than collecting the same information again.",
-    goal: "A shared understanding of the building condition, energy use, maintenance and information that still needs checking.",
-    needs: "The saved building record from 1.3, including the components and their maintenance. Use existing energy advice and maintenance documents if available; missing optional information can remain unknown.",
-    finish: "Read the summary and select the review checkbox below. Open 1.3 only to correct building information. Save feasibility data, then choose Complete 2.1.1.",
+    purpose: "Check that the renovation study starts from the right building information.",
+    goal: "A reviewed building summary, with missing or outdated information identified.",
+    approach: "Read the summary and compare it with the records you have. Correct information in 1.3 only when needed. When you have reviewed it, select the confirmation checkbox, save and complete this task.",
+    consideration: "You are confirming that you reviewed the information. This does not replace a building inspection. Optional information may remain unknown; record important questions in Review notes.",
   },
   "2.1.2": {
-    purpose: "Describe a renovation approach for the building and add alternatives when useful for comparison.",
-    goal: "At least one clearly named scenario describing the measures and scope. Additional alternatives and a maintenance-only baseline are optional.",
-    needs: "The building summary, the owners' aims and possible measures. Link the affected building components if useful. Costs and technical findings are entered in later steps.",
-    finish: "Give at least one scenario a name and scope. Save feasibility data, then choose Complete 2.1.2. Complete 2.1.1 first.",
+    purpose: "Describe the renovation options you want to compare.",
+    goal: "At least one named scenario that clearly explains which work is included.",
+    approach: "Create a scenario for each option. Give it a clear name and describe the measures, such as roof insulation together with solar panels. Link building components when useful. Add alternatives or a maintenance-only option if they help the comparison.",
+    consideration: "An energy adviser can help combine measures that work well together. Detailed technical checks and estimates come in the following tasks.",
   },
   "2.1.3": {
-    purpose: "Identify whether the proposed measures fit the building and where specialist advice is needed before developing them further.",
-    goal: "A technical status and finding for each scenario, with a specific question for any required specialist check.",
-    needs: "The scenario scopes and recorded building condition. Use existing technical information or an advisor's initial assessment. Record uncertainty instead of assuming a measure is feasible.",
-    finish: "Record each scenario's status and finding. For Needs specialist, describe the check. Save the findings, then complete 2.1.3 after the earlier steps.",
+    purpose: "Find out which options appear possible and which technical questions need an answer.",
+    goal: "A technical status and explanation for every scenario, with any specialist checks clearly described.",
+    approach: "Select each scenario on the left. Choose its technical status and explain your finding using the known building information. If a specialist is needed, describe the question they should check.",
+    consideration: "You may need an engineer, installer or energy adviser to check issues such as roof loads, moisture or heating connections. Record uncertainty openly; an AI draft is not a specialist assessment.",
   },
   "2.1.4": {
-    purpose: "Compare the likely investment and energy benefit on the same basis before choosing an option for further study.",
-    goal: "An indicative comparison showing ranges, assumptions and unresolved estimates. Generation and savings remain distinct.",
-    needs: "The technically screened scenarios and indicative prices or advice. Record whether each amount is total investment or additional investment; align that basis before comparing options. Use the measures and scope described in each scenario and retain the source assumptions. The estimate editor shows recorded future maintenance for linked components from 1.3 as a cost reference. Check which work the scenario would actually replace at comparable timing and scope; amounts are not automatically deducted. Component links and maintenance sources remain optional. Recorded energy use is available as a reference. Unknown estimates may stay empty with an explanation.",
-    finish: "Add ranges or explain missing estimates for each remaining option. Save the comparison, then complete 2.1.4 after the earlier steps.",
+    purpose: "Understand what each option may cost and what energy benefit it may provide.",
+    goal: "Comparable estimates for the investment and annual energy benefit, with assumptions and unknowns explained.",
+    approach: "Select each scenario and enter low and high estimates. Use the same investment basis when comparing options, and distinguish energy savings from energy generation. If a figure is unknown, leave it empty and explain what is missing.",
+    consideration: "Ask an installer or energy adviser for realistic costs and energy estimates. Check how planned maintenance affects the comparison. These are early estimates; detailed funding and costs for each owner are worked out later with financial support where needed.",
   },
   "2.1.5": {
-    purpose: "Turn the comparison into a clear proposal that the owners can discuss when voting on which scenario to develop further.",
-    goal: "A preferred scenario, a reason for the choice and a decision brief with the remaining questions. This is a proposal for further study, not approval to start work.",
-    needs: "The reviewed scenarios, their technical findings, estimates and uncertainties. A technically rejected scenario cannot be the preferred option.",
-    finish: "Select an option, explain the proposed choice and save. Download the brief if needed, then complete 2.1.5 after the earlier steps.",
+    purpose: "Prepare a clear proposal for the owners to discuss and vote on.",
+    goal: "A preferred scenario, a reason for choosing it and a decision brief with the remaining questions.",
+    approach: "Compare the options, select the scenario you recommend and explain why it suits the building. Add benefits and open questions, then review and download the decision brief to share with the owners.",
+    consideration: "The owners still need to vote on which scenario to develop further. Completing this task does not record that vote or approve construction.",
   },
 };
