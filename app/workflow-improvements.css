@@ -443,26 +443,4 @@ details.summary-component > summary::-webkit-details-marker { display:none; }
 .scenario-document p { margin:0; font-size:.9rem; line-height:1.5; }
 .scenario-document > p { flex-basis:100%; }
 .component-scope-help { font-size:.9rem; line-height:1.55; margin:4px 0 14px; max-width:90ch; }
-.building-visual-summary { border:1px solid var(--phase-line,var(--line)); border-radius:12px; padding:18px; background:var(--phase-soft,var(--green)); }
-.building-visual-top { display:grid; grid-template-columns:minmax(160px,230px) minmax(0,1fr); gap:22px; align-items:center; }
-.building-diagram { margin:0; }
-.building-diagram svg { width:100%; height:auto; color:var(--phase,var(--accent)); }
-.diagram-ground { fill:none; stroke:var(--phase,var(--accent)); stroke-width:3; }
-.diagram-roof { fill:var(--phase,var(--accent)); }
-.diagram-wall { fill:var(--paper); stroke:var(--phase,var(--accent)); stroke-width:3; }
-.diagram-window { fill:var(--phase-soft,var(--green)); stroke:var(--phase,var(--accent)); stroke-width:2; }
-.diagram-door { fill:var(--phase,var(--accent)); }
-.building-diagram figcaption { color:var(--muted); font-size:.73rem; text-align:center; }
-.building-visual-details h3 { margin:0 0 5px; font-size:1.25rem; }
-.building-visual-details .eyebrow { margin:0 0 7px; }
-.building-visual-details > p { margin-top:0; }
-.building-visual-facts { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:14px; margin:16px 0; }
-.building-visual-facts dt { font-size:.8rem; color:var(--muted); }
-.building-visual-facts dd { margin:4px 0 0; font-weight:700; }
-.building-visual-caption { font-size:.85rem; margin:18px 0 10px; }
-.building-visual-components { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:8px; }
-.building-visual-component { display:flex; gap:9px; align-items:center; text-align:left; background:var(--paper); padding:12px; }
-.building-visual-component > span:nth-child(2) { flex:1; min-width:0; }
-.building-visual-component strong,.building-visual-component small { display:block; }
-.building-visual-component small { font-size:.76rem; margin-top:4px; color:var(--muted); font-weight:400; }
-@media(max-width:650px) { .building-visual-top { grid-template-columns:minmax(0,1fr); gap:12px; } .building-diagram { max-width:190px; margin:auto; } .task-introduction-actions { flex-direction:column; } }
+@media(max-width:650px) { .task-introduction-actions { flex-direction:column; } }

@@ -6,7 +6,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { introductionNeeded, rememberIntroduction, taskIntroductionSessionKey, taskIntroductionStorageKey } from "../lib/task-introduction.ts";
 import { clearDemoBrowserData } from "../lib/demo-browser.ts";
 import { projectKey } from "../lib/project.ts";
-import { newAssessment } from "../lib/assessment-model.ts";
 import { uiModules } from "./helpers/render-ui.mjs";
 
 const modules=uiModules();
@@ -49,21 +48,3 @@ test("each task introduction retains its accessible inline guide and a single Un
   }
 });
 
-test("the visual summary uses saved facts, keeps unknowns explicit and links only recorded categories",async()=>{
-  const {BuildingVisualSummary}=await modules.load("app/building-visual-summary.tsx");
-  const record=newAssessment();
-  record.building.name="Actual building";record.building.homes=37;record.building.floorAreaM2=null;record.building.constructionYear=null;
-  record.components=[{...record.components[0],group:"roof",condition:3}];
-  record.components.push({...record.components[0],id:"unknown-roof",name:"Second roof",group:"roof",condition:null});
-  const html=renderToStaticMarkup(h(BuildingVisualSummary,{record,onOpenGroup(){},onOpenEnergy(){}}));
-  assert.match(html,/Actual building/);assert.match(html,/<dd>37<\/dd>/);
-  assert.match(html,/Built<\/dt><dd>Unknown/);
-  assert.match(html,/Usable floor area<\/dt><dd>Unknown/);
-  assert.match(html,/Schematic view/);assert.match(html,/without a score/);
-  assert.doesNotMatch(html,/>Installations<|>Grounds</);
-  const selected=[];
-  const tree=BuildingVisualSummary({record,onOpenGroup:group=>selected.push(group),onOpenEnergy:()=>selected.push("energy")});
-  const groups=tree.props.children[1].props.children[1].props.children;
-  assert.equal(groups.length,1);groups[0].props.onClick();
-  assert.deepEqual(selected,["roof"]);
-});
