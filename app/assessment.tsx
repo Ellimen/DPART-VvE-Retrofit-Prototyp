@@ -14,8 +14,7 @@ import { HeritageStatusField } from "./heritage-status-field";
 import { MjopIntake } from "./mjop-intake";
 import { MjopImport } from "./mjop-import";
 import { Icon, sectionIcons, buildingGroupIcons, type IconName } from "./icons";
-import { MoreInformation } from "./more-information";
-import { StepExplanation } from "./feasibility-overview";
+import { TaskIntroduction } from "./task-introduction";
 import { TaskFeedback, DraftEditControls } from "./task-feedback";
 import { TaskHeading } from "./task-heading";
 import { TaskFooter } from "./task-timeline";
@@ -113,7 +112,7 @@ export function AssessmentCompletion({ checks, complete, dirty, saving, onOpen }
   </details>;
 }
 
-export function BuildingAssessment({ completed = [], detail = "compact", assistant, onAskField }: { completed?: StepId[]; detail?: "compact" | "detailed"; assistant?: ReactNode | ((checks: ReactNode) => ReactNode); onAskField?: AskFieldHelp }) {
+export function BuildingAssessment({ completed = [], detail = "compact", assistant, onAskField, introductionBlocked = false }: { introductionBlocked?: boolean; completed?: StepId[]; detail?: "compact" | "detailed"; assistant?: ReactNode | ((checks: ReactNode) => ReactNode); onAskField?: AskFieldHelp }) {
   const detailed = detail === "detailed";
   const { draft, setDraft, record, loading, saving, error, dirty, undo, redo, canUndo, canRedo, save, reload, discard, assessmentComplete, completeAssessment } = useAssessment();
   const [tab, setTab] = useState<Tab>("Building");
@@ -193,7 +192,7 @@ export function BuildingAssessment({ completed = [], detail = "compact", assista
     <section id="assessment" className="view phase-view" data-phase="1" aria-labelledby="assessment-title">
       <TaskHeading assessment id="1.3" title="Assess the building" titleId="assessment-title" />
       {typeof assistant === "function" ? assistant(<AssessmentCompletion checks={checks} complete={assessmentComplete} dirty={dirty} saving={saving} onOpen={openCheck} />) : <>{assistant}<AssessmentCompletion checks={checks} complete={assessmentComplete} dirty={dirty} saving={saving} onOpen={openCheck} /></>}
-      <MoreInformation title="Purpose and requirements of this step" preload={detailed}><StepExplanation id="1.3" /></MoreInformation>
+      <TaskIntroduction step="1.3" detailed={detailed} blocked={introductionBlocked || loading} />
       {draft && !loading && !assessmentComplete && <MjopIntake />}
       {loading && <p role="status">Loading building data…</p>}
       {error && <div className="card form-error" role="alert"><p>{error}</p><button className={draft ? "secondary action-danger" : "secondary"} type="button" onClick={() => void reload()}>{draft ? "Reload saved record and discard edits" : "Try loading again"}</button></div>}

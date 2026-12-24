@@ -101,6 +101,19 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
     }
   }, [questionRequest, hidden, loaded, configuration?.configured, busy, reading, currentTodo, mode]);
 
+  useEffect(() => {
+    if (mode !== "step" || hidden || view !== "feasibility-2") return;
+    const attach = (event: Event) => {
+      if ((event as CustomEvent).detail?.view !== view) return;
+      if (!loaded || busy || reading || attachments.length >= maxChatAttachments) { setNotice("Wait for the current attachment or response to finish, or remove an attachment before adding another."); return; }
+      onExpand?.();
+      if (!draftText.trim()) setDraftText("Use the attached document to draft renovation scenarios for this building. Prepare scenario names, measures and scope as field changes for review. Keep unknown information explicit and do not invent costs or technical findings.");
+      fileInputRef.current?.click();
+    };
+    window.addEventListener("vve:attach-step-files", attach);
+    return () => window.removeEventListener("vve:attach-step-files", attach);
+  }, [mode, hidden, view, loaded, busy, reading, attachments.length, draftText, onExpand]);
+
   async function checkConfiguration() {
     setChecking(true);
     try {

@@ -275,9 +275,9 @@ function WorkspaceContent() {
       }}>
         {view === "dashboard" && <Dashboard state={state} directory={directory} />}
         {view === "workflow" && <Workflow openStudy={workflowTarget === "2.1" || workflowTarget.startsWith("2.1.")} projectName={projectName} completed={state.completed} assistant={assistant} />}
-        {view === "assessment" && <BuildingAssessment completed={state.completed} detail={state.detail} assistant={renderAssistant} onAskField={text => { setChatFocus("Step 1.3 field help"); askQuestion(text); }} />}
+        {view === "assessment" && <BuildingAssessment introductionBlocked={!loaded || welcomeOpen || tourOpen} completed={state.completed} detail={state.detail} assistant={renderAssistant} onAskField={text => { setChatFocus("Step 1.3 field help"); askQuestion(text); }} />}
         {view !== "dashboard" && view !== "workflow" && view !== "chat" && view !== "assessment" && view !== "feasibility" && (
-          <Feasibility projectName={projectName} key={"page-" + view} view={view} state={state} assistant={assistant} onAskField={text => { setChatFocus("Technical records in the current scenario"); askQuestion(text); }} />
+          <Feasibility introductionBlocked={!loaded || welcomeOpen || tourOpen} assistantBusy={chatBusy} projectName={projectName} key={"page-" + view} view={view} state={state} assistant={assistant} onAskField={text => { setChatFocus("Technical records in the current scenario"); askQuestion(text); }} />
         )}
         {view !== "dashboard" && <VveChat key="workspace-chat" hidden={view !== "chat"} view={view === "chat" ? lastTask : view} detail={state.detail} showSuggestions={state.delivery === "auto"} focus={chatFocus} unsaved={dirty || Boolean(feasibility?.dirty)} draftSummary={dirty ? draftTaskSummary(draft) : ""} />}
       </main>

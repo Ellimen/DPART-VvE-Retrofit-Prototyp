@@ -42,6 +42,7 @@ export function ScenarioComponents({ scenario, components, buildingRevision, bui
   }
   return <fieldset className="field-wide scenario-component-picker">
     <legend>Building components in scope (optional)</legend>
+    <p className="component-scope-help">Select the parts this scenario changes, such as the roof or heating system. Linking them brings their recorded condition and maintenance into the technical checks and cost comparison, so you can see which planned work may overlap. Leave this empty if the relevant components are not recorded yet.</p>
     {showAiSuggestions && !readOnly && <><div className="component-match-actions"><button type="button" className="secondary" disabled={busy || buildingDirty || !scenario.measures.trim() || !components.length} onClick={() => void findMatches()}>{busy ? "Finding components…" : "Ask AI to find matching components"}</button>{busy && <button type="button" className="quiet" onClick={() => { pending.current?.abort(); pending.current = null; setBusy(false); }}>Cancel</button>}</div>
       <p className="muted field-hint">{buildingDirty ? "Save the building changes in 1.3 before matching." : "Describe the measures and scope clearly so AI can choose accurately. Review its selection before saving."}</p>
       {message && <p className="component-match-status" role="status">{message}</p>}{error && <p className="form-error" role="alert">{error}</p>}</>}

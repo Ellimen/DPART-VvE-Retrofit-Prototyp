@@ -13,13 +13,13 @@ export const feasibilityGuide: Record<StepId, TaskGuide> = {
   "2.1.1": {
     purpose: "Check that the renovation study starts from the right building information.",
     goal: "A reviewed building summary, with missing or outdated information identified.",
-    approach: "Read the summary and compare it with the records you have. Correct information in 1.3 only when needed. When you have reviewed it, select the confirmation checkbox, save and complete this task.",
+    approach: "Read the summary and compare it with the records you have. Correct information in 1.3 only when needed. When you have reviewed it, choose Go to review confirmation in the left navigation, select I have reviewed the building information below the summary, then save and complete this task.",
     consideration: "You are confirming that you reviewed the information. This does not replace a building inspection. Optional information may remain unknown; record important questions in Review notes.",
   },
   "2.1.2": {
     purpose: "Describe the renovation options you want to compare.",
     goal: "At least one named scenario that clearly explains which work is included.",
-    approach: "Create a scenario for each option. Give it a clear name and describe the measures, such as roof insulation together with solar panels. Link building components when useful. Add alternatives or a maintenance-only option if they help the comparison.",
+    approach: "Create a scenario for each option. Give it a clear name and describe the measures, such as roof insulation together with solar panels. If you already have a document describing the scenarios, use Upload scenario document to attach it to Mr VvE and request draft scenarios for review. Linking components connects the options to their condition and planned maintenance in later checks. Add alternatives or a maintenance-only option if they help the comparison.",
     consideration: "An energy adviser can help combine measures that work well together. Detailed technical checks and estimates come in the following tasks.",
   },
   "2.1.3": {

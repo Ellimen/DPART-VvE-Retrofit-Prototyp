@@ -133,7 +133,7 @@ test("a changed 1.3 record requires a new review without deleting feasibility da
     try { const data = building.read(); building.setCompletion(data.building.revision, false); data.building.homes = 30; const saved = building.save(data); building.setCompletion(saved.building.revision, true); } finally { building.close(); }
     let current = db.read(); assert.deepEqual(current.completed, []); assert.equal(current.data.reviewed, false); assert.equal(current.data.scenarios.length, 2);
     assert.throws(() => db.save(old.revision, old.buildingRevision, old.data), /building record changed/);
-    assert.throws(() => db.complete(current.revision, "2.1.1", true), /confirm the review/);
+    assert.throws(() => db.complete(current.revision, "2.1.1", true), /select the checkbox below the summary/);
     current.data.reviewed = true; current = saveData(db, current.data);
     assert.deepEqual(db.complete(current.revision, "2.1.1", true).completed, stepIds, "valid completed successors return after the renewed building review");
   } finally { db.close(); }

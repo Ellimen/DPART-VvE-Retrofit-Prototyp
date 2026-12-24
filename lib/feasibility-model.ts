@@ -39,7 +39,7 @@ export function newScenario(id: string): RenovationScenario {
 }
 export function feasibilityMissing(data: FeasibilityData, step: StepId, assessment?: Assessment): string[] {
   const rows = data.scenarios;
-  if (step === "2.1.1") return data.reviewed ? [] : ["Review the saved building information and confirm the review."];
+  if (step === "2.1.1") return data.reviewed ? [] : ["Review the saved building information. Then use Open review confirmation above, select the checkbox below the summary and save your review."];
   if (step === "2.1.2") {
     const missing = rows.length < 1 ? ["Define at least one scenario. Add alternatives or a maintenance-only baseline if useful."] : [];
     rows.forEach((row, index) => {
