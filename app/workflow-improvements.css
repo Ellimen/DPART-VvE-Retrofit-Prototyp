@@ -444,3 +444,6 @@ details.summary-component > summary::-webkit-details-marker { display:none; }
 .scenario-document > p { flex-basis:100%; }
 .component-scope-help { font-size:.9rem; line-height:1.55; margin:4px 0 14px; max-width:90ch; }
 @media(max-width:650px) { .task-introduction-actions { flex-direction:column; } }
+
+.scenario-component-picker > legend { display:flex; align-items:center; gap:8px; }
+.component-scope-help[hidden] { display:none; }
