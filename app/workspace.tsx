@@ -23,7 +23,7 @@ import { Dialog, revealChat } from "./project-ui";
 import { ThemeSettings } from "./theme-settings";
 import { InformationPreferences, type InformationPreferencesValue } from "./information-preferences";
 import { WorkspaceWelcome, WorkspaceTour } from "./workspace-onboarding";
-import { needsWelcome, onboardingStorageKey } from "../lib/onboarding";
+import { needsWelcome, onboardingStorageKey, resetWelcome } from "../lib/onboarding";
 import { demoResetStorageKey, projectStorageKey, reloadAfterDemoReset } from "../lib/demo-browser";
 
 const navigation = [["dashboard", "Dashboard"], ["workflow", "Project workflow"], ["chat", "VvE chat"]] as const;
@@ -156,6 +156,7 @@ function WorkspaceContent() {
   const projectName = directory.active?.name || record?.building.name.trim() || "Renovation project";
   const settingsDialog = useRef<HTMLDialogElement>(null);
   const [welcomeOpen, setWelcomeOpen] = useState(false);
+  const [introductionReset, setIntroductionReset] = useState(false), [introductionError, setIntroductionError] = useState("");
   const [tourOpen, setTourOpen] = useState(false);
   const tourOrigin = useRef({ view: "dashboard" as View, scroll: 0, workflowTarget: "" });
 
@@ -220,7 +221,23 @@ function WorkspaceContent() {
     tourOrigin.current = { view, scroll: window.scrollY, workflowTarget };
     setTourOpen(true);
   }
+  function showIntroduction() {
+    settingsDialog.current?.close();
+    setIntroductionReset(false);
+    setIntroductionError("");
+    setWelcomeOpen(true);
+  }
+  function resetIntroductionForParticipant() {
+    try {
+      resetWelcome(localStorage);
+      setIntroductionReset(true);
+      setIntroductionError("");
+    } catch {
+      setIntroductionError("The introduction could not be reset because browser storage is unavailable. Allow storage and try again.");
+    }
+  }
   function finishWelcome(tour: boolean) {
+    setIntroductionReset(false);
     try {
       localStorage.setItem(projectStorageKey, JSON.stringify({ delivery: state.delivery }));
       localStorage.setItem(onboardingStorageKey, "complete");
@@ -283,10 +300,18 @@ function WorkspaceContent() {
         <ThemeSettings />
         <InformationPreferences value={state} onChange={updatePreferences} prefix="settings" />
         <section className="settings-introduction" aria-labelledby="settings-introduction-title">
-          <h3 id="settings-introduction-title">Workspace tour</h3>
-          <p className="muted">Take a tour of the main menu and project steps.</p>
+          <h3 id="settings-introduction-title">Introduction and tour</h3>
+          <p className="muted">Read the quick guide to the timeline and Current to-do, or take the full tour.</p>
           <div className="onboarding-actions">
+            <button type="button" className="secondary" onClick={showIntroduction}>View introduction</button>
             <button type="button" className="secondary" onClick={startTour}>Restart tour</button>
+          </div>
+          <div className="introduction-reset">
+            <h4>Prepare for the next participant</h4>
+            <p>Reset the introduction so it appears when this workspace is next opened or reloaded in this browser. Your saved building information, completed tasks and chats are kept.</p>
+            <button type="button" className="secondary" disabled={introductionReset} onClick={resetIntroductionForParticipant}>Reset introduction for next participant</button>
+            {introductionReset && <p className="introduction-reset-status" role="status"><Icon name="check" />Ready for the next participant. The introduction will appear next time this workspace is opened or reloaded.</p>}
+            {introductionError && <p className="form-error" role="alert">{introductionError}</p>}
           </div>
         </section>
         <p className="muted">Your settings are saved in this browser.</p>

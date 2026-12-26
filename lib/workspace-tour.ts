@@ -58,7 +58,7 @@ export const workspaceTourSteps: WorkspaceTourStep[] = [
   {
     id: "feasibility", view: "workflow", workflowStep: "2.1", target: "#workflow .workflow-substeps", fallbackTarget: '#workflow [data-workflow-step="2.1"]',
     title: "Open each feasibility task",
-    text: "Step 2.1 contains five tasks in the expanded workflow list. Select a task to begin. The red frame and Next open task label identify your next unfinished task. The same label in the workflow footer opens that task. Inside a task, Current task identifies the task you have opened. Project workflow returns to the workflow map; expand 2.1 there if needed. The Mr VvE panel highlights the Current to-do for that task.",
+    text: "Step 2.1 contains five tasks in the expanded workflow list. Select a task to begin. The red frame and Next open task label identify your next unfinished task. The same label in the workflow footer opens that task. Inside a task, Current task identifies the task you have opened. Project workflow returns to the workflow map; expand 2.1 there if needed. The Mr VvE panel highlights the Current to-do for that task. Always use it as your starting point: it explains the next action, even when information is already filled in.",
     nextLabel: "Find VvE chat",
   },
   {
@@ -76,6 +76,6 @@ export const workspaceTourSteps: WorkspaceTourStep[] = [
   {
     id: "settings", view: "chat", target: ".top .settings",
     title: "Settings are beside the main menu",
-    text: "The Settings button is next to the three main menu items. Open it to change the appearance or turn AI suggestions on or off. Expand details inside a task whenever you need more information. Restart tour lets you take this tour again. Finishing now returns you to the page where you started.",
+    text: "The Settings button is next to the three main menu items. Open it to change the appearance or turn AI suggestions on or off. Expand details inside a task whenever you need more information. View introduction opens the quick guide again. Reset introduction for next participant shows it on the next visit without changing saved building information or completed tasks. Restart tour lets you take this tour again. Finishing now returns you to the page where you started.",
   },
 ];
