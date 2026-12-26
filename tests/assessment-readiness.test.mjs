@@ -4,6 +4,10 @@ import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { emptyAssessment, newAssessment } from "../lib/assessment-model.ts";
 import { assessmentReadiness } from "../lib/assessment-readiness.ts";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve, sep } from "node:path";
+import { openAssessmentDatabase } from "../lib/assessment-db.ts";
 import { taskSnapshot } from "../lib/task-context.ts";
 import { uiModules } from "./helpers/render-ui.mjs";
 
@@ -83,4 +87,22 @@ test("opening a check can reach any entry in a continuous list", async () => {
   assert.match(html, /reading-22/);
   assert.match(html, />reading-0</);
   assert.equal((html.match(/<article>/g) ?? []).length, 25);
+});
+
+test("an empty assessment summary remains optional in saved completion while the date is still required",()=>{
+  const directory=mkdtempSync(join(tmpdir(),"vve-summary-"));
+  const db=openAssessmentDatabase(join(directory,"summary.sqlite"));
+  try {
+    const record=newAssessment();record.building.address="Teststraat 1";record.building.summary="";
+    assert.ok(assessmentReadiness(record).every(item=>item.done));
+    let saved=db.save(record);
+    db.setCompletion(saved.building.revision,true);
+    assert.equal(db.completion(),true);
+    assert.equal(db.read().building.summary,"");
+    db.setCompletion(saved.building.revision,false);
+    saved.building.assessmentDate="";
+    saved=db.save(saved);
+    assert.deepEqual(assessmentReadiness(saved).find(item=>item.id==="condition").missing,["Assessment date"]);
+    assert.throws(()=>db.setCompletion(saved.building.revision,true),/required building information/);
+  }finally{db.close();assert.ok(resolve(directory).startsWith(resolve(tmpdir())+sep));rmSync(directory,{recursive:true,force:true});}
 });

@@ -203,7 +203,7 @@ test("chat cannot change completed scenario fields before explicit Reopen", asyn
   const changes = [{ action: "setScenario", id: "option-0", field: "title", value: "Roof insulation with moisture check" }];
   const proposal = await proposeFeasibilityChanges(model, user("Rename the first scenario."), "feasibility-2", signal(), options(changes));
   const before = study(), rejected = await save(proposal.id, [0]);
-  assert.equal(rejected.status, 400); assert.match((await rejected.json()).error, /Reopen 2\.1\.2/);
+  assert.equal(rejected.status, 400); assert.match((await rejected.json()).error, /Open 2\.1\.2 and choose Reopen this step/);
   assert.deepEqual(study(), before);
   const reopened = openFeasibilityDatabase();
   try { reopened.complete(before.revision, "2.1.2", false); } finally { reopened.close(); }
@@ -288,4 +288,72 @@ test("an explicit named component score works just like an energy-label edit and
     assert.equal(statedComponentCondition(user('Do not give Clay roof tiles a score of 1.'), a), null);
     assert.equal(statedComponentCondition(user('How can I give Clay roof tiles a score of 1?'), a), null);
   } finally { db.close(); }
+});
+
+
+test("the technical-check prompt repairs an empty model plan and yields selectable saved-field changes", async () => {
+  const before = seed();
+  let calls = 0, proseGeneration = false;
+  const handlers = createChatHandlers({ retrieve: () => [], remember: async () => {}, fetcher: async (url, init) => {
+    if (url.endsWith("/api/show")) return Response.json({ details: { format: "gguf" }, capabilities: ["completion"], model_info: { "qwen.context_length": 40960 } });
+    const body = JSON.parse(init.body);
+    if (body.stream) { proseGeneration = true; throw Error("No prose fallback expected"); }
+    const task = JSON.parse(body.messages[1].content);
+    assert.match(task.planningInstruction, /Draft technical checks for the EXISTING scenarios/);
+    assert.doesNotMatch(task.planningInstruction, /Create scenario drafts/);
+    const schema = JSON.stringify(body.format);
+    assert.doesNotMatch(schema, /addScenario|setStudy|costLow/);
+    assert.match(schema, /technicalFinding/);
+    assert.equal(task.study.scenarios[0].id, "scenario-1");
+    if (++calls === 1) return Response.json({ done: true, message: { content: JSON.stringify({ requested: false, changes: [] }) } });
+    assert.match(task.correction, /explicit technical draft request/);
+    return reply([
+      { action: "setScenario", id: "scenario-1", field: "technicalFinding", value: "The roof build-up and moisture risk remain unverified." },
+      { action: "setScenario", id: "scenario-1", field: "specialistCheck", value: "Ask a qualified adviser to inspect the roof build-up and moisture risk before design." },
+    ]);
+  } });
+  const response = await handlers.POST(new Request("http://localhost/api/chat", { method: "POST", body: JSON.stringify({
+    messages: user("Prepare preliminary technical findings and specific specialist checks for my recorded renovation scenarios, based on the saved 1.3 data. Keep uncertainties explicit, do not certify feasibility, and prepare field changes for review."),
+    prepareChanges: true, context: { view: "feasibility-3", detail: "compact", mode: "step", currentTodo: "Record the technical finding." },
+  }) }));
+  const events = []; for await (const event of jsonLines(response.body)) events.push(event);
+  assert.equal(calls, 2); assert.equal(proseGeneration, false);
+  assert.match(events.at(-1).changeId, /^study-change-/);
+  assert.deepEqual(study(), before);
+  const review = await (await GET(new Request("http://localhost/api/chat/changes?id=" + events.at(-1).changeId))).json();
+  assert.equal(review.changes.length, 2);
+  assert.equal((await save(review.id, [0])).status, 200);
+  assert.match(study().data.scenarios[0].technicalFinding, /remain unverified/);
+  assert.equal(study().data.scenarios[0].specialistCheck, "");
+  assert.equal(study().data.scenarios[1].technicalFinding, "");
+  assert.deepEqual(study().completed, []);
+});
+
+test("an explicit technical draft never silently falls back to prose when both plans are empty", async () => {
+  const before = seed(); let calls = 0;
+  await assert.rejects(() => proposeFeasibilityChanges(model, user("Draft technical checks for my scenarios."), "feasibility-3", signal(), {
+    fetcher: async () => { calls++; return Response.json({ done: true, message: { content: JSON.stringify({ requested: false, changes: [] }) } }); },
+  }), /explicit technical draft request.*No values were changed/);
+  assert.equal(calls, 2); assert.deepEqual(study(), before);
+  calls = 0;
+  const explanation = await proposeFeasibilityChanges(model, user("What technical uncertainties remain for my scenarios?"), "feasibility-3", signal(), {
+    fetcher: async () => { calls++; return Response.json({ done: true, message: { content: JSON.stringify({ requested: false, changes: [] }) } }); },
+  });
+  assert.equal(explanation, null); assert.equal(calls, 1);
+});
+
+test("technical drafts preserve recorded conclusions and cannot add scenarios or alter estimates", async () => {
+  seed();
+  const db = openFeasibilityDatabase();
+  try { const current = db.read(); current.data.scenarios[0].technicalStatus = "Feasible"; db.save(current.revision, current.buildingRevision, current.data); } finally { db.close(); }
+  const before = study();
+  for (const changes of [
+    [add("Unrequested scenario")],
+    [{ action: "setScenario", id: "option-0", field: "costLow", value: 8000 }],
+    [
+      { action: "setScenario", id: "option-0", field: "technicalStatus", value: "Needs specialist" },
+      { action: "setScenario", id: "option-0", field: "technicalFinding", value: "Unverified draft." },
+    ],
+  ]) await assert.rejects(() => proposeFeasibilityChanges(model, user("Draft technical checks from 1.3."), "feasibility-3", signal(), options(changes)));
+  assert.deepEqual(study(), before);
 });

@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { feasibilitySteps, nextWorkflowStep, phases, workflowNotes, type StepId, type View } from "./prototype";
+import { feasibilitySteps, nextWorkflowStep, phases, workflowNotes, taskLabels, type StepId, type View } from "./prototype";
 import { Icon } from "./icons";
 
 const phaseSteps = phases.flatMap(phase => phase.steps);
@@ -21,11 +21,11 @@ const items = phases.flatMap((phase, phaseIndex) => phase.steps.flatMap(step => 
 type TimelineProps = { view: View; assessmentComplete: boolean; completed: StepId[] };
 
 export function TaskTimeline({ view, assessmentComplete, completed }: TimelineProps) {
+  const overview = view === "workflow" || view === "feasibility";
   const next = nextWorkflowStep(assessmentComplete, completed);
-  const current = view === "workflow"
+  const current = overview
     ? next?.id === "2.1" ? feasibilitySteps.find(item => !completed.includes(item.id))?.id : next?.id
-    : view === "feasibility" ? (feasibilitySteps.find(item => !completed.includes(item.id)) ?? feasibilitySteps.at(-1))?.id
-      : items.find(item => item.href === "#" + view)?.id;
+    : items.find(item => item.href === "#" + view)?.id;
   const index = items.findIndex(item => item.id === current);
   if (index < 0) return null;
   const done = (id: string) => id === "1.3" ? assessmentComplete : id === "2.1"
@@ -35,13 +35,13 @@ export function TaskTimeline({ view, assessmentComplete, completed }: TimelinePr
     <ol>{items.slice(Math.max(0, index - 1), index + 2).map(item => {
       const active = item.id === current;
       const slot = active ? "current" : item === items[index - 1] ? "previous" : "next";
-      const link = !active || view === "workflow";
-      const title = active ? (view === "workflow" ? "Next open step" : "Current task") : item === items[index - 1] ? "Previous" : "Next";
+      const link = !active || overview;
+      const title = active ? (overview ? taskLabels.nextOpen : taskLabels.current) : item === items[index - 1] ? taskLabels.previous : taskLabels.next;
       const content = <>
         <span className="timeline-label">{title} {link && <span aria-hidden="true">{item === items[index - 1] ? "←" : "→"}</span>}{done(item.id) && <span role="img" aria-label="Completed" title="Completed" className="timeline-check"><Icon name="check" /></span>}</span>
         <span className="timeline-task"><strong>{item.id}</strong> {item.label}</span>
       </>;
-      return <li key={item.id} data-phase={item.phase} data-task={item.id} aria-current={active ? "step" : undefined} data-slot={slot}>
+      return <li key={item.id} data-phase={item.phase} data-task={item.id} aria-current={active ? "step" : undefined} data-slot={slot} data-status={active ? overview ? "next-open" : "current" : undefined}>
         {link ? <a href={item.href} title={item.title}>{content}</a> : <div className="timeline-current" title={item.title}>{content}</div>}
         {workflowNotes[item.id] && <WorkflowHint note={workflowNotes[item.id]} phase={item.phase} />}
       </li>;
@@ -49,7 +49,7 @@ export function TaskTimeline({ view, assessmentComplete, completed }: TimelinePr
   </nav>;
 }
 
-export function TaskFooter({ view, assessmentComplete, completed, children, id }: TimelineProps & { children?: ReactNode; id?: string }) {
+export function TaskFooter({ view, assessmentComplete, completed, children, id, feedback }: TimelineProps & { children?: ReactNode; id?: string; feedback?: ReactNode }) {
   const footer = useRef<HTMLElement>(null);
 
   // The actual height may change when actions wrap, a font loads or the viewport
@@ -65,12 +65,11 @@ export function TaskFooter({ view, assessmentComplete, completed, children, id }
     return () => { observer.disconnect(); root.style.removeProperty("--task-footer-height"); };
   }, []);
 
-  const substep = view.startsWith("feasibility-");
   return <footer className="task-footer" id={id} ref={footer} tabIndex={-1} role="region" aria-label="Task navigation and actions">
+    {feedback}
     <div className="task-footer-inner">
       <nav className="task-footer-links" aria-label="Return to project workflow" aria-hidden={view === "workflow" || undefined}>
         {view !== "workflow" && <a className="secondary task-back" href="#workflow" data-slot="workflow" title="Back to project workflow"><Icon name="arrowLeft" />Project workflow</a>}
-        {substep && <a className="secondary task-back" href="#workflow?step=2.1" data-slot="study" title="Back to the 2.1 tasks in Project workflow">2.1 tasks</a>}
       </nav>
       <div className="task-footer-timeline"><TaskTimeline view={view} assessmentComplete={assessmentComplete} completed={completed} /></div>
       <div className="task-footer-actions">{children}</div>

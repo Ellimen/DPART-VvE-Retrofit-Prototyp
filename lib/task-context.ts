@@ -28,7 +28,7 @@ export function overviewTaskStatus(view: "workflow" | "feasibility", state: { co
 /** Completion facts override generated prose, including while a draft is being edited. */
 export function assessmentTaskStatus(checks: AssessmentCheck[], dirty: boolean, complete: boolean): string | null {
   if (complete && !dirty) return noOpenTasks;
-  if (checks.length === 5 && checks.every(check => check.done)) return dirty ? "Save building data to keep your changes." : noOpenTasks;
+  if (checks.length === 5 && checks.every(check => check.done)) return dirty ? "Save building data in the bottom bar to keep your changes." : "All required information is saved. Choose Complete 1.3 to finish this task.";
   return null;
 }
 export function draftCompletionChecks(summary: string | undefined): AssessmentCheck[] | null {

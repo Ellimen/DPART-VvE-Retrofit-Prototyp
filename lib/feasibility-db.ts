@@ -24,8 +24,11 @@ export function openFeasibilityDatabase(path = projectDatabasePath()) {
       building_id TEXT NOT NULL, scenario_id TEXT NOT NULL, component_id TEXT NOT NULL,
       PRIMARY KEY(building_id,scenario_id,component_id), FOREIGN KEY(building_id,scenario_id) REFERENCES feasibility_scenarios(building_id,id) ON DELETE CASCADE
     ) STRICT;
-    CREATE TABLE IF NOT EXISTS feasibility_completion (building_id TEXT NOT NULL REFERENCES buildings(id), step TEXT NOT NULL, PRIMARY KEY(building_id,step)) STRICT;`);
-  db.prepare("INSERT OR IGNORE INTO feasibility_projects VALUES (?,0,NULL,0,'','',NULL,'','','','')").run(buildingId);
+    CREATE TABLE IF NOT EXISTS feasibility_completion (building_id TEXT NOT NULL REFERENCES buildings(id), step TEXT NOT NULL, PRIMARY KEY(building_id,step)) STRICT;
+    CREATE TABLE IF NOT EXISTS feasibility_suspended_completion (building_id TEXT NOT NULL REFERENCES buildings(id), step TEXT NOT NULL, building_revision INTEGER NOT NULL, PRIMARY KEY(building_id,step)) STRICT;`);
+  db.prepare("INSERT OR IGNORE INTO feasibility_projects (building_id,revision,reviewed_revision,reviewed,review_notes,baseline_scope,baseline_kwh,selected_scenario_id,decision_reason,decision_questions,updated_at) VALUES (?,0,NULL,0,'','',NULL,'','','','')").run(buildingId);
+  if (!db.prepare("PRAGMA table_info(feasibility_projects)").all().some(column => column.name === "selected_scenario_ids")) db.exec("ALTER TABLE feasibility_projects ADD COLUMN selected_scenario_ids TEXT");
+  if (!db.prepare("PRAGMA table_info(feasibility_scenarios)").all().some(column => column.name === "estimate_provenance")) db.exec("ALTER TABLE feasibility_scenarios ADD COLUMN estimate_provenance TEXT NOT NULL DEFAULT '[]'");
   if (!db.prepare("PRAGMA table_info(feasibility_scenarios)").all().some(column => column.name === "benefit_type")) db.exec("ALTER TABLE feasibility_scenarios ADD COLUMN benefit_type TEXT NOT NULL DEFAULT 'Energy savings'");
   if (!db.prepare("PRAGMA table_info(feasibility_scenarios)").all().some(column => column.name === "cost_basis")) db.exec("ALTER TABLE feasibility_scenarios ADD COLUMN cost_basis TEXT NOT NULL DEFAULT 'Additional investment'");
   for (const column of ["additional_benefits", "decision_remarks"]) {
@@ -49,14 +52,15 @@ export function openFeasibilityDatabase(path = projectDatabasePath()) {
     const { row, stale, completed } = progress(buildingRevision);
     const scenarios = db.prepare(`SELECT id,title,measures,technical_status AS technicalStatus,technical_finding AS technicalFinding,
       specialist_check AS specialistCheck,cost_low AS costLow,cost_high AS costHigh,savings_low AS savingsLow,savings_high AS savingsHigh,
-      estimate_note AS estimateNote,source,benefit_type AS benefitType,cost_basis AS costBasis,additional_benefits AS additionalBenefits,decision_remarks AS decisionRemarks FROM feasibility_scenarios WHERE building_id=? ORDER BY position`).all(buildingId).map(scenario => ({ ...scenario,
+      estimate_note AS estimateNote,source,benefit_type AS benefitType,cost_basis AS costBasis,additional_benefits AS additionalBenefits,decision_remarks AS decisionRemarks,estimate_provenance AS estimateProvenance FROM feasibility_scenarios WHERE building_id=? ORDER BY position`).all(buildingId).map(scenario => ({ ...scenario,
+      estimateProvenance: JSON.parse(String(scenario.estimateProvenance)),
       componentIds: db.prepare("SELECT component_id FROM feasibility_component_links WHERE building_id=? AND scenario_id=? ORDER BY rowid").all(buildingId, scenario.id).map(link => link.component_id),
     })) as unknown as RenovationScenario[];
     return { revision: Number(row.revision), buildingRevision, reviewedRevision: row.reviewed_revision === null ? null : Number(row.reviewed_revision), updatedAt: String(row.updated_at),
       completed,
       data: { ...emptyFeasibility(), reviewed: !stale && Boolean(row.reviewed), reviewNotes: String(row.review_notes), scenarios,
         baselineScope: String(row.baseline_scope), baselineKwh: row.baseline_kwh === null ? null : Number(row.baseline_kwh),
-        selectedScenarioId: String(row.selected_scenario_id), decisionReason: String(row.decision_reason), decisionQuestions: String(row.decision_questions) } };
+        selectedScenarioId: String(row.selected_scenario_id), ...(row.selected_scenario_ids === null ? {} : { selectedScenarioIds: JSON.parse(String(row.selected_scenario_ids)) }), decisionReason: String(row.decision_reason), decisionQuestions: String(row.decision_questions) } };
   }
   function save(revision: number, buildingRevision: number, input: unknown): FeasibilityRecord {
     const data = feasibilityDataSchema.parse(input);
@@ -69,16 +73,22 @@ export function openFeasibilityDatabase(path = projectDatabasePath()) {
       if (data.scenarios.some(scenario => scenario.componentIds.some(id => !building.components.some(component => component.id === id)))) throw new ValidationError("Review removed building-component links in 2.1.2.");
       const changed = firstChangedStep(current.data, data);
       const changedStep = feasibilitySteps[changed]?.id;
-      if (changedStep && current.completed.includes(changedStep)) throw new ValidationError(`Reopen ${changedStep} before editing this completed step.`);
+      if (changedStep && current.completed.includes(changedStep)) throw new ValidationError(`Open ${changedStep} and choose Reopen this step before editing this completed step.`);
+      // A new building review renews the prerequisites. Preserve only actual past completions.
+      if (data.reviewed && current.reviewedRevision !== buildingRevision) {
+        const previous = db.prepare("SELECT step FROM feasibility_completion WHERE building_id=?").all(buildingId);
+        for (const row of previous) if (row.step !== "2.1.1") db.prepare("INSERT OR REPLACE INTO feasibility_suspended_completion VALUES (?,?,?)").run(buildingId, row.step, buildingRevision);
+        db.prepare("UPDATE feasibility_suspended_completion SET building_revision=? WHERE building_id=?").run(buildingRevision, buildingId);
+      }
       const keep = current.completed.filter(step => feasibilitySteps.findIndex(item => item.id === step) < changed);
       db.prepare(`UPDATE feasibility_projects SET revision=revision+1,reviewed_revision=?,reviewed=?,review_notes=?,baseline_scope=?,baseline_kwh=?,
-        selected_scenario_id=?,decision_reason=?,decision_questions=?,updated_at=? WHERE building_id=?`).run(
+        selected_scenario_id=?,selected_scenario_ids=?,decision_reason=?,decision_questions=?,updated_at=? WHERE building_id=?`).run(
         data.reviewed ? buildingRevision : null, Number(data.reviewed), data.reviewNotes, data.baselineScope, data.baselineKwh,
-        data.selectedScenarioId, data.decisionReason, data.decisionQuestions, new Date().toISOString(), buildingId);
+        data.selectedScenarioId, data.selectedScenarioIds === undefined ? null : JSON.stringify(data.selectedScenarioIds), data.decisionReason, data.decisionQuestions, new Date().toISOString(), buildingId);
       db.prepare("DELETE FROM feasibility_scenarios WHERE building_id=?").run(buildingId);
-      const insert = db.prepare("INSERT INTO feasibility_scenarios (building_id,id,position,title,measures,technical_status,technical_finding,specialist_check,cost_low,cost_high,savings_low,savings_high,estimate_note,source,benefit_type,cost_basis,additional_benefits,decision_remarks) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
+      const insert = db.prepare("INSERT INTO feasibility_scenarios (building_id,id,position,title,measures,technical_status,technical_finding,specialist_check,cost_low,cost_high,savings_low,savings_high,estimate_note,source,benefit_type,cost_basis,additional_benefits,decision_remarks,estimate_provenance) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)");
       data.scenarios.forEach((row, index) => {
-        insert.run(buildingId, row.id, index, row.title, row.measures, row.technicalStatus, row.technicalFinding, row.specialistCheck, row.costLow, row.costHigh, row.savingsLow, row.savingsHigh, row.estimateNote, row.source, row.benefitType, row.costBasis, row.additionalBenefits, row.decisionRemarks);
+        insert.run(buildingId, row.id, index, row.title, row.measures, row.technicalStatus, row.technicalFinding, row.specialistCheck, row.costLow, row.costHigh, row.savingsLow, row.savingsHigh, row.estimateNote, row.source, row.benefitType, row.costBasis, row.additionalBenefits, row.decisionRemarks, JSON.stringify(row.estimateProvenance));
         for (const componentId of row.componentIds) db.prepare("INSERT INTO feasibility_component_links VALUES (?,?,?)").run(buildingId, row.id, componentId);
       });
       db.prepare("DELETE FROM feasibility_completion WHERE building_id=?").run(buildingId);
@@ -98,7 +108,17 @@ export function openFeasibilityDatabase(path = projectDatabasePath()) {
         const missing = feasibilityMissing(current.data, step, assessment.read());
         if (missing.length) throw new ValidationError(missing[0]);
         db.prepare("INSERT OR IGNORE INTO feasibility_completion VALUES (?,?)").run(buildingId, step);
-      } else for (const item of feasibilitySteps.slice(index)) db.prepare("DELETE FROM feasibility_completion WHERE building_id=? AND step=?").run(buildingId, item.id);
+        db.prepare("DELETE FROM feasibility_suspended_completion WHERE building_id=? AND step=?").run(buildingId, step);
+        const suspended = new Set(db.prepare("SELECT step FROM feasibility_suspended_completion WHERE building_id=? AND building_revision=?").all(buildingId, current.buildingRevision).map(row => row.step));
+        for (const next of feasibilitySteps.slice(index + 1)) {
+          if (!suspended.has(next.id) || feasibilityMissing(current.data, next.id, assessment.read()).length) break;
+          db.prepare("INSERT OR IGNORE INTO feasibility_completion VALUES (?,?)").run(buildingId, next.id);
+          db.prepare("DELETE FROM feasibility_suspended_completion WHERE building_id=? AND step=?").run(buildingId, next.id);
+        }
+      } else for (const item of feasibilitySteps.slice(index)) {
+        if (current.completed.includes(item.id)) db.prepare("INSERT OR REPLACE INTO feasibility_suspended_completion VALUES (?,?,?)").run(buildingId, item.id, current.buildingRevision);
+        db.prepare("DELETE FROM feasibility_completion WHERE building_id=? AND step=?").run(buildingId, item.id);
+      }
       db.prepare("UPDATE feasibility_projects SET revision=revision+1,updated_at=? WHERE building_id=?").run(new Date().toISOString(), buildingId);
       db.exec("COMMIT"); return read();
     } catch (error) { db.exec("ROLLBACK"); throw error; }

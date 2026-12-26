@@ -45,7 +45,7 @@ test("the five steps persist real project inputs, ordered completion and an actu
   try {
     const brief = decisionBriefText(building.read(), completed.data);
     assert.match(brief, /Actual VvE/); assert.match(brief, /Roof and wall insulation/);
-    assert.ok(brief.includes("| Additional investment | 40,000–60,000 EUR |")); assert.match(brief, /No vote or approval/); assert.match(brief, /Check moisture/);
+    assert.ok(brief.includes("| Extra cost above planned maintenance | 40,000–60,000 EUR |")); assert.match(brief, /does not record an owners.*vote/); assert.match(brief, /Check moisture/);
     assert.equal(building.read().building.floorAreaM2, null);
   } finally { building.close(); }
 });
@@ -95,7 +95,7 @@ test("sources are optional, unknown estimates are explained and a technically re
   data.scenarios[0].estimateNote = "Awaiting an indicative quote and energy assessment.";
   assert.deepEqual(feasibilityMissing(data, "2.1.4"), []);
   data.scenarios[1].technicalStatus = "Not feasible";
-  assert.match(feasibilityMissing(data, "2.1.5")[0], /Choose a scenario/);
+  assert.match(feasibilityMissing(data, "2.1.5")[0], /Remove scenarios marked Not feasible/);
   data.selectedScenarioId = "option-0";
   assert.deepEqual(feasibilityMissing(data, "2.1.5"), []);
   data.scenarios[0].specialistCheck = "";
@@ -107,17 +107,17 @@ test("completed edits are rejected until explicit reopen, preserving later data"
   try {
     saveData(db, readyData()); finish(db);
     let data = db.read().data; data.scenarios[0].technicalFinding = "Updated technical finding.";
-    assert.throws(() => saveData(db, data), /Reopen 2\.1\.3/);
+    assert.throws(() => saveData(db, data), /Open 2\.1\.3 and choose Reopen this step/);
     assert.deepEqual(db.read().completed, stepIds);
     db.complete(db.read().revision, "2.1.3", false);
     let result = saveData(db, data); assert.deepEqual(result.completed, ["2.1.1", "2.1.2"]);
     assert.equal(result.data.selectedScenarioId, "option-1"); assert.equal(result.data.scenarios[1].costHigh, 60000);
     finish(db); data = db.read().data; data.scenarios[0].costHigh = 35000;
-    assert.throws(() => saveData(db, data), /Reopen 2\.1\.4/);
+    assert.throws(() => saveData(db, data), /Open 2\.1\.4 and choose Reopen this step/);
     db.complete(db.read().revision, "2.1.4", false);
     result = saveData(db, data); assert.deepEqual(result.completed, stepIds.slice(0, 3));
     finish(db); data = db.read().data; data.decisionReason = "Updated reason.";
-    assert.throws(() => saveData(db, data), /Reopen 2\.1\.5/);
+    assert.throws(() => saveData(db, data), /Open 2\.1\.5 and choose Reopen this step/);
     db.complete(db.read().revision, "2.1.5", false);
     result = saveData(db, data); assert.deepEqual(result.completed, stepIds.slice(0, 4));
     assert.throws(() => db.save(result.revision - 1, result.buildingRevision, data), /another tab/);
@@ -133,9 +133,9 @@ test("a changed 1.3 record requires a new review without deleting feasibility da
     try { const data = building.read(); building.setCompletion(data.building.revision, false); data.building.homes = 30; const saved = building.save(data); building.setCompletion(saved.building.revision, true); } finally { building.close(); }
     let current = db.read(); assert.deepEqual(current.completed, []); assert.equal(current.data.reviewed, false); assert.equal(current.data.scenarios.length, 2);
     assert.throws(() => db.save(old.revision, old.buildingRevision, old.data), /building record changed/);
-    assert.throws(() => db.complete(current.revision, "2.1.1", true), /confirm the review/);
+    assert.throws(() => db.complete(current.revision, "2.1.1", true), /select the checkbox below the summary/);
     current.data.reviewed = true; current = saveData(db, current.data);
-    assert.deepEqual(db.complete(current.revision, "2.1.1", true).completed, ["2.1.1"]);
+    assert.deepEqual(db.complete(current.revision, "2.1.1", true).completed, stepIds, "valid completed successors return after the renewed building review");
   } finally { db.close(); }
 });
 
@@ -226,11 +226,89 @@ test("API rejects changes to a completed review and accepts them after Reopen", 
   } finally { db.close(); }
   const data = { ...original.data, reviewNotes: "A new review note." };
   let response = await PUT(request("PUT", { revision: original.revision, buildingRevision: original.buildingRevision, data }));
-  assert.equal(response.status, 400); assert.match((await response.json()).error, /Reopen 2\.1\.1/);
+  assert.equal(response.status, 400); assert.match((await response.json()).error, /Open 2\.1\.1 and choose Reopen this step/);
   assert.deepEqual(await GET().json(), original, "a rejected edit changes neither data nor completion");
   response = await POST(request("POST", { revision: original.revision, step: "2.1.1", complete: false }));
   assert.equal(response.status, 200);
   const reopened = await response.json();
   response = await PUT(request("PUT", { revision: reopened.revision, buildingRevision: reopened.buildingRevision, data }));
   assert.equal(response.status, 200); assert.equal((await response.json()).data.reviewNotes, data.reviewNotes);
+});
+
+test("reclosing a reopened task restores only previously completed valid successors, including after reload", () => {
+  let db = openFeasibilityDatabase();
+  saveData(db, readyData()); finish(db);
+  let current = db.complete(db.read().revision, "2.1.2", false);
+  assert.deepEqual(current.completed, ["2.1.1"]);
+  db.close(); db = openFeasibilityDatabase();
+  try {
+    current = db.read();
+    assert.deepEqual(db.complete(current.revision, "2.1.2", true).completed, stepIds);
+  } finally { db.close(); }
+});
+
+test("adding a scenario keeps newly required downstream work open until its fields are filled", () => {
+  const db = openFeasibilityDatabase();
+  try {
+    saveData(db, readyData()); finish(db);
+    let current = db.complete(db.read().revision, "2.1.2", false);
+    current.data.scenarios.push({ ...newScenario("new"), title: "Heating", measures: "Replace shared heating." });
+    current = saveData(db, current.data);
+    current = db.complete(current.revision, "2.1.2", true);
+    assert.deepEqual(current.completed, stepIds.slice(0,2));
+    current.data.scenarios.at(-1).technicalStatus = "Needs specialist";
+    current.data.scenarios.at(-1).technicalFinding = "Equipment space needs checking.";
+    current.data.scenarios.at(-1).specialistCheck = "Check equipment room and connections.";
+    current = saveData(db, current.data);
+    current = db.complete(current.revision, "2.1.3", true);
+    assert.deepEqual(current.completed, stepIds.slice(0,3));
+    current.data.scenarios.at(-1).estimateNote = "Awaiting an equipment quote.";
+    current = saveData(db, current.data);
+    current = db.complete(current.revision, "2.1.4", true);
+    assert.deepEqual(current.completed, stepIds, "the previously finished decision can return once comparison requirements pass");
+  } finally { db.close(); }
+});
+
+test("reclosing does not complete successors that were never completed by the user", () => {
+  const db = openFeasibilityDatabase();
+  try {
+    let current = saveData(db, readyData());
+    current = db.complete(current.revision,"2.1.1",true);
+    current = db.complete(current.revision,"2.1.2",true);
+    current = db.complete(current.revision,"2.1.2",false);
+    current = db.complete(current.revision,"2.1.2",true);
+    assert.deepEqual(current.completed, stepIds.slice(0,2));
+  } finally { db.close(); }
+});
+
+test("range errors identify both the scenario and high field without saving invalid amounts", async () => {
+  const db = openFeasibilityDatabase();
+  try {
+    const current = saveData(db, readyData()), data = structuredClone(current.data);
+    data.scenarios[1].costHigh = 1;
+    data.scenarios[0].savingsHigh = 1;
+    const response = await PUT(request("PUT",{ revision:current.revision, buildingRevision:current.buildingRevision,data }));
+    assert.equal(response.status,400);
+    const result = await response.json();
+    assert.ok(result.fieldErrors.some(issue => issue.scenarioId === "option-1" && issue.field === "costHigh" && issue.label.includes("Roof and wall insulation") && issue.message.includes("high investment")));
+    assert.ok(result.fieldErrors.some(issue => issue.scenarioId === "option-0" && issue.field === "savingsHigh"));
+    assert.deepEqual(db.read(),current);
+  } finally { db.close(); }
+});
+
+test("saved feasibility gaps receive an AI explanation with the actual scenario and required action", async () => {
+  const db = openFeasibilityDatabase();
+  try { const data = readyData(); data.scenarios[1].technicalFinding = ""; saveData(db,data); } finally { db.close(); }
+  let context;
+  const post = createTaskGuidance({ fetcher:async(url,init) => {
+    if(url.endsWith("/api/show")) return Response.json({details:{format:"gguf"},capabilities:["completion","thinking"],model_info:{"qwen.context_length":40960}});
+    context = JSON.parse(JSON.parse(init.body).messages[1].content);
+    return Response.json({done:true,done_reason:"stop",message:{content:JSON.stringify({todo:"Explain the recorded roof condition and flag the missing wall construction details before confirming suitability."})}});
+  }});
+  const response = await post(new Request("http://localhost/api/guidance",{method:"POST",body:JSON.stringify({view:"feasibility-3",detail:"compact",completed:[],dirty:false})}));
+  assert.equal(response.status,200);
+  assert.match((await response.json()).todo,/wall construction/);
+  assert.match(context.requiredNextAction,/Roof and wall insulation/);
+  assert.ok(context.study.scenarios.some(row=>row.title === "Roof and wall insulation"));
+  assert.equal(context.scenarioNotice,undefined);
 });

@@ -34,14 +34,20 @@ test("completed feasibility pages lock editable data while keeping reading, help
   const modules = fixtures(steps);
   try {
     const { Feasibility } = await modules.load("app/feasibility.tsx");
+    const { TaskAssistant } = await modules.load("app/task-assistant.tsx");
     const labels = ["Review notes and information to check", "Scenario name", "Technical status", "Investment — low (EUR)", "Reason for the proposed choice"];
     for (const [index, label] of labels.entries()) {
-      const html = renderToStaticMarkup(h(Feasibility, { view: "feasibility-" + (index + 1), state, onAskField() {} }));
+      const view = "feasibility-" + (index + 1), completedState = { ...state, completed: steps };
+      const assistant = h(TaskAssistant, { view, state: completedState, paused: false, onTodo() {} });
+      const html = renderToStaticMarkup(h(Feasibility, { view, state: completedState, assistant, onAskField() {} }));
       assert.match(fieldControl(html, label), / disabled=""/);
-      assert.match(html, new RegExp('class="primary action-danger"[^>]*>Reopen ' + steps[index]));
-      assert.match(html, /class="secondary task-back" href="#workflow\?step=2\.1"/);
+      assert.match(html, /class="primary action-danger"[^>]*>Reopen this step<\/button>/);
+      assert.match(html, /class="secondary task-back" href="#workflow"/);
       assert.doesNotMatch(html, /class="breadcrumb"|class="step-navigation"|Previous ·|Next ·/);
-      assert.match(html, /This step is completed/);
+      const status = html.match(/<div class="task-assistant-todo" data-complete="true"[\s\S]*?<div class="task-assistant-todo-text">([\s\S]*?)<\/div>/)?.[1];
+      assert.ok(status?.includes(index === 4 ? "Your decision brief is ready" : "Use Reopen this step only if you want to change this task"));
+      assert.equal((html.match(/Use Reopen/g) ?? []).length, index === 4 ? 0 : 1);
+      assert.doesNotMatch(html, /task-readonly-note|No to-dos open for this step/);
       assert.doesNotMatch(html, /<details[^>]*\sopen(?:[=>\s])/);
       if (index === 1) {
         assert.match(html, /<button[^>]*disabled=""[^>]*>Add scenario/);
@@ -55,7 +61,16 @@ test("completed feasibility pages lock editable data while keeping reading, help
         assert.doesNotMatch(help, /disabled/);
       }
       if (index === 4) {
-        const download = html.match(/<button[^>]*>(?:<svg[\s\S]*?<\/svg>)?Download decision brief \(Word\)<\/button>/)[0];
+        const download = (html.match(/<button\b[^>]*>[\s\S]*?<\/button>/g) ?? []).find(button => button.endsWith("Download decision brief (PDF / Word)</button>"));
+        assert.ok(download);
+        const decisionNav = html.match(/<nav class="scenario-sidebar" aria-label="Scenario decision sections">[\s\S]*?<\/nav>/)[0];
+        assert.equal((decisionNav.match(/<button /g) ?? []).length, 4);
+        assert.equal((decisionNav.match(/aria-current="true"/g) ?? []).length, 1);
+        assert.doesNotMatch(decisionNav, /disabled/);
+        const panels = [...html.matchAll(/<section id="decision-panel-([^"]+)"[^>]*>/g)];
+        assert.equal(panels.length, 4);
+        for (const [tag, id] of panels) assert.equal(tag.includes('hidden=""'), id !== "choice");
+        assert.equal((html.match(/Download decision brief \(PDF \/ Word\)<\/button>/g) ?? []).length, 2);
         assert.doesNotMatch(download, /disabled/);
       }
     }
@@ -83,11 +98,17 @@ test("completed building assessment disables record edits while navigation and f
   const modules = fixtures(steps);
   try {
     const { BuildingAssessment } = await modules.load("app/assessment.tsx");
-    const html = renderToStaticMarkup(h(BuildingAssessment, { onAskField() {} }));
+    const { TaskAssistant } = await modules.load("app/task-assistant.tsx");
+    const assistant = h(TaskAssistant, { view: "assessment", state: { ...state, completed: steps }, paused: false, onTodo() {} });
+    const html = renderToStaticMarkup(h(BuildingAssessment, { assistant, onAskField() {} }));
+    const status = html.match(/<div class="task-assistant-todo" data-complete="true"[\s\S]*?<div class="task-assistant-todo-text">([\s\S]*?)<\/div>/)?.[1];
+    assert.ok(status?.includes("Use Reopen this step only if you want to change this task"));
+    assert.equal((html.match(/Use Reopen/g) ?? []).length, 1);
+    assert.doesNotMatch(html, /task-readonly-note|No to-dos open for this step/);
     assert.match(fieldControl(html, "Name"), /disabled/);
     assert.match(fieldControl(html, "Usable floor area (m²)"), /disabled/);
     assert.match(fieldControl(html, "Energy label (optional)"), /disabled/);
-    assert.match(html, /class="primary action-danger"[^>]*>Reopen 1\.3/);
+    assert.match(html, /class="primary action-danger"[^>]*>Reopen this step<\/button>/);
     assert.match(html, /class="secondary task-back" href="#workflow"/);
     const help = html.match(/<button[^>]*aria-label="Ask Mr VvE about Energy label \(optional\)"[^>]*>/)[0];
     assert.doesNotMatch(help, /disabled/);

@@ -1,5 +1,7 @@
 "use client";
 
+import { isReadOnlyStepQuestion } from "../lib/step-prompts";
+import { scenarioDocumentHelp } from "../lib/scenario-documents";
 import { useProject } from "./project-context";
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import {
@@ -19,13 +21,13 @@ import { Icon } from "./icons";
 type Configuration = { configured: boolean; model: string; message?: string; webConfigured?: boolean };
 const prompts = ["What do you know about our building?", "Explain my current step.", "Which information is still missing?"];
 
-export function VveChat({ hidden, view = "chat", detail = "compact", floating = false, focus = "", unsaved = false, onClose, questionRequest, currentTodo = "", draftSummary = "", onBusyChange, inline = false, expanded = true, onExpand, mode = "workspace", showSuggestions = true }: {
+export function VveChat({ hidden, view = "chat", detail = "compact", floating = false, focus = "", unsaved = false, onClose, questionRequest, currentTodo = "", draftSummary = "", reviewConfirmation, onBusyChange, inline = false, expanded = true, onExpand, mode = "workspace", showSuggestions = true }: {
     mode?: "workspace" | "step";
     showSuggestions?: boolean;
     inline?: boolean; expanded?: boolean; onExpand?: () => void;
     hidden: boolean; view?: string; detail?: "compact" | "detailed"; floating?: boolean;
     focus?: string; unsaved?: boolean; onClose?: () => void;
-    questionRequest?: StepQuestion | null; currentTodo?: string; draftSummary?: string; onBusyChange?: (busy: boolean) => void;
+    questionRequest?: StepQuestion | null; currentTodo?: string; draftSummary?: string; reviewConfirmation?: { checked: boolean; dirty: boolean }; onBusyChange?: (busy: boolean) => void;
   }) {
   const project = useProject();
   const storageKey = project.key(mode === "step" ? stepChatStorageKey(view) : chatStorageKey);
@@ -100,6 +102,20 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
       void sendQuestion(questionRequest.text);
     }
   }, [questionRequest, hidden, loaded, configuration?.configured, busy, reading, currentTodo, mode]);
+
+  useEffect(() => {
+    const documentHelp = scenarioDocumentHelp(view);
+    if (mode !== "step" || hidden || !documentHelp) return;
+    const attach = (event: Event) => {
+      if ((event as CustomEvent).detail?.view !== view) return;
+      if (!loaded || busy || reading || attachments.length >= maxChatAttachments) { setNotice("Wait for the current attachment or response to finish, or remove an attachment before adding another."); return; }
+      onExpand?.();
+      if (!draftText.trim()) setDraftText(documentHelp.prompt);
+      fileInputRef.current?.click();
+    };
+    window.addEventListener("vve:attach-step-files", attach);
+    return () => window.removeEventListener("vve:attach-step-files", attach);
+  }, [mode, hidden, view, loaded, busy, reading, attachments.length, draftText, onExpand]);
 
   async function checkConfiguration() {
     setChecking(true);
@@ -190,7 +206,7 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
     }
     let completed = false;
     try {
-      const response = await project.request("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages: context.messages, documentIds: context.documentIds, context: { mode, view, detail, focus, unsaved, currentTodo, ...(unsaved ? { draftSummary } : {}) }, webSearch: webEnabled, prepareChanges: true }), signal: controller.signal });
+      const response = await project.request("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages: context.messages, documentIds: context.documentIds, context: { mode, view, detail, focus, unsaved, currentTodo, ...(reviewConfirmation ? { reviewConfirmation } : {}), ...(unsaved ? { draftSummary } : {}) }, webSearch: webEnabled, prepareChanges: !isReadOnlyStepQuestion(context.messages.at(-1)!.content) }), signal: controller.signal });
       if (!response.ok) { const result = await response.json(); throw new Error(result.error ?? "The chat request failed."); }
       if (!response.body) throw new Error("The response has no readable text stream.");
       for await (const raw of jsonLines(response.body, controller.signal)) {
@@ -268,7 +284,7 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
                   {source.url && /^https?:\/\//i.test(source.url) ? <a href={source.url} target="_blank" rel="noopener noreferrer">{source.title}</a> : source.title}
                 </li>)}</ul>
               </details> : null}
-              {message.role === "assistant" && message.changeId && <ChatChanges id={message.changeId} busy={busy || reading} detail={detail} />}
+              {message.role === "assistant" && message.changeId && <ChatChanges id={message.changeId} busy={busy || reading} detail={detail} onReplacement={changeId => updateAnswer(currentThread.id, message.id, current => ({ ...current, changeId }))} />}
               {message.status === "stopped" && <small>Response stopped</small>}
               {message.status === "error" && <small>Response incomplete</small>}
             </div>
@@ -307,8 +323,9 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
                     : <button className="primary" type="submit" disabled={!loaded || reading || !configuration?.configured || mode === "step" && !currentTodo}>Send</button>}
                 </div>
                 <label className="chat-web-toggle" title={configuration?.webConfigured ? "Search Dutch VvE information." : "Web search is not configured."}>
-                  <input type="checkbox" checked={webEnabled} onChange={event => setWebEnabled(event.target.checked)} disabled={busy || !configuration?.webConfigured} /> Search the web
+                  <input type="checkbox" checked={webEnabled} onChange={event => setWebEnabled(event.target.checked)} disabled={busy || !configuration?.webConfigured} aria-describedby={elementId("web-status")} /> Search the web
                 </label>
+                {(!configuration?.webConfigured || busy) && <span id={elementId("web-status")} className="chat-web-status">{!configuration ? "Checking web search availability…" : !configuration.webConfigured ? "Web search is not set up for this workspace." : "Web search is available after this response finishes."}</span>}
               </div>
             </div>
             {draftText.length > maxChatUserChars * 0.8 && <p className="muted composer-hint" id={elementId("composer-hint")}>

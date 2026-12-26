@@ -4,7 +4,7 @@
 .task-assistant .vivi-inline .chat-layout { display:block; min-height:0; }
 .task-assistant .vivi-inline .chat-history { display:none; }
 .task-assistant .vivi-inline .chat-conversation { display:block; height:auto; min-height:0; padding:0; border:0; background:transparent; box-shadow:none; }
-.task-assistant .vivi-inline .chat-log { min-height:120px; max-height:min(420px,45dvh); overflow:auto; padding:10px 0; margin:0; }
+.task-assistant .vivi-inline .chat-log { min-height:160px; max-height:min(540px,50dvh); overflow:auto; padding:10px 0; margin:0; }
 .task-assistant .vivi-inline .chat-log[hidden] { display:none; }
 .task-assistant .vivi-inline .chat-composer { padding-top:0; }
 .task-assistant .vivi-inline .chat-empty { padding:12px 0; }
@@ -90,21 +90,32 @@
   .task-assistant .vivi-inline .chat-log { max-height:50dvh; }
 }
 
-/* Keep step guidance compact; its conversation is separate from the main chat. */
-.task-assistant { padding:12px 14px; gap:10px; margin-bottom:18px; }
-.task-assistant-avatar { width:32px; height:37px; border-radius:9px; font-size:16px; }
-.task-assistant-avatar span { font-size:8px; }
-.task-assistant h2 { font-size:14px; }
-.task-assistant-todo { font-size:14px; line-height:1.45; margin:3px 0 8px; }
-.step-prompt-suggestions { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0; }
-.step-prompt-suggestions > button { padding:5px 9px; font-size:.75rem; line-height:1.35; text-align:left; }
-.task-assistant .vivi-inline .chat-input { display:grid; grid-template-columns:minmax(0,1fr) 112px; align-items:start; gap:8px; }
-.task-assistant .vivi-inline .chat-input textarea { box-sizing:border-box; width:100%; min-width:0; height:74px; min-height:74px; padding:9px 11px; font-size:14px; resize:vertical; border:1px solid var(--line); border-radius:9px; background:var(--paper); }
-.task-assistant .vivi-inline .chat-send-controls { display:grid; grid-template-rows:74px auto; width:112px; gap:4px; }
-.task-assistant .vivi-inline .chat-action-buttons { display:grid; grid-template-rows:repeat(2,minmax(0,1fr)); gap:4px; }
-.task-assistant .vivi-inline .chat-action-buttons > button { padding:4px 8px; min-height:0; line-height:1.15; font-size:12px; }
-.task-assistant .vivi-inline .chat-web-toggle { font-size:10px; font-weight:400; margin:0; justify-self:end; }
-.task-assistant .vivi-inline .message { font-size:14px; line-height:1.5; }
+/* Step guidance is always prominent, with a separate current action and conversation. */
+.task-assistant { display:grid; gap:14px; padding:clamp(16px,2vw,24px); margin-bottom:18px; border-color:var(--control-line,#a6bcb5); }
+.task-assistant-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-start; gap:12px; }
+.task-assistant-avatar { width:48px; height:48px; border-radius:12px; font-size:21px; }
+.task-assistant-avatar span { font-size:10px; }
+.task-assistant h2 { font-size:1.35rem; line-height:1.3; }
+.task-assistant h2 span { font-size:.9rem; font-weight:500; margin-left:8px; }
+.task-assistant-todo {
+  max-width:none; margin:0 0 14px; padding:14px 18px; border:2px solid var(--control-line,#859590);
+  border-left-width:5px; border-radius:9px; background:var(--surface-soft,#f1f3f2); color:var(--ink);
+  overflow-wrap:anywhere;
+}
+.task-assistant-todo-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:5px; color:var(--ink); }
+.task-assistant-todo-heading strong { font-size:1.05rem; font-weight:800; }
+.task-assistant-todo-text { font-size:1.16rem; font-weight:650; line-height:1.45; }
+.task-assistant-todo[data-complete="true"] { border-color:var(--positive-line,#43825c); background:var(--surface-green,#e5f2eb); }
+.task-assistant-todo[data-complete="true"] .task-assistant-todo-heading { color:var(--positive-text,#256241); }
+.step-prompt-suggestions { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0; }
+.step-prompt-suggestions > button { padding:8px 12px; font-size:.875rem; line-height:1.35; text-align:left; }
+.task-assistant .vivi-inline .chat-input { display:grid; grid-template-columns:minmax(0,1fr) 240px; align-items:start; gap:10px; }
+.task-assistant .vivi-inline .chat-input textarea { box-sizing:border-box; width:100%; min-width:0; height:72px; min-height:72px; padding:10px 12px; font-size:1rem; resize:vertical; border:1px solid var(--control-line,#a6bcb5); border-radius:9px; background:var(--paper); }
+.task-assistant .vivi-inline .chat-send-controls { display:grid; grid-template-rows:44px auto; width:240px; gap:6px; }
+.task-assistant .vivi-inline .chat-action-buttons { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-rows:auto; gap:6px; }
+.task-assistant .vivi-inline .chat-action-buttons > button { padding:8px 10px; min-height:44px; line-height:1.2; font-size:.94rem; }
+.task-assistant .vivi-inline .chat-web-toggle { font-size:.8rem; font-weight:400; margin:0; justify-self:end; }
+.task-assistant .vivi-inline .message { font-size:1rem; line-height:1.55; }
 .feasibility-grid.feasibility-single { display:block; }
 .step-about { margin:0 0 14px; font-size:.875rem; }
 .step-about > summary { cursor:pointer; color:var(--accent); }
@@ -134,7 +145,19 @@
 .summary-source { font-size:.8125rem; color:var(--muted); margin:7px 0; }
 .review-confirmation { margin-top:22px; border-top:1px solid var(--line); padding-top:18px; }
 .review-confirmation h3 { font-size:1rem; }
-@media(max-width:600px) { .task-assistant .vivi-inline .chat-input { grid-template-columns:minmax(0,1fr) 88px; } .task-assistant .vivi-inline .chat-send-controls { width:88px; } .task-assistant .vivi-inline .chat-web-toggle { font-size:9px; } }
+@media(max-width:600px) {
+  .task-assistant { padding:14px; gap:12px; }
+  .task-assistant-avatar { display:flex; width:38px; height:38px; font-size:17px; }
+  .task-assistant-avatar span { font-size:8px; }
+  .task-assistant h2 { font-size:1.15rem; }
+  .task-assistant h2 span { display:block; margin-left:0; font-size:.8rem; }
+  .task-assistant-todo { padding:12px; }
+  .task-assistant-todo-text { font-size:1.06rem; }
+  .task-assistant .vivi-inline .chat-input { grid-template-columns:minmax(0,1fr); }
+  .task-assistant .vivi-inline .chat-send-controls { width:100%; grid-template-rows:auto auto; }
+  .task-assistant .vivi-inline .chat-action-buttons { grid-template-rows:auto; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .task-assistant .vivi-inline .chat-action-buttons > button { min-height:40px; }
+}
 
 /* A compact study overview with saved outputs and a clear next action. */
 .feasibility-dashboard { display:grid; gap:18px; }
@@ -374,3 +397,79 @@ details.summary-component > summary::-webkit-details-marker { display:none; }
 .maintenance-record-link { color:var(--accent); text-decoration:underline; text-underline-offset:3px; }
 .summary-work > li,.summary-component { scroll-margin-top:120px; }
 .summary-work > li:focus,.summary-component:focus { outline:3px solid var(--focus,#aa560c); outline-offset:3px; }
+
+/* Current actions stay neutral; green denotes completion and red denotes errors. */
+.guidance-explanation { font-size:.94rem; font-weight:400; margin:9px 0; max-width:100ch; }
+.guidance-update { display:block; font-size:.8rem; margin-top:7px; }
+.task-target { display:inline-flex; margin-top:10px; font-size:.9rem; }
+.task-breadcrumb { display:flex; flex-wrap:wrap; align-items:center; gap:10px; width:100%; }
+.task-breadcrumb > a { margin:0; padding:0; border:0; border-radius:0; background:transparent; color:var(--phase,var(--accent)); font-size:1rem; line-height:1.4; text-decoration:underline; text-underline-offset:3px; font-weight:700; }
+.task-breadcrumb > a:hover { background:var(--phase-soft,var(--green)); }
+.task-breadcrumb > span { color:var(--muted); font-size:1.2rem; }
+.task-breadcrumb h1 { margin:0; font-size:clamp(1.3rem,2.4vw,2rem); line-height:1.3; }
+.task-breadcrumb h1:focus-visible { outline:2px solid var(--accent); outline-offset:4px; }
+.chat-web-status { display:block; color:var(--muted); font-size:.75rem; line-height:1.4; max-width:34ch; text-align:right; }
+.review-confirmation { margin-top:24px; padding-top:18px; border-top:1px solid var(--line); scroll-margin-top:100px; }
+.review-confirmation h3 { margin-top:0; }
+.field-error { color:var(--danger-text,#a12620); font-size:.875rem; font-weight:650; margin:4px 0; }
+.assessment-field [aria-invalid="true"] { border:2px solid var(--danger-line,#bd322b); }
+.field-error-summary { padding:12px 16px; }
+.field-error-summary p { margin:0 0 6px; font-weight:700; }
+.field-error-summary ul { margin:0; padding-left:20px; }
+.field-error-summary button { color:inherit; text-align:left; text-decoration:underline; }
+@media(max-width:600px) {
+  .task-breadcrumb { gap:8px; }
+  .task-breadcrumb h1 { flex-basis:100%; }
+}
+
+/* Step introductions share the existing task guide and remain available inline. */
+.task-introduction-dialog { width:min(760px,calc(100vw - 32px)); max-height:88dvh; overflow:auto; padding:clamp(20px,3vw,30px); border:1px solid var(--control-line); border-radius:14px; color:var(--ink); background:var(--paper); box-shadow:0 16px 70px #0005; }
+.task-introduction-dialog::backdrop { background:#10252c99; }
+.task-introduction-dialog h2 { font-size:clamp(1.3rem,2.4vw,1.8rem); margin:0 0 18px; }
+.task-introduction-dialog .step-explanation { margin:0; }
+.task-introduction-actions { display:flex; flex-wrap:wrap; gap:10px; margin-top:20px; }
+.task-introduction-actions button { min-height:44px; }
+.task-introduction-note { font-size:.85rem; margin-top:18px; }
+.review-confirmation { padding:20px; margin-top:24px; border:2px solid var(--phase,var(--accent)); border-left-width:6px; border-radius:10px; background:var(--phase-soft,var(--green)); }
+.review-confirmation .eyebrow { margin:0 0 8px; }
+.review-checkbox { align-items:center; padding:16px; border:1px solid var(--phase-line,var(--line)); border-radius:8px; background:var(--paper); cursor:pointer; }
+.review-checkbox input { width:24px; height:24px; margin:0; accent-color:var(--phase,var(--accent)); }
+.review-checkbox strong { display:block; font-size:1.04rem; }
+.review-checkbox small { display:block; margin-top:5px; font-size:.88rem; color:var(--muted); font-weight:400; }
+.summary-navigation > .review-navigation { display:flex; gap:8px; align-items:center; margin-top:12px; border:2px solid var(--phase,var(--accent)); background:var(--phase-soft,var(--green)); color:var(--phase,var(--accent)); font-weight:700; padding:12px; text-align:left; }
+.scenario-document { display:flex; flex-wrap:wrap; gap:12px; align-items:center; margin:14px 0; padding:16px; border:1px solid var(--phase-line,var(--line)); border-radius:10px; background:var(--phase-soft,var(--green)); }
+.scenario-document > div { flex:1 1 350px; }
+.scenario-document h3 { margin:0 0 6px; font-size:1rem; }
+.scenario-document p { margin:0; font-size:.9rem; line-height:1.5; }
+.scenario-document > p { flex-basis:100%; }
+.component-scope-help { font-size:.9rem; line-height:1.55; margin:4px 0 14px; max-width:90ch; }
+@media(max-width:650px) { .task-introduction-actions { flex-direction:column; } }
+
+.scenario-component-picker > legend { display:flex; align-items:center; gap:8px; }
+.component-scope-help[hidden] { display:none; }
+
+/* Compact facts from the saved record, with no building illustration. */
+.building-overview-card { padding:20px; border:1px solid var(--phase-line,var(--line)); border-radius:12px; background:var(--phase-soft,var(--green)); }
+.building-overview-heading .eyebrow { margin:0 0 7px; }
+.building-overview-heading h3 { margin:0 0 7px; font-size:1.35rem; }
+.building-overview-heading > p:last-child { margin:0 0 18px; }
+.building-overview-primary { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin:0; }
+.building-overview-primary > div { min-width:0; padding:16px; border:1px solid var(--phase-line,var(--line)); border-radius:9px; background:var(--paper); overflow-wrap:anywhere; }
+.building-overview-primary dt { display:flex; align-items:center; gap:7px; font-size:.85rem; color:var(--muted); }
+.building-overview-primary dt .icon { width:18px; height:18px; flex:none; }
+.building-overview-primary dd { margin:10px 0 0; font-size:1.4rem; line-height:1.35; font-weight:750; }
+.building-overview-primary > div:last-child dd { font-size:1.05rem; }
+.building-overview-primary small { display:block; margin-top:7px; color:var(--muted); font-size:.75rem; }
+.recorded-heating-system { display:block; }
+.recorded-heating-system + .recorded-heating-system { margin-top:6px; }
+.building-overview-secondary { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin:18px 0 0; padding-top:15px; border-top:1px solid var(--phase-line,var(--line)); }
+.building-overview-secondary dt { display:flex; align-items:center; gap:7px; color:var(--muted); font-size:.8rem; }
+.building-overview-secondary dt .icon { width:17px; height:17px; flex:none; }
+.building-overview-secondary dd { margin:5px 0 0; font-weight:700; }
+@media(max-width:700px) { .building-overview-primary { grid-template-columns:minmax(0,1fr); } .building-overview-primary > div { padding:13px; } .building-overview-secondary { grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); } }
+
+.step-explanation dt { display:flex; align-items:center; gap:8px; }
+.decision-download-options { display:flex; gap:12px; flex-wrap:wrap; margin:24px 0; }
+#decision-download { width:min(660px,calc(100vw - 32px)); }
+.project-card-tools { display:flex; align-items:center; gap:14px; }
+.project-delete-actions { display:flex; justify-content:flex-end; gap:12px; margin-top:24px; }

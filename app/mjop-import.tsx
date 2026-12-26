@@ -1,5 +1,6 @@
 "use client";
 
+import { mjopImportAppliedEvent } from "../lib/mjop-intake";
 import { MoreInformation } from "./more-information";
 import { useProject } from "./project-context";
 import { useEffect, useRef, useState } from "react";
@@ -87,6 +88,7 @@ export function MjopImport({ onApplied, detail = "compact" }: { onApplied: () =>
       setPreview(null);
       setError("");
       setMessage("Selected PDF information added to the draft. Review 1.3, then use Save building data to update 2.1.1.");
+      window.dispatchEvent(new CustomEvent(mjopImportAppliedEvent, { detail: { projectId: project.id } }));
       onApplied();
     } catch (error) { setError(error instanceof Error ? error.message : "The selected data could not be applied. Your existing draft is unchanged."); }
   }

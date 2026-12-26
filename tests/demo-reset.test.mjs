@@ -116,15 +116,14 @@ test("browser cleanup is scoped to the demo and occurs only after a successful c
   assert.equal(isDemoResetReload(), true, "confirmed reset reload is exempt from unsaved-draft warnings");
 });
 
-test("the dashboard reset tool and confirmation start closed and show the deletion scope", async () => {
+test("the dashboard replaces Reset demo with project deletion and a closed confirmation", async () => {
   const modules = uiModules({ [resolve("app/assessment-state.tsx")]: `export const AssessmentProvider=({children})=>children;export const useAssessment=()=>({record:null,loading:false,assessmentComplete:false});` });
   try {
     const { Dashboard } = await modules.load("app/workspace.tsx");
     const html = renderToStaticMarkup(h(Dashboard, { state: { completed: [], detail: "compact", delivery: "auto" } }));
-    assert.match(html, /<details class="demo-tools"><summary>Demo tools/);
-    assert.match(html, /aria-haspopup="dialog"[^>]*>Reset demo/);
-    assert.match(html, /Delete demo data/); assert.match(html, />Cancel</);
-    assert.match(html, /everyone using this instance/); assert.match(html, /Unsaved edits/);
+    assert.doesNotMatch(html, /Demo tools|Reset demo|Delete demo data/);
+    assert.match(html, /Delete project/); assert.match(html, />Cancel</);
+    assert.match(html, /Other projects are kept/); assert.match(html, /cannot be undone/);
     assert.doesNotMatch(html, /<(?:dialog|details)[^>]*\sopen(?:[=>\s])/);
   } finally { modules.close(); }
 });

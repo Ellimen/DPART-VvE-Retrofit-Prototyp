@@ -23,9 +23,9 @@ test("the overview presents five actionable status cards, saved outputs and fold
         assert.equal(stage.includes('feasibility-step-connector'), index < 4, "arrows connect consecutive steps only");
       }
       assert.match(html, /5 of 5 steps completed/); assert.match(html, /<progress max="5" value="5"/);
-      assert.match(html, /Preferred: Roof insulation/); assert.match(html, /3 components · 1 maintenance items/);
+      assert.match(html, /Proposed: Roof insulation/); assert.match(html, /3 components · 1 maintenance items/);
       assert.match(html, /Ready for the scenario decision/);
-      assert.equal((html.match(/What you need/g) ?? []).length, detailed ? 5 : 0);
+      assert.equal((html.match(/How to do it/g) ?? []).length, detailed ? 5 : 0);
       assert.doesNotMatch(html, /<details[^>]*\sopen(?:[=>\s])/);
     }
     const partial = renderToStaticMarkup(h(FeasibilityOverview, { data, building: newAssessment(), assessmentComplete: true, completed: ["2.1.1"], detailed: false, dirty: false }));
@@ -34,9 +34,9 @@ test("the overview presents five actionable status cards, saved outputs and fold
     assert.equal((partial.match(/feasibility-stage-card is-current/g) ?? []).length, 1);
     assert.match(partial, /aria-current="step" href="#feasibility-2"/);
     assert.equal((partial.match(/class="status"><svg[\s\S]*?<\/svg>Completed<\/span>/g) ?? []).length, 1);
-    assert.equal((partial.match(/>Current task</g) ?? []).length, 1);
+    assert.equal((partial.match(/>Next open task</g) ?? []).length, 1);
     const reopened = renderToStaticMarkup(h(FeasibilityOverview, { data, building: newAssessment(), assessmentComplete: false, completed, detailed: false, dirty: false }));
-    assert.doesNotMatch(reopened, /Current task|aria-current="step"|is-current|is-complete|Ready for the scenario decision/);
+    assert.doesNotMatch(reopened, /Next open task|aria-current="step"|is-current|is-complete|Ready for the scenario decision/);
     assert.equal((reopened.match(/Waiting for 1.3/g) ?? []).length, 5);
     assert.match(reopened, /href="#assessment">Return to 1.3/);
     assert.match(reopened, /0 of 5 steps completed/);

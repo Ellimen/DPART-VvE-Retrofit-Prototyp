@@ -19,6 +19,7 @@ const paths = {
   search: <><circle cx="10" cy="10" r="6" /><path d="m15 15 6 6" /></>,
   wallet: <><path d="M20 7H4a2 2 0 0 1 0-4h14v4M3 5v14a2 2 0 0 0 2 2h15V7M20 12h-6v5h6" /><path d="M17 14.5h.01" /></>,
   upload: <><path d="M12 16V3m-5 5 5-5 5 5M3 15v6h18v-6" /></>,
+  calendar: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M7 3v4M17 3v4M3 11h18M7 15h2M13 15h2" /></>,
   check: <path d="m5 12 4 4L19 6" />,
   chat: <path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-9l-6 4v-4a2 2 0 0 1-1-2V6a2 2 0 0 1 2-2Z" />,
   arrowLeft: <path d="M21 12H3m6-6-6 6 6 6" />,
@@ -26,6 +27,12 @@ const paths = {
   vote: <><path d="m8 3 10 5-4 8-10-5 4-8ZM9 8l2 3 4-1M5 14H3v7h18v-7h-5M8 17h8" /></>,
   save: <><path d="M4 3h13l4 4v14H3V3h1ZM7 3v6h10V3M7 21v-8h10v8" /></>,
   chevron: <path d="m8 10 4 4 4-4" />,
+  undo: <path d="M9 5 4 10l5 5M4 10h10a6 6 0 0 1 0 12" />,
+  redo: <path d="m15 5 5 5-5 5m5-5H10a6 6 0 0 0 0 12" />,
+  discard: <><path d="M4 7v5h5M4 12a8 8 0 1 1 3 6" /><path d="m10 9 5 6m0-6-5 6" /></>,
+  settings: <><path d="M9.21 5.26 L10.36 4.89 L10.37 2.74 L13.63 2.74 L13.64 4.89 L14.79 5.26 L15.87 5.81 L17.39 4.3 L19.7 6.61 L18.19 8.13 L18.74 9.21 L19.11 10.36 L21.26 10.37 L21.26 13.63 L19.11 13.64 L18.74 14.79 L18.19 15.87 L19.7 17.39 L17.39 19.7 L15.87 18.19 L14.79 18.74 L13.64 19.11 L13.63 21.26 L10.37 21.26 L10.36 19.11 L9.21 18.74 L8.13 18.19 L6.61 19.7 L4.3 17.39 L5.81 15.87 L5.26 14.79 L4.89 13.64 L2.74 13.63 L2.74 10.37 L4.89 10.36 L5.26 9.21 L5.81 8.13 L4.3 6.61 L6.61 4.3 L8.13 5.81 L9.21 5.26 Z" /><circle cx="12" cy="12" r="3" /></>,
+  target: <><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="5" /><circle cx="12" cy="12" r="1" /></>,
+  info: <><circle cx="12" cy="12" r="9" /><path d="M12 11v6M12 7h.01" /></>,
   trash: <><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7" /></>,
 } satisfies Record<string, ReactNode>;
 export type IconName = keyof typeof paths;

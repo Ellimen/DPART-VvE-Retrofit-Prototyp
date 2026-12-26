@@ -1,6 +1,6 @@
 "use client";
 import { useProject } from "./project-context";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { buildingGroups, componentGroup, groupedComponents, type GroupFilter } from "../lib/assessment-groups";
 import type { Component } from "../lib/assessment-model";
 import type { RenovationScenario } from "../lib/feasibility-model";
@@ -9,6 +9,8 @@ import { useTaskReadOnly } from "./assessment-field";
 
 export function ScenarioComponents({ scenario, components, buildingRevision, buildingDirty = false, showAiSuggestions = false, onChange }: { scenario: RenovationScenario; components: Component[]; buildingRevision: number; buildingDirty?: boolean; showAiSuggestions?: boolean; onChange: (ids: string[]) => void }) {
   const project = useProject();
+  const scopeHelpId = useId();
+  const [scopeHelpOpen, setScopeHelpOpen] = useState(false);
   const readOnly = useTaskReadOnly();
   const [query, setQuery] = useState(""), [group, setGroup] = useState<GroupFilter>("all"), [busy, setBusy] = useState(false), [message, setMessage] = useState(""), [error, setError] = useState("");
   const [matches, setMatches] = useState<{ id: string; reason: string }[]>([]);
@@ -40,8 +42,9 @@ export function ScenarioComponents({ scenario, components, buildingRevision, bui
       if (!controller.signal.aborted && pending.current === controller) setError(error instanceof Error ? error.message : "Component matching failed.");
     } finally { if (pending.current === controller) { pending.current = null; setBusy(false); } }
   }
-  return <fieldset className="field-wide scenario-component-picker">
-    <legend>Building components in scope (optional)</legend>
+  return <fieldset className="field-wide scenario-component-picker" onKeyDown={event => { if (event.key === "Escape" && scopeHelpOpen) { event.stopPropagation(); setScopeHelpOpen(false); } }}>
+    <legend><span>Building components in scope (optional)</span><button type="button" className="field-help" aria-label="Why link building components?" aria-expanded={scopeHelpOpen} aria-controls={scopeHelpId} onClick={() => setScopeHelpOpen(open => !open)}>?</button></legend>
+    <p id={scopeHelpId} className="component-scope-help" hidden={!scopeHelpOpen} role="note">Select the parts this scenario changes, such as the roof or heating system. Linking them brings their recorded condition and maintenance into the technical checks and cost comparison, so you can see which planned work may overlap. Leave this empty if the relevant components are not recorded yet.</p>
     {showAiSuggestions && !readOnly && <><div className="component-match-actions"><button type="button" className="secondary" disabled={busy || buildingDirty || !scenario.measures.trim() || !components.length} onClick={() => void findMatches()}>{busy ? "Finding components…" : "Ask AI to find matching components"}</button>{busy && <button type="button" className="quiet" onClick={() => { pending.current?.abort(); pending.current = null; setBusy(false); }}>Cancel</button>}</div>
       <p className="muted field-hint">{buildingDirty ? "Save the building changes in 1.3 before matching." : "Describe the measures and scope clearly so AI can choose accurately. Review its selection before saving."}</p>
       {message && <p className="component-match-status" role="status">{message}</p>}{error && <p className="form-error" role="alert">{error}</p>}</>}

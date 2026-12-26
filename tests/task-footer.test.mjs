@@ -47,7 +47,7 @@ test("the assessment footer keeps actions visible and uses real disabled states"
       assert.match(save, /form="building-assessment-form"/);
       assert.equal(save.includes('disabled=""'), !props.dirty);
       assert.equal(discard.includes('disabled=""'), !props.dirty);
-      assert.equal(action(bar, props.complete ? "Reopen 1.3" : "Complete 1.3").includes('disabled=""'), !!(props.dirty || props.loading));
+      assert.equal(action(bar, props.complete ? "Reopen this step" : "Complete 1.3").includes('disabled=""'), !!(props.dirty || props.loading));
       if (!props.loading) {
         assert.ok(html.indexOf('id="building-assessment-form"') < html.indexOf('<footer class="task-footer"'));
         assert.ok(html.lastIndexOf("</form>", html.indexOf('<footer class="task-footer"')) >= html.indexOf('id="building-assessment-form"'));
@@ -56,14 +56,15 @@ test("the assessment footer keeps actions visible and uses real disabled states"
   }
 });
 
-test("feasibility tasks keep both overview links and the same footer with the proper submit target", async () => {
+test("feasibility tasks keep a single workflow link and the same footer with the proper submit target", async () => {
   const modules = fixture({ dirty: true });
   try {
     const { Feasibility } = await modules.load("app/feasibility.tsx");
     const state = { detail: "compact", completed: ["2.1.1"], delivery: "manual" };
     const bar = controls(renderToStaticMarkup(h(Feasibility, { state, view: "feasibility-2" })));
     assert.match(bar, /href="#workflow"/);
-    assert.match(bar, /href="#workflow\?step=2\.1"/);
+    assert.doesNotMatch(bar, /2\.1 tasks|data-slot="study"/);
+    assert.equal((bar.match(/class="secondary task-back"/g) ?? []).length, 1);
     assert.match(action(bar, "Save feasibility data"), /form="feasibility-editor"/);
     assert.doesNotMatch(action(bar, "Save feasibility data"), /disabled/);
     assert.doesNotMatch(action(bar, "Discard edits"), /disabled/);
@@ -82,6 +83,25 @@ test("timeline items retain their individual phase at transitions and distinguis
     assert.match(html, /data-phase="2" data-task="2.1.1"/);
     assert.match(html, /data-task="1\.3"[\s\S]*?aria-label="Completed"/);
     assert.equal((html.match(/aria-current="step"/g) ?? []).length, 1);
+    assert.match(html, /data-status="current"[^>]*><div class="timeline-current"[^>]*><span class="timeline-label">Current task/);
+    assert.doesNotMatch(html, /Next open task|Next open step/);
+    const revisited = renderToStaticMarkup(h(TaskTimeline, { view: "feasibility-1", assessmentComplete: true, completed: ["2.1.1", "2.1.2"] }));
+    assert.match(revisited, /data-task="2.1.1"[^>]*data-status="current"/);
+    assert.match(revisited, />Current task/);
+    assert.doesNotMatch(revisited, /Next open task/);
+    for (const [assessmentComplete, completed, target] of [
+      [false, [], "#assessment"],
+      [true, [], "#feasibility-1"],
+      [true, ["2.1.1", "2.1.2"], "#feasibility-3"],
+      [true, ["2.1.1", "2.1.2", "2.1.3", "2.1.4", "2.1.5"], "#workflow?step=D2"],
+    ]) {
+      for (const view of ["workflow", "feasibility"]) {
+        const workflow = renderToStaticMarkup(h(TaskTimeline, { view, assessmentComplete, completed }));
+        assert.ok(workflow.includes('data-status="next-open"><a href="' + target + '"'));
+        assert.match(workflow, />Next open task/);
+        assert.doesNotMatch(workflow, />Current task|Next open step/);
+      }
+    }
     const next = renderToStaticMarkup(h(TaskTimeline, { view: "feasibility", assessmentComplete: true, completed: [] }));
     assert.match(next, /data-phase="1" data-task="1.3"/);
     assert.match(next, /data-phase="2" data-task="2.1.1" aria-current="step"/);
@@ -136,11 +156,11 @@ test("all three footer regions and named action slots remain in place when contr
       assert.match(html, /class="task-footer-links"[\s\S]*class="task-footer-timeline"[\s\S]*class="task-footer-actions"/);
       for (const slot of ["previous", "current", "next"]) assert.match(html, new RegExp('data-slot="' + slot + '"'));
       assert.equal(html.includes('data-slot="workflow"'), view !== "workflow");
-      assert.equal(html.includes('data-slot="study"'), view.startsWith("feasibility-"));
+      assert.doesNotMatch(html, /data-slot="study"|2\.1 tasks/);
       assert.equal(html.includes('data-slot="complete"'), view !== "workflow");
     }
     const css = readFileSync(resolve("app/project-workspace.css"), "utf8");
-    for (const areas of ["links timeline actions", "workflow study", "save discard complete", "previous current next"]) {
+    for (const areas of ["links timeline actions", "workflow", "discard save complete", "previous current next"]) {
       assert.ok(css.includes('grid-template-areas:"' + areas + '"'), areas + " retain fixed grid tracks");
     }
     assert.match(css, /\.workflow-substeps > li\.workflow-substep\.workflow-next\s*\{[^}]*border-color:var\(--workflow-current\)/);
@@ -156,4 +176,33 @@ test("old overview bookmarks resolve to the expanded inline feasibility list", a
   assert.equal(workflowTargetFromHash("#workflow?step=2.1"), "2.1");
   assert.equal(resolveView("#feasibility-4"), "feasibility-4");
   assert.equal(workflowTargetFromHash("#feasibility-4"), "");
+});
+
+
+test("task headers group the phase, step number and title, with guidance above feasibility requirements", async () => {
+  const modules = fixture({});
+  try {
+    const { BuildingAssessment } = await modules.load("app/assessment.tsx");
+    const { Feasibility } = await modules.load("app/feasibility.tsx");
+    const { TaskAssistantCard } = await modules.load("app/task-assistant.tsx");
+    const state = { detail: "compact", completed: ["2.1.1"], delivery: "manual" };
+    const assistant = h(TaskAssistantCard, { todo: "Review and save the required data.", busy: false, error: "", disabled: false, settled: true, onRefresh() {} });
+    const assessment = renderToStaticMarkup(h(BuildingAssessment, { assistant }));
+    assert.match(assessment, /class="task-breadcrumb"[\s\S]*Phase 1[\s\S]*<h1[^>]*>1\.3 Assess the building<\/h1>/);
+    for (let index = 1; index <= 5; index++) {
+      const html = renderToStaticMarkup(h(Feasibility, { state, view: "feasibility-" + index, assistant }));
+      const heading = html.match(/class="task-breadcrumb"[^>]*>([\s\S]*?)<\/nav>/)?.[1];
+      assert.ok(heading?.includes("Phase 2"));
+      assert.ok(heading?.includes("2.1 Study feasibility"));
+      assert.ok(heading?.includes(">2.1." + index + " "));
+      const todo = html.indexOf('class="task-assistant-todo"');
+      const requirements = html.indexOf("Purpose and requirements of this step");
+      assert.ok(todo > -1 && requirements > todo);
+      assert.match(html, /<strong>Current to-do<\/strong>/);
+    }
+    const completed = renderToStaticMarkup(h(TaskAssistantCard, { todo: "", complete: true, busy: false, error: "", disabled: false, settled: true, onRefresh() {} }));
+    assert.match(completed, /class="task-assistant-todo" data-complete="true"/);
+    assert.match(completed, /<strong>Step completed<\/strong>/);
+    assert.doesNotMatch(completed, /Current to-do/);
+  } finally { modules.close(); }
 });

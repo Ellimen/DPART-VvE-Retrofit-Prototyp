@@ -35,8 +35,8 @@ test("prompts match each task, available decision context and the workflow's nex
   assert.match(stepPrompts("feasibility", state)[0].prompt, /five substeps.*2.1.2 defines renovation scenarios/);
   assert.match(stepPrompts("feasibility-2", state)[0].prompt, /saved building.*1.3.*for review/);
   assert.match(stepPrompts("feasibility-3", state)[0].prompt, /preliminary.*do not certify feasibility/);
-  assert.match(stepPrompts("feasibility-5", state)[0].prompt, /without choosing or saving one/);
-  assert.match(stepPrompts("feasibility-5", { ...state, hasPreferredScenario: true })[0].prompt, /already selected preferred scenario.*field change for review/);
+  assert.match(stepPrompts("feasibility-5", state)[0].prompt, /without choosing or saving any/);
+  assert.match(stepPrompts("feasibility-5", { ...state, hasPreferredScenario: true })[0].prompt, /already selected scenarios.*only the Reason for the proposed choice field for review/);
   for (const context of [{ ...state, assessmentComplete: false }, state, ...all.map((_, i) => ({ ...state, completed: all.slice(0, i + 1) }))]) {
     for (const view of ["workflow", "feasibility"]) {
       const prompts = stepPrompts(view, context);
@@ -47,7 +47,7 @@ test("prompts match each task, available decision context and the workflow's nex
   }
   assert.match(stepPrompts("workflow", state)[1].prompt, /completed steps from pending steps/);
   assert.match(stepPrompts("workflow", { ...state, assessmentComplete: false })[0].prompt, /If 1.3 is incomplete, start there/);
-  assert.match(stepPrompts("workflow", { ...state, completed: all })[0].prompt, /all five are complete.*prepare for D2 without assuming a vote/);
+  assert.match(stepPrompts("workflow", { ...state, completed: all })[0].prompt, /all five are complete.*prepare for the owners vote on a scenario without assuming a vote/);
 });
 
 test("Yes shows task prompts in every guidance panel; No hides prompts without hiding guidance", async () => {

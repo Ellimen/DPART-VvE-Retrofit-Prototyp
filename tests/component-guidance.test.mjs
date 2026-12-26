@@ -51,7 +51,7 @@ test("the 2.1 parent is checked only when every substep and 1.3 are complete", a
         assert.equal(new Set(checks).size, 1, "all completed steps use the same SVG check icon");
         const next = [...html.matchAll(/<li data-workflow-step="([^"]+)" aria-current="step" class="[^"]*workflow-next"/g)].map(match => match[1]);
         assert.deepEqual(next, [!assessmentComplete ? "1.3" : completed.length === 5 ? "D2" : all.find(id => !completed.includes(id))], "only the next unfinished process entry is highlighted");
-        assert.equal((html.match(/class="workflow-current-label">Current task/g) ?? []).length, 1);
+        assert.equal((html.match(/class="workflow-current-label">Next open task/g) ?? []).length, 1);
         const expanded = assessmentComplete && completed.length < 5;
         assert.equal(/class="workflow-study-toggle"[^>]*aria-expanded="true"/.test(html), expanded);
         assert.equal((html.match(/class="workflow-substep-link"/g) ?? []).length, expanded ? 5 : 0);

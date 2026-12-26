@@ -3,7 +3,7 @@ import { openAssessmentDatabase } from "../../../lib/assessment-db.ts";
 import { openFeasibilityDatabase } from "../../../lib/feasibility-db.ts";
 import { energyLabelState } from "../../../lib/energy-label.ts";
 import { readChatBody } from "../../../lib/chat-body.ts";
-import { catalogue, projectFile, projects } from "../../../lib/project-db.ts";
+import { catalogue, projectFile, projects, deleteProject } from "../../../lib/project-db.ts";
 import { originalProject, type Project, type ProjectSummary } from "../../../lib/project.ts";
 import { existsSync } from "node:fs";
 
@@ -59,3 +59,26 @@ async function change(request: Request, rename: boolean) {
 
 export const POST = (request: Request) => change(request, false);
 export const PATCH = (request: Request) => change(request, true);
+
+// Require an explicit confirmation for deletion, including the original project.
+export async function DELETE(request: Request) {
+  const origin = request.headers.get("origin");
+  if (request.headers.get("sec-fetch-site") === "cross-site" || origin && origin !== new URL(request.url).origin) {
+    return Response.json({ error: "Delete projects from the dashboard." }, { status: 403 });
+  }
+  let input;
+  try { input = JSON.parse((await readChatBody(request, 2048)).toString("utf8")); }
+  catch { return Response.json({ error: "Choose a project to delete." }, { status: 400 }); }
+  if (typeof input?.id !== "string" || input.confirmation !== input.id) {
+    return Response.json({ error: "Confirm the project you want to delete." }, { status: 400 });
+  }
+  try { projectFile(input.id); }
+  catch { return Response.json({ error: "Project not found." }, { status: 404 }); }
+  try {
+    if (!deleteProject(input.id)) return Response.json({ error: "Project not found." }, { status: 404 });
+    return Response.json({ deleted: input.id }, { headers });
+  } catch (error) {
+    const busy = error instanceof Error && error.message.startsWith("This project is busy.");
+    return Response.json({ error: busy ? error.message : "The project could not be deleted. Try again." }, { status: busy ? 409 : 500 });
+  }
+}

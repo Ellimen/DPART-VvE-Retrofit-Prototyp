@@ -2,13 +2,14 @@
 
 import { useProject } from "./project-context";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { useDraftHistory } from "./use-draft-history";
 import type { Assessment, MjopAvailability } from "../lib/assessment-model";
 import { isDemoResetReload } from "../lib/demo-browser";
 
 function useBuildingRecord() {
   const project = useProject();
   const [record, setRecord] = useState<Assessment | null>(null);
-  const [draft, setDraft] = useState<Assessment | null>(null);
+  const { draft, setDraft, resetDraft, undo, redo, canUndo, canRedo } = useDraftHistory<Assessment | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -33,7 +34,7 @@ function useBuildingRecord() {
   }, [record?.building.revision]);
 
   async function answerMjop(answer: MjopAvailability) {
-    if (assessmentComplete) { setMjopError("Reopen 1.3 before changing its MJOP answer."); return false; }
+    if (assessmentComplete) { setMjopError("Open 1.3 and choose Reopen this step before changing its MJOP answer."); return false; }
     setMjopSaving(true); setMjopError("");
     try {
       const response = await project.request("/api/assessment/mjop", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ answer }) });
@@ -45,16 +46,19 @@ function useBuildingRecord() {
     finally { setMjopSaving(false); }
   }
   const dirty = Boolean(draft && record && JSON.stringify(draft) !== JSON.stringify(record));
+  const dirtyRef = useRef(false);
+  dirtyRef.current = dirty;
 
-  const reload = useCallback(async () => {
+  const reload = useCallback(async (discardDraft = true) => {
     setLoading(true);
     setError("");
     try {
       const response = await project.request("/api/assessment", { cache: "no-store" });
       if (!response.ok) throw new Error("Could not load the building record.");
       const data: Assessment = await response.json();
+      if (!discardDraft && dirtyRef.current) return;
       setRecord(data);
-      setDraft(data);
+      resetDraft(data);
     } catch (error) { setError(error instanceof Error ? error.message : "Could not load the building record."); }
     finally { setLoading(false); }
   }, []);
@@ -79,7 +83,7 @@ function useBuildingRecord() {
 
   async function save() {
     if (!draft || saving) return;
-    if (assessmentComplete) { setError("Reopen 1.3 before editing the completed building assessment."); return; }
+    if (assessmentComplete) { setError("Open 1.3 and choose Reopen this step before editing the completed building assessment."); return; }
     setSaving(true);
     setError("");
     setSavedMessage("");
@@ -88,7 +92,7 @@ function useBuildingRecord() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "Could not save the building record.");
       setRecord(data);
-      setDraft(data);
+      resetDraft(data);
       setSavedMessage("Building data saved. Step 2.1.1 now uses this record.");
     } catch (error) { setError(error instanceof Error ? error.message : "Could not save. Please try again."); }
     finally { setSaving(false); }
@@ -96,7 +100,7 @@ function useBuildingRecord() {
 
   function discard() { setDraft(record); setError(""); setSavedMessage(""); }
   async function saveChatChanges(id: string, selected: number[]) {
-    if (assessmentComplete) throw new Error("Reopen 1.3 before applying building changes from chat.");
+    if (assessmentComplete) throw new Error("Open 1.3 and choose Reopen this step before applying building changes from chat.");
     if (dirty || saving || loading) throw new Error("Save or discard your unsaved building edits before applying chat changes.");
     setSaving(true);
     try {
@@ -106,7 +110,7 @@ function useBuildingRecord() {
         if (response.status === 409) await reload();
         throw new Error(result.error ?? "Could not save building changes.");
       }
-      setRecord(result); setDraft(result); setError("");
+      setRecord(result); resetDraft(result); setError("");
       setSavedMessage("Building changes from chat saved. Step 2.1.1 now uses this record.");
     } finally { setSaving(false); }
   }
@@ -122,7 +126,7 @@ function useBuildingRecord() {
     } catch (error) { setError(error instanceof Error ? error.message : "Could not complete 1.3."); }
     finally { setSaving(false); }
   }
-  return { mjopAvailability, mjopLoading, mjopSaving, mjopError, answerMjop, record, draft, setDraft, loading, saving, error, savedMessage, dirty, reload, save, discard, saveChatChanges, assessmentComplete, completeAssessment };
+  return { undo, redo, canUndo, canRedo, mjopAvailability, mjopLoading, mjopSaving, mjopError, answerMjop, record, draft, setDraft, loading, saving, error, savedMessage, dirty, reload, save, discard, saveChatChanges, assessmentComplete, completeAssessment };
 }
 
 const AssessmentContext = createContext<ReturnType<typeof useBuildingRecord> | null>(null);

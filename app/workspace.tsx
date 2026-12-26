@@ -10,7 +10,7 @@ import { AssessmentProvider, useAssessment } from "./assessment-state";
 import { FeasibilityProvider, useFeasibility } from "./feasibility-state";
 import { feasibilityContext } from "../lib/feasibility-model";
 import {
-  feasibilitySteps, initialProject, nextWorkflowStep, phases, resolveView, workflowNotes, workflowTargetFromHash,
+  feasibilitySteps, initialProject, nextWorkflowStep, phases, resolveView, taskLabels, workflowNotes, workflowTargetFromHash,
   type ProjectState, type StepId, type View,
 } from "./prototype";
 import { Icon, phaseIcons } from "./icons";
@@ -20,11 +20,10 @@ import { useProject } from "./project-context";
 import { TaskFooter, WorkflowHint } from "./task-timeline";
 import { energyLabelState } from "../lib/energy-label";
 import { Dialog, revealChat } from "./project-ui";
-import { DemoReset } from "./demo-reset";
 import { ThemeSettings } from "./theme-settings";
 import { InformationPreferences, type InformationPreferencesValue } from "./information-preferences";
 import { WorkspaceWelcome, WorkspaceTour } from "./workspace-onboarding";
-import { needsWelcome, onboardingStorageKey } from "../lib/onboarding";
+import { needsWelcome, onboardingStorageKey, resetWelcome, workspaceOnboardingEnabled } from "../lib/onboarding";
 import { demoResetStorageKey, projectStorageKey, reloadAfterDemoReset } from "../lib/demo-browser";
 
 const navigation = [["dashboard", "Dashboard"], ["workflow", "Project workflow"], ["chat", "VvE chat"]] as const;
@@ -58,7 +57,6 @@ export function Dashboard({ state, directory }: { state: ProjectState; directory
         active={{ id, name, buildingName: record?.building.name ?? "", city: record?.building.city ?? "",
           homes: record?.building.homes ?? null, componentCount: record?.components.length ?? 0,
           energyLabel: record ? energyLabelState(record).display : "", assessmentComplete, completed: state.completed }} />
-      <DemoReset name={name} />
     </section>
   );
 }
@@ -95,7 +93,7 @@ export function Workflow({ completed, assistant, projectName, openStudy = false 
                     <span className="step-id">{step.id}</span>
                     <div className="workflow-task-body">
                       {(active || done || step.marker) && <div className="workflow-status-row">
-                        {active && <span className="workflow-current-label">Current task</span>}
+                        {active && <span className="workflow-current-label">{taskLabels.nextOpen}</span>}
                         {done && <CompletionMark label={step.id + " completed"} />}
                         {step.marker && <span className={"workflow-kind marker " + step.marker}>
                           {step.marker !== "conditional" && <Icon name="vote" />}{markerLabels[step.marker]}
@@ -115,7 +113,7 @@ export function Workflow({ completed, assistant, projectName, openStudy = false 
                           const finished = validCompleted.includes(task.id);
                           return <li key={task.id} data-workflow-step={task.id} aria-current={current ? "step" : undefined} className={"workflow-substep" + (current ? " workflow-next" : "")} data-completed={finished} id={"workflow-step-" + task.id} tabIndex={-1}>
                             {(current || finished) && <div className="workflow-status-row">
-                              {current && <span className="workflow-current-label">Current task</span>}
+                              {current && <span className="workflow-current-label">{taskLabels.nextOpen}</span>}
                               {finished && <CompletionMark label={task.id + " completed"} />}
                             </div>}
                             <a className="workflow-substep-link" href={"#" + task.view} title={task.description}><span className="step-id">{task.id}</span><span>{task.title}</span><span className="open-arrow" aria-hidden="true">→</span></a>
@@ -157,8 +155,10 @@ function WorkspaceContent() {
   const { dirty, draft, record, assessmentComplete } = useAssessment();
   const projectName = directory.active?.name || record?.building.name.trim() || "Renovation project";
   const settingsDialog = useRef<HTMLDialogElement>(null);
-  const [welcomeOpen, setWelcomeOpen] = useState(false);
-  const [tourOpen, setTourOpen] = useState(false);
+  const [welcomeRequested, setWelcomeOpen] = useState(false);
+  const [introductionReset, setIntroductionReset] = useState(false), [introductionError, setIntroductionError] = useState("");
+  const [tourRequested, setTourOpen] = useState(false);
+  const welcomeOpen = workspaceOnboardingEnabled && welcomeRequested, tourOpen = workspaceOnboardingEnabled && tourRequested;
   const tourOrigin = useRef({ view: "dashboard" as View, scroll: 0, workflowTarget: "" });
 
   useEffect(() => {
@@ -218,11 +218,30 @@ function WorkspaceContent() {
     window.scrollTo(0, 0);
   }, []);
   function startTour() {
+    if (!workspaceOnboardingEnabled) return;
     settingsDialog.current?.close();
     tourOrigin.current = { view, scroll: window.scrollY, workflowTarget };
     setTourOpen(true);
   }
+  function showIntroduction() {
+    if (!workspaceOnboardingEnabled) return;
+    settingsDialog.current?.close();
+    setIntroductionReset(false);
+    setIntroductionError("");
+    setWelcomeOpen(true);
+  }
+  function resetIntroductionForParticipant() {
+    if (!workspaceOnboardingEnabled) return;
+    try {
+      resetWelcome(localStorage);
+      setIntroductionReset(true);
+      setIntroductionError("");
+    } catch {
+      setIntroductionError("The introduction could not be reset because browser storage is unavailable. Allow storage and try again.");
+    }
+  }
   function finishWelcome(tour: boolean) {
+    setIntroductionReset(false);
     try {
       localStorage.setItem(projectStorageKey, JSON.stringify({ delivery: state.delivery }));
       localStorage.setItem(onboardingStorageKey, "complete");
@@ -242,7 +261,7 @@ function WorkspaceContent() {
   const hasTaskAssistant = view === "workflow" || view === "feasibility" || view === "assessment" || feasibilitySteps.some(step => step.view === view);
   function openStepChat() { setStepChatOpen(true); revealChat("step-chat"); }
   function askQuestion(text: string) { setStepQuestion({ id: crypto.randomUUID(), text }); openStepChat(); }
-  const stepChat = <VveChat key={"step-chat-" + view} mode="step" inline expanded={stepChatOpen} onExpand={openStepChat} hidden={false} view={view} detail={state.detail} focus={chatFocus} unsaved={dirty || Boolean(feasibility?.dirty)} questionRequest={stepQuestion} currentTodo={currentTodo} draftSummary={dirty ? draftTaskSummary(draft) : feasibility?.dirty && feasibility.draft ? JSON.stringify({ feasibility: feasibilityContext(feasibility.draft), unsaved: true }) : ""} onBusyChange={setChatBusy} />;
+  const stepChat = <VveChat key={"step-chat-" + view} mode="step" inline expanded={stepChatOpen} onExpand={openStepChat} hidden={false} view={view} detail={state.detail} focus={chatFocus} unsaved={dirty || Boolean(feasibility?.dirty)} questionRequest={stepQuestion} reviewConfirmation={view === "feasibility-1" && feasibility?.draft ? { checked: feasibility.draft.reviewed, dirty: feasibility.dirty } : undefined} currentTodo={currentTodo} draftSummary={dirty ? draftTaskSummary(draft) : feasibility?.dirty && feasibility.draft ? JSON.stringify({ feasibility: feasibilityContext(feasibility.draft), unsaved: true }) : ""} onBusyChange={setChatBusy} />;
   const renderAssistant = (children?: ReactNode) => <TaskAssistant key={"guidance-" + view} view={view} state={state} paused={chatBusy || tourOpen || welcomeOpen} onTodo={updateTodo} onAsk={askQuestion} conversation={stepChat} expanded={stepChatOpen} onToggleConversation={() => setStepChatOpen(current => !current)}>{children}</TaskAssistant>;
   const assistant = hasTaskAssistant ? renderAssistant() : undefined;
 
@@ -275,22 +294,30 @@ function WorkspaceContent() {
       }}>
         {view === "dashboard" && <Dashboard state={state} directory={directory} />}
         {view === "workflow" && <Workflow openStudy={workflowTarget === "2.1" || workflowTarget.startsWith("2.1.")} projectName={projectName} completed={state.completed} assistant={assistant} />}
-        {view === "assessment" && <BuildingAssessment completed={state.completed} detail={state.detail} assistant={renderAssistant} onAskField={text => { setChatFocus("Step 1.3 field help"); askQuestion(text); }} />}
+        {view === "assessment" && <BuildingAssessment introductionBlocked={!loaded || welcomeOpen || tourOpen} completed={state.completed} detail={state.detail} assistant={renderAssistant} onAskField={text => { setChatFocus("Step 1.3 field help"); askQuestion(text); }} />}
         {view !== "dashboard" && view !== "workflow" && view !== "chat" && view !== "assessment" && view !== "feasibility" && (
-          <Feasibility projectName={projectName} key={"page-" + view} view={view} state={state} assistant={assistant} onAskField={text => { setChatFocus("Technical records in the current scenario"); askQuestion(text); }} />
+          <Feasibility introductionBlocked={!loaded || welcomeOpen || tourOpen} assistantBusy={chatBusy} projectName={projectName} key={"page-" + view} view={view} state={state} assistant={assistant} onAskField={text => { setChatFocus("Technical records in the current scenario"); askQuestion(text); }} />
         )}
         {view !== "dashboard" && <VveChat key="workspace-chat" hidden={view !== "chat"} view={view === "chat" ? lastTask : view} detail={state.detail} showSuggestions={state.delivery === "auto"} focus={chatFocus} unsaved={dirty || Boolean(feasibility?.dirty)} draftSummary={dirty ? draftTaskSummary(draft) : ""} />}
       </main>
       <Dialog id="preferences" title="Settings" dialogRef={settingsDialog}>
         <ThemeSettings />
         <InformationPreferences value={state} onChange={updatePreferences} prefix="settings" />
-        <section className="settings-introduction" aria-labelledby="settings-introduction-title">
-          <h3 id="settings-introduction-title">Workspace tour</h3>
-          <p className="muted">Take a tour of the main menu and project steps.</p>
+        {workspaceOnboardingEnabled && <section className="settings-introduction" aria-labelledby="settings-introduction-title">
+          <h3 id="settings-introduction-title">Introduction and tour</h3>
+          <p className="muted">Read the quick guide to the timeline and Current to-do, or take the full tour.</p>
           <div className="onboarding-actions">
+            <button type="button" className="secondary" onClick={showIntroduction}>View introduction</button>
             <button type="button" className="secondary" onClick={startTour}>Restart tour</button>
           </div>
-        </section>
+          <div className="introduction-reset">
+            <h4>Prepare for the next participant</h4>
+            <p>Reset the introduction so it appears when this workspace is next opened or reloaded in this browser. Your saved building information, completed tasks and chats are kept.</p>
+            <button type="button" className="secondary" disabled={introductionReset} onClick={resetIntroductionForParticipant}>Reset introduction for next participant</button>
+            {introductionReset && <p className="introduction-reset-status" role="status"><Icon name="check" />Ready for the next participant. The introduction will appear next time this workspace is opened or reloaded.</p>}
+            {introductionError && <p className="form-error" role="alert">{introductionError}</p>}
+          </div>
+        </section>}
         <p className="muted">Your settings are saved in this browser.</p>
       </Dialog>
       {welcomeOpen && <WorkspaceWelcome value={state} onChange={updatePreferences} onFinish={finishWelcome} />}

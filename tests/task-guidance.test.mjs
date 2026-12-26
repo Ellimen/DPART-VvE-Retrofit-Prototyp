@@ -11,7 +11,7 @@ import { draftTaskSummary } from "../lib/task-context.ts";
 import { uiModules } from "./helpers/render-ui.mjs";
 const directory = mkdtempSync(join(tmpdir(), "vve-task-")); let index = 0;
 const modules = uiModules();
-beforeEach(() => { process.env.VVE_DATABASE_PATH = join(directory, ++index + ".sqlite"); });
+beforeEach(() => { process.env.VVE_DATABASE_PATH = join(directory, ++index + ".sqlite"); const db = openAssessmentDatabase(); try { db.setMjopAvailability("no"); } finally { db.close(); } });
 after(() => { modules.close(); rmSync(directory, { recursive: true, force: true }); });
 const info = { details: { format: "gguf" }, capabilities: ["completion", "thinking"], model_info: { "qwen.context_length": 40960 } };
 const request = data => new Request("http://localhost/api/guidance", { method: "POST", body: JSON.stringify({ view: "assessment", detail: "compact", completed: [], dirty: false, ...data }) });
@@ -59,7 +59,11 @@ test("unavailable, incomplete and remote guidance produces an error instead of a
 test("step guidance supplies one shared slot for the actual chat", async () => {
   const { TaskAssistantCard } = await modules.load("app/task-assistant.tsx");
   const html = renderToStaticMarkup(h(TaskAssistantCard, { todo: "Check and save the roof insulation entry.", busy: false, error: "", disabled: false, onRefresh() {}, expanded: false, onToggleConversation() {} }));
-  assert.match(html, /Check and save the roof insulation entry/);
+  assert.match(html, /<div class="task-assistant-todo" data-complete="false" role="status" aria-live="polite" aria-atomic="true">/);
+  assert.match(html, /<strong>Current to-do<\/strong>/);
+  assert.match(html, /class="task-assistant-todo-text"><span>Check and save the roof insulation entry\.<\/span>/);
+  assert.match(html, />Show conversation<svg/);
+  assert.ok(html.indexOf("Current to-do") < html.indexOf('class="step-chat-slot"'));
   assert.match(html, /class="step-chat-slot"/);
   assert.match(html, /class="assistant-disclosure"[^>]*aria-expanded="false"[^>]*aria-controls="step-chat-log"/);
   assert.doesNotMatch(html, /step-question|task-assistant-question/); assert.doesNotMatch(html, /Simulated AI/);
