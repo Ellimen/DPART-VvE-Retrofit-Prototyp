@@ -11,7 +11,6 @@ import { energyLabelState, isEnergyLabelProperty, withEnergyLabel } from "../lib
 import { splitAssessmentNotes } from "../lib/assessment-notes";
 import { EnergyLabelField } from "./energy-label-field";
 import { HeritageStatusField } from "./heritage-status-field";
-import { MjopIntake } from "./mjop-intake";
 import { MjopImport } from "./mjop-import";
 import { Icon, sectionIcons, buildingGroupIcons, type IconName } from "./icons";
 import { TaskIntroduction } from "./task-introduction";
@@ -193,7 +192,6 @@ export function BuildingAssessment({ completed = [], detail = "compact", assista
       <TaskHeading assessment id="1.3" title="Assess the building" titleId="assessment-title" />
       {typeof assistant === "function" ? assistant(<AssessmentCompletion checks={checks} complete={assessmentComplete} dirty={dirty} saving={saving} onOpen={openCheck} />) : <>{assistant}<AssessmentCompletion checks={checks} complete={assessmentComplete} dirty={dirty} saving={saving} onOpen={openCheck} /></>}
       <TaskIntroduction step="1.3" detailed={detailed} blocked={introductionBlocked || loading} />
-      {draft && !loading && !assessmentComplete && <MjopIntake />}
       {loading && <p role="status">Loading building data…</p>}
       {error && <div className="card form-error" role="alert"><p>{error}</p><button className={draft ? "secondary action-danger" : "secondary"} type="button" onClick={() => void reload()}>{draft ? "Reload saved record and discard edits" : "Try loading again"}</button></div>}
       {draft && !loading && !assessmentComplete && <MjopImport detail={detail} onApplied={() => { setTab("Building"); requestAnimationFrame(() => { document.getElementById("building-record-tools")?.focus({ preventScroll: true }); }); }} />}

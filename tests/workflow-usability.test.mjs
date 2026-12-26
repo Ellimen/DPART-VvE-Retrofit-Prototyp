@@ -60,7 +60,7 @@ test("ready saved energy data cannot produce a new task, even when the model wou
   process.env.VVE_DATABASE_PATH = join(directory, "ready.sqlite");
   const db = openAssessmentDatabase(); const record = completeRecord();
   record.building.assessmentSource = ""; record.components.forEach(row => row.source = ""); record.energy[0].source = "";
-  db.save(record); db.close();
+  db.save(record); db.setMjopAvailability("no"); db.close();
   const post = createTaskGuidance({ fetcher: async () => { throw Error("No model call is permitted for a ready step"); } });
   const response = await post(request());
   assert.equal(response.status, 200); assert.equal((await response.json()).todo, "All required information is saved. Choose Complete 1.3 to finish this task.");
@@ -69,6 +69,7 @@ test("ready saved energy data cannot produce a new task, even when the model wou
 
 test("a complete unsaved draft asks only to save, instead of repeating saved-data gaps", async () => {
   process.env.VVE_DATABASE_PATH = join(directory, "draft.sqlite");
+  const db = openAssessmentDatabase(); try { db.setMjopAvailability("no"); } finally { db.close(); }
   const record = completeRecord();
   const post = createTaskGuidance({ fetcher: async () => { throw Error("Ready drafts do not require generation"); } });
   const response = await post(request({ dirty: true, draftSummary: draftTaskSummary(record) }));
@@ -88,7 +89,7 @@ test("large imported drafts retain valid completion context instead of cutting J
 
 test("partial readings send only their real missing fields to the task generator", async () => {
   process.env.VVE_DATABASE_PATH = join(directory, "partial.sqlite");
-  const db = openAssessmentDatabase(); const record = completeRecord(); record.energy[0].periodEnd = ""; db.save(record); db.close();
+  const db = openAssessmentDatabase(); const record = completeRecord(); record.energy[0].periodEnd = ""; db.save(record); db.setMjopAvailability("no"); db.close();
   let context;
   const post = createTaskGuidance({ fetcher: async (url, init) => {
     if (url.endsWith("/api/show")) return Response.json({ details: { format: "gguf" }, capabilities: ["completion"], model_info: { "qwen.context_length": 40960 } });

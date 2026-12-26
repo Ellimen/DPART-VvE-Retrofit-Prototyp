@@ -14,11 +14,13 @@ import { feasibilityTaskStatus, feasibilityMissing } from "../lib/feasibility-mo
 import { stepPrompts } from "../lib/step-prompts";
 import { PromptSuggestions } from "./prompt-suggestions";
 import { decisionDownloadEvent } from "./decision-download";
+import { MjopIntakeCard } from "./mjop-intake";
+import { mjopQuestion, mjopUploadTodo, mjopIntakePhase, openMjopUpload, mjopImportAppliedEvent } from "../lib/mjop-intake";
 
 export type StepQuestion = { id: string; text: string };
-export function TaskAssistantCard({ todo, busy, error, complete = false, stepId, disabled, onRefresh, children, conversation, settled = false, expanded = false, onToggleConversation, explanation, target, onOpen, next, reviewQuestions = false }: {
+export function TaskAssistantCard({ todo, busy, error, complete = false, stepId, disabled, onRefresh, children, conversation, settled = false, expanded = false, onToggleConversation, explanation, todoContent, target, onOpen, next, reviewQuestions = false }: {
   todo: string; busy: boolean; error: string; complete?: boolean; stepId?: string; disabled: boolean; settled?: boolean;
-  onRefresh: () => void; reviewQuestions?: boolean; children?: ReactNode; conversation?: ReactNode; explanation?: string;
+  onRefresh: () => void; todoContent?: ReactNode; reviewQuestions?: boolean; children?: ReactNode; conversation?: ReactNode; explanation?: string;
   expanded?: boolean; onToggleConversation?: () => void; target?: TaskTarget | null; onOpen?: () => void; next?: { href: string; label: string };
 }) {
   return <section className="task-assistant" aria-label="Mr VvE step assistant" translate="no">
@@ -32,6 +34,7 @@ export function TaskAssistantCard({ todo, busy, error, complete = false, stepId,
         {!complete && explanation && <p className="guidance-explanation">{visibleFieldNames(explanation)}</p>}
         {!complete && busy && <span className="muted guidance-update">Preparing a case-specific explanation…</span>}
         {!complete && error && <p className="form-error">{error} The required action above is still available. <button className="quiet" type="button" disabled={disabled} onClick={onRefresh}>Try again</button></p>}
+        {!complete && todoContent}
         <div className="task-guidance-actions">
         {!complete && target && onOpen && <button type="button" className="secondary task-target" onClick={onOpen}>{target.label}</button>}
         {!complete && reviewQuestions && <button type="button" className="secondary task-target" onClick={() => window.dispatchEvent(new CustomEvent("open-task-target", { detail: { decision: "choice", field: "Questions for the owners meeting (optional)" } }))}>Review optional meeting questions</button>}
@@ -45,22 +48,29 @@ export function TaskAssistantCard({ todo, busy, error, complete = false, stepId,
 }
 export function TaskAssistant({ view, state, paused, onTodo, onAsk, children, conversation, expanded, onToggleConversation }: { view: string; state: ProjectState; paused: boolean; onTodo: (todo: string) => void; onAsk?: (text: string) => void; children?: ReactNode; conversation?: ReactNode; expanded?: boolean; onToggleConversation?: () => void }) {
   const project = useProject();
-  const { record, draft, dirty, loading, assessmentComplete, mjopAvailability, mjopLoading } = useAssessment();
+  const { record, draft, dirty, loading, assessmentComplete, mjopAvailability, mjopLoading, mjopSaving, mjopError, answerMjop, saving } = useAssessment();
   const feasibility = useFeasibility(), step = feasibilitySteps.find(item => item.view === view);
   const [result, setResult] = useState<{ key: string; todo: string } | null>(null), [busy, setBusy] = useState(false), [error, setError] = useState(""), [refresh, setRefresh] = useState(0);
   const generated = useRef(0), overview = view === "workflow" || view === "feasibility", waitingForStudy = Boolean((overview || step) && feasibility?.loading);
-  const current = draft ?? record, target = taskTarget(view, current, feasibility?.draft);
-  const fixedTodo = view === "assessment" && current ? assessmentTaskStatus(assessmentReadiness(current), dirty, assessmentComplete)
+  const [uploadPending, setUploadPending] = useState(false);
+  const intakePhase = view === "assessment" && !assessmentComplete ? mjopIntakePhase(mjopAvailability, Boolean(mjopLoading), uploadPending) : null;
+  const current = draft ?? record, target = intakePhase ? null : taskTarget(view, current, feasibility?.draft);
+  const fixedTodo = intakePhase ? intakePhase === "loading" ? "Checking your MJOP answer…" : intakePhase === "question" ? mjopQuestion : mjopUploadTodo : view === "assessment" && current ? assessmentTaskStatus(assessmentReadiness(current), dirty, assessmentComplete)
     : overview && current && !waitingForStudy ? overviewTaskStatus(view, { completed: state.completed, assessmentComplete, buildingDirty: dirty, studyDirty: feasibility?.dirty }, feasibility?.draft, current)
     : feasibility?.draft && step ? feasibilityTaskStatus(feasibility.draft, step.id, record ?? undefined, { completed: feasibility.completed, dirty: feasibility.dirty, buildingDirty: dirty, assessmentComplete }) : null;
   const complete = overview ? fixedTodo === noOpenTasks : view === "assessment" ? assessmentComplete && !dirty : !dirty && !feasibility?.dirty && Boolean(step && state.completed.includes(step.id));
-  const contextual = !complete && !overview && (view === "assessment" ? fixedTodo === null : Boolean(step && assessmentComplete && !dirty && feasibility?.draft && !feasibility.dirty && feasibilityMissing(feasibility.draft, step.id, record ?? undefined).length));
+  const contextual = !intakePhase && !complete && !overview && (view === "assessment" ? fixedTodo === null : Boolean(step && assessmentComplete && !dirty && feasibility?.draft && !feasibility.dirty && feasibilityMissing(feasibility.draft, step.id, record ?? undefined).length));
   const payload = JSON.stringify({ view, detail: state.detail, completed: [...state.completed].sort(), dirty, ...(dirty ? { draftSummary: draftTaskSummary(draft) } : {}) });
   const key = payload + ":" + record?.building.revision + ":" + feasibility?.record?.revision + ":" + Boolean(assessmentComplete) + ":" + mjopAvailability;
   const todo = complete ? noOpenTasks : fixedTodo ?? (target ? target.label + ". Enter the required information, then save your changes in the bottom bar." : "Review the information in this task.");
   const following = nextWorkspaceStep(assessmentComplete, state.completed);
   const next = following ? { href: "#" + following.view, label: "Continue to " + following.id + " " + following.title } : { href:"#workflow?step=D2", label:"Return to the workflow for the owners' scenario vote" };
   useEffect(() => { onTodo(todo); }, [todo, onTodo]);
+  useEffect(() => {
+    const applied = (event: Event) => { if ((event as CustomEvent).detail?.projectId === project.id) setUploadPending(false); };
+    window.addEventListener(mjopImportAppliedEvent, applied);
+    return () => window.removeEventListener(mjopImportAppliedEvent, applied);
+  }, [project.id]);
   useEffect(() => {
     if (!record || loading || waitingForStudy || mjopLoading || paused || !contextual) { setBusy(false); return; }
     if (result?.key === key && generated.current === refresh) { setBusy(false); return; }
@@ -76,5 +86,12 @@ export function TaskAssistant({ view, state, paused, onTodo, onAsk, children, co
     }, dirty ? 1400 : 300);
     return () => { clearTimeout(timer); controller.abort(); };
   }, [key, payload, loading, waitingForStudy, mjopLoading, paused, contextual, refresh]);
-  return <TaskAssistantCard reviewQuestions={Boolean(view === "feasibility-5" && feasibility?.draft && !feasibilityMissing(feasibility.draft, "2.1.5", record ?? undefined).length && target?.field !== "Questions for the owners meeting (optional)")} todo={todo} busy={contextual && busy} error={contextual ? error : ""} explanation={contextual && result?.key === key ? result.todo : ""} target={target} onOpen={() => window.dispatchEvent(new CustomEvent("open-task-target", { detail:target }))} next={next} complete={complete} stepId={view === "assessment" ? "1.3" : step?.id} settled={!contextual} disabled={paused || loading || waitingForStudy} onRefresh={() => setRefresh(value => value + 1)} conversation={conversation} expanded={expanded} onToggleConversation={onToggleConversation}>{children}{state.delivery === "auto" && onAsk && <PromptSuggestions prompts={stepPrompts(view, { assessmentComplete, completed:state.completed, hasPreferredScenario:Boolean(feasibility?.draft && selectedScenarios(feasibility.draft).length) })} disabled={paused || loading || waitingForStudy} onAsk={onAsk} />}</TaskAssistantCard>;
+  const intake = intakePhase && <MjopIntakeCard embedded answer={mjopAvailability ?? null} loading={intakePhase === "loading"} saving={Boolean(mjopSaving || saving || paused)} error={mjopError || ""} showUpload={intakePhase === "upload"} onDismiss={() => setUploadPending(false)} onUpload={() => { openMjopUpload(true); }} onAnswer={answer => {
+    void answerMjop(answer).then(saved => {
+      if (!saved) return;
+      setUploadPending(answer === "yes");
+      if (answer === "yes") requestAnimationFrame(() => { openMjopUpload(); });
+    });
+  }} />;
+  return <TaskAssistantCard todoContent={intake} reviewQuestions={Boolean(view === "feasibility-5" && feasibility?.draft && !feasibilityMissing(feasibility.draft, "2.1.5", record ?? undefined).length && target?.field !== "Questions for the owners meeting (optional)")} todo={todo} busy={contextual && busy} error={contextual ? error : ""} explanation={contextual && result?.key === key ? result.todo : ""} target={target} onOpen={() => window.dispatchEvent(new CustomEvent("open-task-target", { detail:target }))} next={next} complete={complete} stepId={view === "assessment" ? "1.3" : step?.id} settled={!contextual} disabled={paused || loading || waitingForStudy} onRefresh={() => setRefresh(value => value + 1)} conversation={conversation} expanded={expanded} onToggleConversation={onToggleConversation}>{children}{!intakePhase && state.delivery === "auto" && onAsk && <PromptSuggestions prompts={stepPrompts(view, { assessmentComplete, completed:state.completed, hasPreferredScenario:Boolean(feasibility?.draft && selectedScenarios(feasibility.draft).length) })} disabled={paused || loading || waitingForStudy} onAsk={onAsk} />}</TaskAssistantCard>;
 }

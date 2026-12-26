@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { openAssessmentDatabase } from "../lib/assessment-db.ts";
-import { newAssessment, parseAssessment } from "../lib/assessment-model.ts";
+import { emptyAssessment, newAssessment, parseAssessment } from "../lib/assessment-model.ts";
 import { splitAssessmentNotes } from "../lib/assessment-notes.ts";
 import { workspaceKnowledge } from "../lib/chat-knowledge.ts";
 import { createTaskGuidance } from "../lib/task-guidance.ts";
@@ -14,6 +14,7 @@ import { openFeasibilityDatabase } from "../lib/feasibility-db.ts";
 import { emptyFeasibility, newScenario } from "../lib/feasibility-model.ts";
 import { GET, PUT } from "../app/api/assessment/mjop/route.ts";
 import { uiModules } from "./helpers/render-ui.mjs";
+import { mjopQuestion, mjopIntakePhase, openMjopUpload } from "../lib/mjop-intake.ts";
 
 const directory = mkdtempSync(join(tmpdir(), "vve-intake-"));
 const modules = uiModules(); let index = 0;
@@ -121,4 +122,76 @@ test("Notes omit imported building facts while preserving their evidence and act
   assert.deepEqual(parts.notes.map(row => row.id), ["different", "finding"]);
   assert.deepEqual(parts.buildingEvidence.map(row => row.id), ["mjop-aaaaaaaaaaaaaaaa-fact-1", "copy"]);
   assert.deepEqual(record.notes, original, "no evidence is deleted");
+});
+
+test("the first assessment to-do asks about MJOP before even a ready record, without using a model", async () => {
+  const post = createTaskGuidance({ fetcher: async () => { throw Error("No model needed for the MJOP question or a ready record"); } });
+  const db = openAssessmentDatabase();
+  try {
+    const data = newAssessment(); data.building.address = "Teststraat 1"; data.building.maintenancePlan = "Unknown"; const saved = db.save(data);
+    const ask = () => post(new Request("http://localhost/api/guidance", { method: "POST", body: JSON.stringify({ view: "assessment", detail: "compact", completed: [], dirty: false }) }));
+    assert.equal((await (await ask()).json()).todo, mjopQuestion);
+    for (const answer of ["no", "later", "yes"]) {
+      db.setMjopAvailability(answer);
+      assert.match((await (await ask()).json()).todo, /All required information is saved.*Complete 1.3/);
+      assert.deepEqual(db.read(), saved);
+    }
+    assert.equal(db.setCompletion(saved.building.revision, true), true, "an MJOP upload is not a completion requirement");
+  } finally { db.close(); }
+});
+
+test("MJOP intake prioritises the question, keeps upload pending until applied or skipped, and never repeats a remembered no", () => {
+  assert.equal(mjopIntakePhase(null, true, false), "loading");
+  assert.equal(mjopIntakePhase(null, false, false), "question");
+  assert.equal(mjopIntakePhase("yes", false, true), "upload");
+  assert.equal(mjopIntakePhase("yes", false, false), null);
+  for (const answer of ["no", "later"]) for (const loading of [false, true]) assert.equal(mjopIntakePhase(answer, loading, true), null);
+});
+
+test("the upload route expands and focuses the existing importer and keeps the file chooser in a direct user click", () => {
+  const calls = [], panel = { open: false, scrollIntoView: () => calls.push("scroll") };
+  let disabled = false;
+  const input = { closest: () => panel, matches: () => disabled, focus: () => calls.push("focus"), click: () => calls.push("choose-file") };
+  const page = { getElementById: id => { assert.equal(id, "building-pdf-file"); return input; } };
+  assert.equal(openMjopUpload(false, page), true);
+  assert.equal(panel.open, true); assert.deepEqual(calls, ["scroll", "focus"]);
+  calls.length = 0;
+  assert.equal(openMjopUpload(true, page), true);
+  assert.deepEqual(calls, ["scroll", "focus", "choose-file"]);
+  disabled = true; calls.length = 0;
+  openMjopUpload(true, page);
+  assert.deepEqual(calls, ["scroll"], "a running import or save cannot be replaced through a disabled file input");
+  assert.equal(openMjopUpload(true, { getElementById: () => null }), false);
+});
+
+test("the assessment shows the MJOP question once inside Current to-do and resumes normal tasks after no", async () => {
+  const record = emptyAssessment();
+  const ui = uiModules({
+    [resolve("app/assessment-state.tsx")]: "const data=" + JSON.stringify(record) + ";let answer=null,done=false;export const setAnswer=value=>{answer=value};export const finish=()=>{done=true};export const useAssessment=()=>({record:data,draft:data,mjopAvailability:answer,mjopLoading:false,mjopSaving:false,mjopError:'',answerMjop:async()=>false,loading:false,saving:false,dirty:false,assessmentComplete:done});",
+  });
+  try {
+    const { BuildingAssessment } = await ui.load("app/assessment.tsx");
+    const { TaskAssistant } = await ui.load("app/task-assistant.tsx");
+    const store = await ui.load("app/assessment-state.tsx");
+    const state = { completed: [], detail: "compact", delivery: "auto" };
+    const assistant = checks => h(TaskAssistant, { view: "assessment", state, paused: false, onTodo() {}, onAsk() {} }, checks);
+    const render = () => renderToStaticMarkup(h(BuildingAssessment, { assistant, detail: "compact" }));
+    const first = render();
+    const start = first.indexOf('class="task-assistant-todo"'), end = first.indexOf('class="task-guidance-actions"');
+    const todo = first.slice(start, end);
+    assert.ok(todo.includes(mjopQuestion)); assert.match(todo, /Yes, I have one/); assert.match(todo, />No<\/button>/);
+    assert.equal(first.split(mjopQuestion).length - 1, 1);
+    assert.doesNotMatch(first, /class="card mjop-intake"/);
+    assert.doesNotMatch(todo, /Open Building → Name|Complete the building identity/);
+    assert.ok(first.indexOf(mjopQuestion) < first.indexOf("Purpose and requirements of this step"));
+    for (const answer of ["no", "later", "yes"]) {
+      store.setAnswer(answer);
+      const next = render();
+      assert.doesNotMatch(next, /Do you have a multi-year maintenance plan/);
+      assert.match(next, /Open Building → Name/);
+    }
+    store.finish(); store.setAnswer(null);
+    const complete = render();
+    assert.match(complete, /Step completed/); assert.doesNotMatch(complete, /Do you have a multi-year maintenance plan/);
+  } finally { ui.close(); }
 });
