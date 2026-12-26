@@ -18,25 +18,25 @@ export const feasibilitySteps = [
     id: "2.1.2",
     view: "feasibility-2",
     title: "Define renovation scenarios",
-    description: "Combine possible measures into scenarios that the board can compare.",
+    description: "Outline the renovation options for an initial comparison and an owners' vote on further investigation.",
   },
   {
     id: "2.1.3",
     view: "feasibility-3",
     title: "Check technical feasibility",
-    description: "Check what appears feasible for each scenario and flag any specialist assessments that may be needed.",
+    description: "Record an initial technical assessment of each scenario and the questions that may need expert confirmation later.",
   },
   {
     id: "2.1.4",
     view: "feasibility-4",
     title: "Compare estimated costs and energy benefits",
-    description: "Compare rough investment costs and expected energy savings or generation. Use indicative prices where available.",
+    description: "Compare preliminary investment and energy estimates, with assumptions and uncertainty, to support the owners' choice.",
   },
   {
     id: "2.1.5",
     view: "feasibility-5",
     title: "Prepare the scenario decision",
-    description: "Summarise the scenarios, key differences and open checks in a brief for the owners to discuss and vote on.",
+    description: "Present all scenarios, their initial comparison and a recommendation so the owners can vote on which options to investigate further.",
   },
 ] as const satisfies readonly {
   id: string;
@@ -122,12 +122,12 @@ export const phases: { title: string; steps: WorkflowStep[] }[] = [
       {
         id: "2.1",
         title: "Study feasibility",
-        description: "Compare renovation options, rough costs and expected energy savings. Ask for rough prices and identify which specialist assessments may be needed.",
+        description: "Prepare an initial comparison of renovation options, rough costs and energy benefits for the owners' vote on further investigation.",
       },
       {
         id: "D2",
         title: "Vote on a scenario",
-        description: "Choose an option to study in more detail.",
+        description: "The owners vote on which scenario or scenarios to investigate further, or whether to stop.",
         marker: "decision",
       },
       {
