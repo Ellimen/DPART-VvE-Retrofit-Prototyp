@@ -23,7 +23,7 @@ import { Dialog, revealChat } from "./project-ui";
 import { ThemeSettings } from "./theme-settings";
 import { InformationPreferences, type InformationPreferencesValue } from "./information-preferences";
 import { WorkspaceWelcome, WorkspaceTour } from "./workspace-onboarding";
-import { needsWelcome, onboardingStorageKey, resetWelcome } from "../lib/onboarding";
+import { needsWelcome, onboardingStorageKey, resetWelcome, workspaceOnboardingEnabled } from "../lib/onboarding";
 import { demoResetStorageKey, projectStorageKey, reloadAfterDemoReset } from "../lib/demo-browser";
 
 const navigation = [["dashboard", "Dashboard"], ["workflow", "Project workflow"], ["chat", "VvE chat"]] as const;
@@ -155,9 +155,10 @@ function WorkspaceContent() {
   const { dirty, draft, record, assessmentComplete } = useAssessment();
   const projectName = directory.active?.name || record?.building.name.trim() || "Renovation project";
   const settingsDialog = useRef<HTMLDialogElement>(null);
-  const [welcomeOpen, setWelcomeOpen] = useState(false);
+  const [welcomeRequested, setWelcomeOpen] = useState(false);
   const [introductionReset, setIntroductionReset] = useState(false), [introductionError, setIntroductionError] = useState("");
-  const [tourOpen, setTourOpen] = useState(false);
+  const [tourRequested, setTourOpen] = useState(false);
+  const welcomeOpen = workspaceOnboardingEnabled && welcomeRequested, tourOpen = workspaceOnboardingEnabled && tourRequested;
   const tourOrigin = useRef({ view: "dashboard" as View, scroll: 0, workflowTarget: "" });
 
   useEffect(() => {
@@ -217,17 +218,20 @@ function WorkspaceContent() {
     window.scrollTo(0, 0);
   }, []);
   function startTour() {
+    if (!workspaceOnboardingEnabled) return;
     settingsDialog.current?.close();
     tourOrigin.current = { view, scroll: window.scrollY, workflowTarget };
     setTourOpen(true);
   }
   function showIntroduction() {
+    if (!workspaceOnboardingEnabled) return;
     settingsDialog.current?.close();
     setIntroductionReset(false);
     setIntroductionError("");
     setWelcomeOpen(true);
   }
   function resetIntroductionForParticipant() {
+    if (!workspaceOnboardingEnabled) return;
     try {
       resetWelcome(localStorage);
       setIntroductionReset(true);
@@ -299,7 +303,7 @@ function WorkspaceContent() {
       <Dialog id="preferences" title="Settings" dialogRef={settingsDialog}>
         <ThemeSettings />
         <InformationPreferences value={state} onChange={updatePreferences} prefix="settings" />
-        <section className="settings-introduction" aria-labelledby="settings-introduction-title">
+        {workspaceOnboardingEnabled && <section className="settings-introduction" aria-labelledby="settings-introduction-title">
           <h3 id="settings-introduction-title">Introduction and tour</h3>
           <p className="muted">Read the quick guide to the timeline and Current to-do, or take the full tour.</p>
           <div className="onboarding-actions">
@@ -313,7 +317,7 @@ function WorkspaceContent() {
             {introductionReset && <p className="introduction-reset-status" role="status"><Icon name="check" />Ready for the next participant. The introduction will appear next time this workspace is opened or reloaded.</p>}
             {introductionError && <p className="form-error" role="alert">{introductionError}</p>}
           </div>
-        </section>
+        </section>}
         <p className="muted">Your settings are saved in this browser.</p>
       </Dialog>
       {welcomeOpen && <WorkspaceWelcome value={state} onChange={updatePreferences} onFinish={finishWelcome} />}
