@@ -16,6 +16,11 @@ const estimateProvenanceSchema = z.strictObject({
   costBasis: z.enum(costBases).optional(), benefitType: z.enum(["Energy savings", "Energy generation"]).optional(),
   acceptedInStep: z.enum(["2.1.1", "2.1.2", "2.1.3", "2.1.4", "2.1.5"]).optional(),
 });
+const technicalProvenanceSchema = z.strictObject({
+  field: z.enum(["technicalStatus", "technicalFinding", "specialistCheck"]), value: z.string().max(4000),
+  source: z.string().max(500), quote: z.string().max(900), origin: z.enum(["document", "message", "scenario"]),
+  acceptedInStep: z.enum(["2.1.1", "2.1.2", "2.1.3", "2.1.4", "2.1.5"]).optional(),
+});
 export const scenarioSchema = z.strictObject({
   id, title: z.string().trim().max(200), measures: text, componentIds: z.array(id).max(100),
   technicalStatus: z.enum(technicalStatuses), technicalFinding: text, specialistCheck: text,
@@ -23,6 +28,7 @@ export const scenarioSchema = z.strictObject({
   costBasis: z.enum(costBases).default("Additional investment"), costLow: amount, costHigh: amount, savingsLow: amount, savingsHigh: amount, estimateNote: text, source: text,
   additionalBenefits: text.default(""), decisionRemarks: text.default(""),
   estimateProvenance: z.array(estimateProvenanceSchema).max(10).default([]),
+  technicalProvenance: z.array(technicalProvenanceSchema).max(3).default([]),
 }).superRefine((row, ctx) => {
   for (const [low, high] of [["costLow", "costHigh"], ["savingsLow", "savingsHigh"]] as const) {
     if (row[low] !== null && row[high] !== null && row[low]! > row[high]!) ctx.addIssue({ code: "custom", path: [high], message: "The high estimate must be at least the low estimate." });
@@ -57,7 +63,7 @@ export function emptyFeasibility(): FeasibilityData {
   return { reviewed: false, reviewNotes: "", scenarios: [], baselineScope: "", baselineKwh: null, selectedScenarioId: "", decisionReason: "", decisionQuestions: "" };
 }
 export function newScenario(id: string): RenovationScenario {
-  return { id, title: "", measures: "", componentIds: [], technicalStatus: "Not checked", technicalFinding: "", specialistCheck: "", benefitType: "Energy savings", costBasis: "Additional investment", costLow: null, costHigh: null, savingsLow: null, savingsHigh: null, estimateNote: "", source: "", additionalBenefits: "", decisionRemarks: "", estimateProvenance: [] };
+  return { id, title: "", measures: "", componentIds: [], technicalStatus: "Not checked", technicalFinding: "", specialistCheck: "", benefitType: "Energy savings", costBasis: "Additional investment", costLow: null, costHigh: null, savingsLow: null, savingsHigh: null, estimateNote: "", source: "", additionalBenefits: "", decisionRemarks: "", estimateProvenance: [], technicalProvenance: [] };
 }
 export function feasibilityMissing(data: FeasibilityData, step: StepId, assessment?: Assessment): string[] {
   return [...requiredFeasibilityMissing(data, step, assessment), ...feasibilityTextIssues(data, step).map(issue => issue.message)];
@@ -115,7 +121,7 @@ export function firstChangedStep(before: FeasibilityData, after: FeasibilityData
   const segments = (data: FeasibilityData) => [
     [data.reviewed, data.reviewNotes],
     data.scenarios.map(({ id, title, measures, componentIds }) => ({ id, title, measures, componentIds })),
-    data.scenarios.map(({ id, technicalStatus, technicalFinding, specialistCheck }) => ({ id, technicalStatus, technicalFinding, specialistCheck })),
+    data.scenarios.map(({ id, technicalStatus, technicalFinding, specialistCheck, technicalProvenance }) => ({ id, technicalStatus, technicalFinding, specialistCheck, technicalProvenance })),
     [data.scenarios.map(({ id, benefitType, costBasis, costLow, costHigh, savingsLow, savingsHigh, estimateNote, source, estimateProvenance }) => ({ id, benefitType, costBasis, costLow, costHigh, savingsLow, savingsHigh, estimateNote, source, estimateProvenance }))],
     [scenarioSelectionIds(data), data.decisionReason, data.decisionQuestions, data.scenarios.map(({ id, additionalBenefits, decisionRemarks }) => ({ id, additionalBenefits, decisionRemarks }))],
   ];
@@ -128,7 +134,7 @@ export function feasibilityContext(data: FeasibilityData) {
   const selected = selectedScenarios(data), preferred = selected[0], ids = scenarioSelectionIds(data);
   const ordered = [...selected, ...data.scenarios.filter(row => !ids.includes(row.id))];
   const result = { reviewed: data.reviewed, reviewNotes: data.reviewNotes.slice(0, 250),
-    scenarioCount: data.scenarios.length, preferredScenario: preferred?.title.slice(0, 100) ?? null, preferredScenarios: selected.map(row => row.title.slice(0, 100)), scenarios: ordered.slice(0, 8).map(({ estimateProvenance, ...row }) => ({ ...row, title: row.title.slice(0, 100), componentIds: row.componentIds.slice(0, 4), measures: row.measures.slice(0, 120), technicalFinding: row.technicalFinding.slice(0, 100), specialistCheck: row.specialistCheck.slice(0, 100), estimateNote: row.estimateNote.slice(0, 100), source: row.source.slice(0, 80), additionalBenefits: (row.additionalBenefits ?? "").slice(0, 120), decisionRemarks: (row.decisionRemarks ?? "").slice(0, 120) })),
+    scenarioCount: data.scenarios.length, preferredScenario: preferred?.title.slice(0, 100) ?? null, preferredScenarios: selected.map(row => row.title.slice(0, 100)), scenarios: ordered.slice(0, 8).map(({ estimateProvenance, technicalProvenance, ...row }) => ({ ...row, title: row.title.slice(0, 100), componentIds: row.componentIds.slice(0, 4), measures: row.measures.slice(0, 120), technicalFinding: row.technicalFinding.slice(0, 100), specialistCheck: row.specialistCheck.slice(0, 100), estimateNote: row.estimateNote.slice(0, 100), source: row.source.slice(0, 80), additionalBenefits: (row.additionalBenefits ?? "").slice(0, 120), decisionRemarks: (row.decisionRemarks ?? "").slice(0, 120) })),
     selectedScenarioId: ids[0] ?? "", selectedScenarioIds: ids, decisionReason: data.decisionReason.slice(0, 400), decisionQuestions: data.decisionQuestions.slice(0, 200) };
   // Keep the usual 3 KB budget; a large selection must retain all chosen names/IDs.
   const limit = Math.max(3000, JSON.stringify({ ...result, scenarios: [] }).length);

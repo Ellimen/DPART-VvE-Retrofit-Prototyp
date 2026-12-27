@@ -1,3 +1,4 @@
+import { technicalStatusHelp } from "./technical-drafts.ts";
 import { stepPrompt, isReadOnlyStepQuestion } from "./step-prompts.ts";
 import { savedWorkflowHelp } from "./workflow-help.ts";
 import { asksAboutOptionalDecisionFields, optionalDecisionHelp } from "./optional-decision-help.ts";
@@ -160,13 +161,18 @@ export function createChatHandlers(options: ChatOptions = {}) {
         active = false; abortUpstream();
         return new Response(JSON.stringify({ type: "delta", text: help }) + "\n" + JSON.stringify({ type: "done", model: "Workspace guidance", sources: [], truncated: false, notice: "" }) + "\n", { headers: { ...headers, "Content-Type": "application/x-ndjson; charset=utf-8" } });
       }
+      if (data.context?.view === "feasibility-3" && /^What do the Technical status choices in step 2\.1\.3 mean:/i.test(lastQuestion)) {
+        active = false; abortUpstream();
+        return new Response(JSON.stringify({ type: "delta", text: technicalStatusHelp() }) + "\n" + JSON.stringify({ type: "done", model: "Workspace guidance", sources: [], truncated: false, notice: "" }) + "\n", { headers: { ...headers, "Content-Type": "application/x-ndjson; charset=utf-8" } });
+      }
       const model = await checkLocalModel(signal, settings());
       const detail = data.context?.detail ?? "compact";
       const stepMode = data.context?.mode === "step";
       const step = feasibilitySteps.find(item => item.view === data.context?.view);
       const stepTitle = step ? step.id + " " + step.title : data.context?.view === "workflow" ? "Project workflow" : data.context?.view === "feasibility" ? "2.1 Study feasibility" : data.context?.view === "assessment" ? "1.3 Assess the building" : "Current workspace step";
+      let currentScenarioCatalog: { id: string; title: string; technicalStatus: string }[] = [];
       let contentQualityWarnings: { label: string; message: string }[] = [];
-      if (step) { const db = openFeasibilityDatabase(); try { contentQualityWarnings = feasibilityTextIssues(db.read().data, step.id).map(({ label, message }) => ({ label, message })); } finally { db.close(); } }
+      if (step) { const db = openFeasibilityDatabase(); try { const data = db.read().data; currentScenarioCatalog = data.scenarios.map(({ id, title, technicalStatus }) => ({ id, title, technicalStatus })); contentQualityWarnings = feasibilityTextIssues(data, step.id).map(({ label, message }) => ({ label, message })); } finally { db.close(); } }
       const stepTask = stepMode ? { step: stepTitle, contentQualityWarnings, task: data.context?.currentTodo || "Explain the current step.", ...(step ? { requirements: feasibilityGuide[step.id] } : data.context?.view === "assessment" ? { requirements: assessmentGuide } : {}) } : null;
       const documentIds = [...(data.documentIds ?? []), ...data.messages.flatMap(m => m.role === "user" ? m.attachments?.flatMap(a => a.documentId ? [a.documentId] : []) ?? [] : [])];
       const recentTopic = data.messages.slice(-5, -1).map(item => item.content.slice(-350)).join(" ");
@@ -207,6 +213,7 @@ export function createChatHandlers(options: ChatOptions = {}) {
       const prompt = system + "\nContent quality warnings for the current task: " + JSON.stringify(contentQualityWarnings) + "\nVisible field labels (use these in answers): " + JSON.stringify(visibleFieldLabels) + "\nComplete application guide and workflow: " + JSON.stringify(appGuide)
         + (stepTask ? "\nThis is the separate step-guidance conversation. Its history belongs only to this step, not the general VvE chat. Interpret short follow-ups such as 'how?', 'what does that mean?' or 'what do I need?' in relation to the CURRENT STEP TASK below. The current task takes precedence over older tasks discussed in this conversation. The current contentQualityWarnings identify actual placeholders and take precedence over a stale task line claiming everything is ready. Explain how to replace them; never endorse placeholders as a meaningful completed answer. Explain the immediate next action using the relevant saved or explicitly unsaved data. Do not divert to an old chat topic or assign work from later stages.\nCURRENT STEP TASK: " + JSON.stringify(stepTask) : "")
         + (currentReview ? "\nAUTHORITATIVE CURRENT REVIEW: " + JSON.stringify(currentReview) + "\nUse this current form state over old chat replies or retrieved snapshots. saved means the checkbox was saved; checked is the current form checkbox and can differ. complete alone determines task completion. Say checkbox, never invent a Confirm the review button. Do not expose flag names or revision numbers. If not checked, explain selecting the checkbox below the summary. If checked but unsaved, save, then complete. If saved, only complete; never request another save without changes." : "")
+        + (step ? "\nAUTHORITATIVE SAVED SCENARIO CATALOG (complete list, overrides old chat claims and shortened retrieved snapshots): " + JSON.stringify(currentScenarioCatalog) + "\nUse this current list for scenario names and existence. Do not say S3 is missing if it is listed here. In technical screening, Needs specialist means an expert question remains open; record specific questions in Specialist check or open technical question. Expert work does not have to be completed first. A maintenance entry alone proves neither feasibility nor infeasibility." : "")
         + "\nCurrent screen (user interface context): " + JSON.stringify(data.context ?? { view: "chat" })
         + "\nRetrieved evidence (JSON source data): " + JSON.stringify([...retrieved, ...web])
         + "\nChange preview for this response: " + (changeReview ? JSON.stringify({ status: "Pending user review, NOT saved. The review card is displayed with this answer. Briefly explain what needs checking; do not repeat every field or ask for another chat confirmation.", count: changeReview.changes.length, fields: changeReview.changes.map(c => c.label) }) : "No new change preview was prepared for this response. No values were saved by this response. Previously saved values in the current record remain authoritative. Do not claim a new review card exists. If requested values already match the saved record, say they are already recorded. For an edit with unclear values or targets, ask a concise clarification.")

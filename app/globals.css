@@ -1147,7 +1147,7 @@ fieldset p {
 /* Phase identity is repeated in the overview and task context. Labels and icons
    keep the relationship understandable without depending on colour alone. */
 [data-phase="1"] { --phase:#265e98; --phase-soft:#edf4fd; --phase-line:#c5d8ed; }
-[data-phase="2"] { --phase:#176557; --phase-soft:#e9f5ef; --phase-line:#bcded0; }
+[data-phase="2"] { --phase:#0b6177; --phase-soft:#edf7fb; --phase-line:#b6dce8; }
 [data-phase="3"] { --phase:#87520d; --phase-soft:#fff4df; --phase-line:#edd8ae; }
 [data-phase="4"] { --phase:#6a4698; --phase-soft:#f4eefb; --phase-line:#ddcef0; }
 .icon { width:21px; height:21px; flex:none; vertical-align:middle; }

@@ -52,11 +52,11 @@
 
 /* Phase colours also identify tasks when moving between renovation stages. */
 [data-phase="1"] { --phase-solid:#245a96; --phase-soft:#dceafe; --phase-line:#91b5e3; }
-[data-phase="2"] { --phase-solid:#146451; --phase-soft:#dcefe4; --phase-line:#88c2a8; }
+[data-phase="2"] { --phase-solid:#0b6177; --phase-soft:#dceff5; --phase-line:#86bdcf; }
 [data-phase="3"] { --phase-solid:#89530d; --phase-soft:#ffebc6; --phase-line:#d8aa55; }
 [data-phase="4"] { --phase-solid:#70469a; --phase-soft:#ebdfff; --phase-line:#bca2dc; }
 :root[data-theme="dark"] [data-phase="1"] { --phase-soft:#263e5a; --phase-line:#577da8; }
-:root[data-theme="dark"] [data-phase="2"] { --phase-soft:#20483a; --phase-line:#4e9478; }
+:root[data-theme="dark"] [data-phase="2"] { --phase-soft:#193f4c; --phase-line:#4e91a8; }
 :root[data-theme="dark"] [data-phase="3"] { --phase-soft:#4d3920; --phase-line:#a77c40; }
 :root[data-theme="dark"] [data-phase="4"] { --phase-soft:#423055; --phase-line:#8d6cae; }
 

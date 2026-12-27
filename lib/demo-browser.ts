@@ -1,3 +1,4 @@
+import { technicalNoticePrefix } from "./technical-provenance.ts";
 import { estimateNoticePrefix } from "./estimate-notice.ts";
 import { originalProject, projectKey, projectApiUrl } from "./project.ts";
 import { chatStorageKey } from "./chat-model.ts";
@@ -18,9 +19,9 @@ export function reloadAfterDemoReset(location: Pick<Location, "hash" | "reload">
 
 export function clearDemoBrowserData(storage: Storage, id = originalProject, session?: Pick<Storage, "removeItem">) {
   const chat = projectKey(id, chatStorageKey);
-  const estimateNotice = projectKey(id, estimateNoticePrefix);
+  const estimateNotice = projectKey(id, estimateNoticePrefix), technicalNotice = projectKey(id, technicalNoticePrefix);
   const keys = Array.from({ length: storage.length }, (_, index) => storage.key(index));
-  for (const key of keys) if ((id === originalProject && (key === projectStorageKey || key === themeStorageKey || key === onboardingStorageKey)) || key === projectKey(id, taskIntroductionStorageKey) || key === chat || key?.startsWith(chat + "-step-") || key?.startsWith(estimateNotice)) storage.removeItem(key);
+  for (const key of keys) if ((id === originalProject && (key === projectStorageKey || key === themeStorageKey || key === onboardingStorageKey)) || key === projectKey(id, taskIntroductionStorageKey) || key === chat || key?.startsWith(chat + "-step-") || key?.startsWith(estimateNotice) || key?.startsWith(technicalNotice)) storage.removeItem(key);
   session?.removeItem(projectKey(id, taskIntroductionSessionKey));
 }
 
@@ -40,7 +41,7 @@ export async function resetDemoFromBrowser(fetcher: typeof fetch, storage: Stora
 export function clearProjectBrowserData(storage: Storage, id: string, session?: Pick<Storage, "removeItem">) {
   const chat = projectKey(id, chatStorageKey), prefix = "vve-project-" + id + ":";
   const keys = Array.from({ length: storage.length }, (_, index) => storage.key(index));
-  for (const key of keys) if (key && (key.startsWith(prefix) || key === chat || key.startsWith(chat + "-step-") || key.startsWith(projectKey(id, estimateNoticePrefix)) || key === projectKey(id, taskIntroductionStorageKey))) storage.removeItem(key);
+  for (const key of keys) if (key && (key.startsWith(prefix) || key === chat || key.startsWith(chat + "-step-") || key.startsWith(projectKey(id, estimateNoticePrefix)) || key.startsWith(projectKey(id, technicalNoticePrefix)) || key === projectKey(id, taskIntroductionStorageKey))) storage.removeItem(key);
   session?.removeItem(projectKey(id, taskIntroductionSessionKey));
 }
 

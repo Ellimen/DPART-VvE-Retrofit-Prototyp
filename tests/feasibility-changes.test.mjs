@@ -310,6 +310,7 @@ test("the technical-check prompt repairs an empty model plan and yields selectab
     return reply([
       { action: "setScenario", id: "scenario-1", field: "technicalFinding", value: "The roof build-up and moisture risk remain unverified." },
       { action: "setScenario", id: "scenario-1", field: "specialistCheck", value: "Ask a qualified adviser to inspect the roof build-up and moisture risk before design." },
+      { action: "setScenario", id: "scenario-2", field: "technicalFinding", value: "Review the recorded maintenance scope and confirm any missing condition information." },
     ]);
   } });
   const response = await handlers.POST(new Request("http://localhost/api/chat", { method: "POST", body: JSON.stringify({
@@ -321,7 +322,7 @@ test("the technical-check prompt repairs an empty model plan and yields selectab
   assert.match(events.at(-1).changeId, /^study-change-/);
   assert.deepEqual(study(), before);
   const review = await (await GET(new Request("http://localhost/api/chat/changes?id=" + events.at(-1).changeId))).json();
-  assert.equal(review.changes.length, 2);
+  assert.equal(review.changes.length, 3);
   assert.equal((await save(review.id, [0])).status, 200);
   assert.match(study().data.scenarios[0].technicalFinding, /remain unverified/);
   assert.equal(study().data.scenarios[0].specialistCheck, "");
