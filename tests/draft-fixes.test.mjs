@@ -308,3 +308,85 @@ test("matching saved benefit text does not create an empty review or repeat anot
     "scenario-1": { additionalBenefits: "Existing benefit" }, "scenario-2": { additionalBenefits: "Existing benefit" },
   }) }), /already matches the saved fields/);
 });
+
+function completeStudyThrough(last = 4) {
+  const db = openFeasibilityDatabase();
+  try {
+    let record = db.read();
+    for (let i = 1; i <= last; i++) record = db.complete(record.revision, "2.1." + i, true);
+    return record;
+  } finally { db.close(); }
+}
+
+async function sourcedDecisionDraft(filename = "Benefits.pdf") {
+  const source = "Solar panels can generate electricity for shared equipment. A hybrid heat pump may reduce reliance on gas. Specialist checks are still required.";
+  return proposeFeasibilityChanges(model, [{
+    role: "user", content: "add benefits and remarks for both scenarios",
+    attachments: [{ name: filename, text: source, truncated: false }],
+  }], "feasibility-5", signal(), { fetcher: async (_url, init) => {
+    const task = JSON.parse(JSON.parse(init.body).messages[1].content);
+    const passage = task.sources.find(row => row.title === filename).text.match(/\[(p\d+)\]/)[1];
+    return draftResponse({
+      "scenario-1": { additionalBenefits: "Possible electricity for shared equipment.", decisionRemarks: "Confirm the roof checks first.", evidence: [{ field: "scenario", passage }] },
+      "scenario-2": { additionalBenefits: "Possible reduced reliance on gas.", decisionRemarks: "Confirm system compatibility first.", evidence: [{ field: "scenario", passage }] },
+    });
+  } });
+}
+
+test("decision text citations save in open 2.1.5 while completed 2.1.4 stays closed", async () => {
+  editStudy(data => { for (const row of data.scenarios) row.source = "Original scenario document accepted earlier"; });
+  const before = completeStudyThrough();
+  const preview = await sourcedDecisionDraft();
+  assert.equal(preview.view, "feasibility-5"); assert.equal(preview.changes.length, 4);
+  assert.ok(preview.changes.every(row => row.source === "Benefits.pdf" && row.quote.includes("Specialist checks")));
+  assert.deepEqual(study(), before);
+  const saved = saveFeasibilityChanges(preview.id, [0, 1, 2, 3]);
+  assert.deepEqual(saved.completed, ["2.1.1", "2.1.2", "2.1.3", "2.1.4"]);
+  const expected = structuredClone(before.data);
+  expected.scenarios[0].additionalBenefits = "Possible electricity for shared equipment.";
+  expected.scenarios[0].decisionRemarks = "Confirm the roof checks first.";
+  expected.scenarios[1].additionalBenefits = "Possible reduced reliance on gas.";
+  expected.scenarios[1].decisionRemarks = "Confirm system compatibility first.";
+  assert.deepEqual(saved.data, expected, "source evidence for decision text must not overwrite scenario or cost sources");
+  const persisted = await (await GET(new Request("http://localhost/api/chat/changes?id=" + preview.id))).json();
+  assert.equal(persisted.status, "saved");
+  assert.ok(persisted.changes.every(row => row.source === "Benefits.pdf" && row.quote.includes("Specialist checks")));
+});
+
+test("image-backed decision text does not alter estimate notes or require reopening cost comparison", async () => {
+  const before = completeStudyThrough();
+  const preview = await sourcedDecisionDraft("Benefits.png");
+  assert.ok(preview.changes.every(row => row.source.includes("image reading")));
+  assert.equal((await post({ id: preview.id, selected: [0] })).status, 200);
+  const saved = study(), expected = structuredClone(before.data);
+  expected.scenarios[0].additionalBenefits = "Possible electricity for shared equipment.";
+  assert.deepEqual(saved.data, expected);
+  assert.deepEqual(saved.completed, before.completed);
+});
+
+test("sourced decision text requires reopening 2.1.5 itself when complete and refreshes without reopening 2.1.4", async () => {
+  completeStudyThrough(5);
+  const preview = await sourcedDecisionDraft();
+  const blocked = await post({ id: preview.id, selected: [0] });
+  assert.equal(blocked.status, 400);
+  const error = (await blocked.json()).error;
+  assert.match(error, /Open 2\.1\.5/); assert.doesNotMatch(error, /Open 2\.1\.4/);
+  const db = openFeasibilityDatabase();
+  try { const record = db.read(); db.complete(record.revision, "2.1.5", false); } finally { db.close(); }
+  const refreshed = await post({ id: preview.id, action: "refresh" });
+  assert.equal(refreshed.status, 200);
+  const updated = await refreshed.json();
+  assert.equal((await post({ id: updated.id, selected: [0] })).status, 200);
+  assert.deepEqual(study().completed, ["2.1.1", "2.1.2", "2.1.3", "2.1.4"]);
+});
+
+test("real investment edits still require reopening completed 2.1.4", async () => {
+  const before = completeStudyThrough();
+  const preview = await proposeFeasibilityChanges(model, messages("Fill the solar investment with 14000 EUR."), "feasibility-4", signal(), {
+    fetcher: async () => response([{ action: "setScenario", id: "scenario-1", field: "costLow", value: 14000 }]),
+  });
+  const result = await post({ id: preview.id, selected: [0] });
+  assert.equal(result.status, 400);
+  assert.match((await result.json()).error, /Open 2\.1\.4/);
+  assert.deepEqual(study(), before);
+});

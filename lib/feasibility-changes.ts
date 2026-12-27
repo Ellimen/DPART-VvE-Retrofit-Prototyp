@@ -62,6 +62,9 @@ function provenance(op: Operation, revision: number, titles: Record<string, stri
 }
 function apply(data: FeasibilityData, op: Operation, proposal: string, index: number, buildingRevision: number, titles: Record<string, string> = {}, view = "") {
   op = ownerOperation(op);
+  // Decision-text evidence stays in the review. Updating the shared scenario
+  // source or an estimate note would incorrectly make this a 2.1.4 edit.
+  const decisionTextEdit = op.action === "setScenario" && ownerDecisionFields.includes(op.field);
   if (op.action === "addScenario") {
     data.scenarios.push({ ...newScenario(proposal + "-" + index), ...op.initial, title: op.title, measures: op.measures, componentIds: op.componentIds, source: provenance(op, buildingRevision, titles) });
   } else if (op.action === "setStudy") {
@@ -77,7 +80,7 @@ function apply(data: FeasibilityData, op: Operation, proposal: string, index: nu
     if (!row) throw new ValidationError("That scenario no longer exists. Ask for a new preview.");
     (row as unknown as Record<string, unknown>)[op.field] = op.value;
     if (["costLow", "costHigh"].includes(op.field) && op.costBasis) row.costBasis = op.costBasis;
-    if (op.evidence?.length) row.source = provenance(op, buildingRevision, titles);
+    if (op.evidence?.length && !decisionTextEdit) row.source = provenance(op, buildingRevision, titles);
   }
   const row = op.action === "addScenario" ? data.scenarios.at(-1) : op.action === "setScenario" ? data.scenarios.find(row => row.id === op.id) : null;
   if (row && op.action !== "setStudy") {
@@ -94,7 +97,7 @@ function apply(data: FeasibilityData, op: Operation, proposal: string, index: nu
       if (proof && row[field].trim()) row.technicalProvenance.push({ field, value: row[field], source: (titles[proof.source] ?? "Provided source").slice(0, 500), quote: proof.quote, origin: proof.source.startsWith("user-") ? "message" : "document", ...(/^feasibility-[1-5]$/.test(view) ? { acceptedInStep: ("2.1." + view.at(-1)) as "2.1.1" | "2.1.2" | "2.1.3" | "2.1.4" | "2.1.5" } : {}) });
     }
   }
-  if (row && op.evidence?.some(proof => /\.(?:png|jpe?g|webp)$/i.test(titles[proof.source] ?? ""))) {
+  if (row && !decisionTextEdit && op.evidence?.some(proof => /\.(?:png|jpe?g|webp)$/i.test(titles[proof.source] ?? ""))) {
     const note = "Automatically read image; verify figures against the original.";
     if (!row.estimateNote.includes(note)) row.estimateNote = (note + (row.estimateNote ? "\n" + row.estimateNote : "")).slice(0, 4000);
   }
