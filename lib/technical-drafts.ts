@@ -1,7 +1,16 @@
 import { ValidationError } from "./assessment-model.ts";
 import type { RenovationScenario } from "./feasibility-model.ts";
 
-const labels = (text: string) => [...text.matchAll(/\b(S\s*\d{1,2}|Idea\s+\d{1,2}|Scenario\s+\d{1,2})(?!\d|\.\d)\b/gi)].map(match => match[0].replace(/^Scenario\s*/i, "S").replace(/\s+/g, "").toLowerCase());
+export function scenarioLabels(text: string) {
+  // Expand a shared label only across an explicit numbered list: "Idea 1 and 2".
+  // A later year, quantity or prose sentence must not become another scenario.
+  const expanded = text.replace(/\b(Ideas?|Ideen?|Scenarios?|Szenarien|Szenario|S)\s*(\d{1,2})(?!\d|\.\d)\b((?:\s*(?:,|and|und|en|&|\/)\s*\d{1,2}(?!\d|\.\d)\b)+)/gi, (_whole, kind: string, first: string, tail: string) => {
+    const prefix = /^(?:Idea|Idee)/i.test(kind) ? "Idea" : "S";
+    return [first, ...tail.match(/\d{1,2}/g) ?? []].map(number => prefix + " " + number).join(" and ");
+  });
+  return [...expanded.matchAll(/\b(S\s*\d{1,2}|(?:Idea|Idee)\s+\d{1,2}|(?:Scenario|Szenario)\s+\d{1,2})(?!\d|\.\d)\b/gi)].map(match => match[0].replace(/^(?:Scenario|Szenario)\s*/i, "S").replace(/^Idee/i, "Idea").replace(/\s+/g, "").toLowerCase());
+}
+const labels = scenarioLabels;
 export function isTechnicalDraftRequest(text: string, view: string) {
   if (/^(?:why|how|what|where|when|explain|describe|wie|warum|was|wo)\b/i.test(text.trim()) || /not a request to change/i.test(text)) return false;
   const technical = /\b(?:technical|technisch\w*|specialist)\b/i.test(text);

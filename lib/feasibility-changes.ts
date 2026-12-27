@@ -187,11 +187,7 @@ export async function proposeFeasibilityChanges(model: { model: string; baseUrl:
     id: z.enum(task.study.scenarios.length ? task.study.scenarios.map(row => row.id) as [string, ...string[]] : ["unavailable"]), evidence: proof,
   });
   const technicalTarget = estimateTarget.extend({ evidence: z.array(citation.extend({ field: z.literal("scenario") })).max(8).optional() });
-  const decisionOperations = [
-    ...(decisionFields.length ? [z.strictObject({ action: z.literal("setStudy"), field: z.enum(decisionFields as [typeof decisionFields[number], ...typeof decisionFields]), value: z.string().trim().min(1).max(4000), evidence: z.array(citation).max(8).optional() })] : []),
-    ...(scenarioDecisionFields.length ? [z.strictObject({ action: z.literal("setScenario"), id: z.enum(task.study.scenarios.filter(row => decisionTargets.some(target => target.id === (scenarioAliases.get(row.id) ?? row.id))).map(row => row.id) as [string, ...string[]]), field: z.enum(scenarioDecisionFields as [typeof scenarioDecisionFields[number], ...typeof scenarioDecisionFields]), value: z.string().trim().min(1).max(4000), evidence: z.array(citation.extend({ field: z.literal("scenario") })).max(8).optional() })] : []),
-  ];
-  const modelOperations = draftDecision ? decisionOperations.length === 1 ? decisionOperations[0] : z.union(decisionOperations as [typeof decisionOperations[number], typeof decisionOperations[number], ...typeof decisionOperations]) : draftTechnical ? z.discriminatedUnion("field", [
+  const modelOperations = decisionFields.length ? z.strictObject({ action: z.literal("setStudy"), field: z.enum(decisionFields as [typeof decisionFields[number], ...typeof decisionFields]), value: z.string().trim().min(1).max(4000), evidence: z.array(citation).max(8).optional() }) : draftTechnical ? z.discriminatedUnion("field", [
     technicalTarget.extend({ field: z.literal("technicalStatus"), value: z.enum(["Not checked", "Needs specialist"]) }),
     technicalTarget.extend({ field: z.enum(["technicalFinding", "specialistCheck"]), value: z.string().trim().min(1).max(4000) }),
   ]) : updateEstimates ? z.discriminatedUnion("field", [
@@ -204,7 +200,20 @@ export async function proposeFeasibilityChanges(model: { model: string; baseUrl:
     operation.options[1].extend({ evidence: proof }), operation.options[2].extend({ evidence: proof }),
   ]);
   const decisionCount = decisionFields.length + scenarioDecisionFields.length * decisionTargets.length;
-  const modelSchema = z.strictObject({ requested: z.boolean(), changes: draftDecision ? z.array(modelOperations).length(decisionCount) : z.array(modelOperations).max(100) });
+  // A fixed object gives the model one slot per scenario/field. The application
+  // creates operations itself, so generated duplicate field operations cannot
+  // conflict and scenario identities cannot drift between benefits and remarks.
+  const decisionText = z.string().trim().min(1).max(4000);
+  const scenarioDraftValues = z.strictObject({
+    ...Object.fromEntries(scenarioDecisionFields.map(field => [field, decisionText])),
+    evidence: z.array(citation.extend({ field: z.literal("scenario") })).max(8).optional(),
+  });
+  const scenarioDraftSchema = z.strictObject({
+    requested: z.literal(true),
+    drafts: z.strictObject(Object.fromEntries(task.study.scenarios.filter(row => decisionTargets.some(target => target.id === (scenarioAliases.get(row.id) ?? row.id))).map(row => [row.id, scenarioDraftValues]))),
+    ...(decisionFields.length ? { study: z.strictObject(Object.fromEntries(decisionFields.map(field => [field, decisionText]))) } : {}),
+  });
+  const modelSchema = scenarioDecisionFields.length ? scenarioDraftSchema : z.strictObject({ requested: z.boolean(), changes: draftDecision ? z.array(modelOperations).length(decisionCount) : z.array(modelOperations).max(100) });
   const outputSchema = z.toJSONSchema(modelSchema);
   while (JSON.stringify(task).length + JSON.stringify(outputSchema).length > 72000) {
     const list = [task.maintenance, task.components, task.energy].find(list => list.rows.length > 0);
@@ -236,7 +245,16 @@ export async function proposeFeasibilityChanges(model: { model: string; baseUrl:
       if (!response.ok) throw new FeasibilityRequestError("The local model could not start the scenario preview. Check Ollama and try again. No values were changed.");
       const output = await response.json();
       if (output?.remote_host || output?.remote_model || output?.done !== true || output.done_reason && output.done_reason !== "stop" || output.message?.tool_calls?.length) throw new Error("Incomplete feasibility preview.");
-      const raw = parseOllamaJson(output.message?.content);
+      let raw = parseOllamaJson(output.message?.content);
+      if (scenarioDecisionFields.length) {
+        const drafted = scenarioDraftSchema.parse(raw);
+        raw = { requested: true, changes: [
+          ...decisionFields.map(field => ({ action: "setStudy", field, value: (drafted.study as Record<string, unknown>)[field] })),
+          ...Object.entries(drafted.drafts).flatMap(([id, fields]) => scenarioDecisionFields.map(field => ({
+            action: "setScenario", id, field, value: (fields as Record<string, unknown>)[field], ...(fields.evidence ? { evidence: fields.evidence } : {}),
+          }))),
+        ] };
+      }
       if (raw && typeof raw === "object" && "changes" in raw && Array.isArray(raw.changes)) for (const op of raw.changes) {
         if (op?.action === "setScenario" && scenarioAliases.has(op.id)) op.id = scenarioAliases.get(op.id);
       }
@@ -257,6 +275,13 @@ export async function proposeFeasibilityChanges(model: { model: string; baseUrl:
         }
       }
       const plan = planSchema.parse(raw);
+      if (scenarioDecisionFields.length) for (const op of plan.changes) if (op.action === "setScenario" && typeof op.value === "string") {
+        const row = decisionTargets.find(target => target.id === op.id);
+        if (!row) continue;
+        const recorded = sourceNumbers([row.measures, row.technicalFinding, row.specialistCheck, row.estimateNote, row.additionalBenefits, row.decisionRemarks, row.costLow, row.costHigh, row.savingsLow, row.savingsHigh].join(" "));
+        const drafted = sourceNumbers(op.value.replace(/^\s*\d+[.)]\s+/gm, ""));
+        if (drafted.some(number => !recorded.includes(number))) throw new ValidationError("Write qualitative benefits and remarks for " + row.title + ". Remove invented percentages or other figures that are not recorded for this scenario.");
+      }
       if (draftDecision) {
         const outOfScope = plan.changes.some(op => op.action === "addScenario"
           || typeof op.value !== "string" || !op.value.trim()

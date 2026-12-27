@@ -159,21 +159,31 @@ test("source notices identify prior acceptance and acknowledge each project/scen
   } finally { modules.close(); }
 });
 
-test("benefit requests scope only per-scenario text and resolve both ideas independently of other saved options", () => {
-  assert.deepEqual(scenarioDecisionDraftFields("please also give me the benefits for both ideas"), ["additionalBenefits"]);
+test("natural benefit commands and shared-number references resolve the requested fields and both saved ideas", () => {
+  for (const command of ["please also give me the benefits for both ideas", "provide benefits for both ideas", "add Benefits and remarks fpr idea 1 and 2"]) {
+    assert.ok(scenarioDecisionDraftFields(command).includes("additionalBenefits"));
+  }
+  assert.deepEqual(scenarioDecisionDraftFields("add Benefits and remarks fpr idea 1 and 2"), ["additionalBenefits", "decisionRemarks"]);
   assert.deepEqual(scenarioDecisionDraftFields("Bitte nenne die Vorteile für beide Szenarien."), ["additionalBenefits"]);
-  assert.deepEqual(scenarioDecisionDraftFields("Draft benefits and additional remarks for Idea 1."), ["additionalBenefits", "decisionRemarks"]);
   assert.deepEqual(scenarioDecisionDraftFields("Why are the additional benefits empty?"), []);
   assert.deepEqual(scenarioDecisionDraftFields(prompts()[0].prompt + " " + decisionDraftInstructions), []);
   const rows = ["S1: Insulation", "S2: Windows", "Idea 1: Solar panels", "Idea 2: Hybrid heat pump"].map((title, i) => ({ ...newScenario("saved-" + i), title }));
-  assert.deepEqual(scenarioDecisionDraftTargets("give me benefits for both ideas", rows, ["saved-0", "saved-1"]).map(row => row.id), ["saved-2", "saved-3"]);
-  assert.deepEqual(scenarioDecisionDraftTargets("draft benefits for S1", rows, []).map(row => row.id), ["saved-0"]);
+  for (const text of ["give me benefits for both ideas", "add Benefits and remarks fpr idea 1 and 2", "provide benefits for ideas 1 & 2", "draft benefits for Idee 1 und 2"]) {
+    assert.deepEqual(scenarioDecisionDraftTargets(text, rows, ["saved-0", "saved-1"]).map(row => row.id), ["saved-2", "saved-3"], text);
+  }
+  assert.deepEqual(scenarioDecisionDraftTargets("draft benefits for S1 and 2", rows, []).map(row => row.id), ["saved-0", "saved-1"]);
+  assert.deepEqual(scenarioDecisionDraftTargets("draft benefits for S1, use the 2028 plan", rows, []).map(row => row.id), ["saved-0"]);
   assert.deepEqual(scenarioDecisionDraftTargets("draft benefits for all scenarios", rows, ["saved-0"]).map(row => row.id), rows.map(row => row.id));
+  assert.deepEqual(scenarioDecisionDraftTargets("add benefits for the first scenario", rows, ["saved-3"]).map(row => row.id), ["saved-0"]);
+  assert.deepEqual(scenarioDecisionDraftTargets("add benefits for the first and second scenarios", rows, ["saved-3"]).map(row => row.id), ["saved-0", "saved-1"]);
+  assert.throws(() => scenarioDecisionDraftTargets("add benefits for the fifth scenario", rows, []), /position does not exist/);
   assert.throws(() => scenarioDecisionDraftTargets("give benefits for both scenarios", rows, []), /Please name the scenarios/);
-  assert.throws(() => scenarioDecisionDraftTargets("give benefits for Idea 9", rows, []), /No saved scenario/);
+  assert.throws(() => scenarioDecisionDraftTargets("add benefits for ideas 1 and 9", rows, []), /No saved scenario/);
 });
 
-test("benefits for both ideas yield distinct insertable previews, correcting duplicates without changing other fields", async () => {
+const draftResponse = (drafts, study) => Response.json({ done: true, done_reason: "stop", message: { content: JSON.stringify({ requested: true, drafts, ...(study ? { study } : {}) }) } });
+
+test("fixed scenario slots yield distinct insertable benefits and retry an operations array with duplicate edits", async () => {
   editStudy(data => {
     data.scenarios[0].title = "Idea 1: Solar panels on shared roof";
     data.scenarios[1].title = "Idea 2: Shared hybrid heat pump";
@@ -185,56 +195,53 @@ test("benefits for both ideas yield distinct insertable previews, correcting dup
   let calls = 0;
   const history = [...messages("Draft the reason."), { role: "assistant", content: "Previous reason and questions" }, ...messages("please also give me the benefits for both ideas")];
   const preview = await proposeFeasibilityChanges(model, history, "feasibility-5", signal(), { fetcher: async (_url, init) => {
-    const body = JSON.parse(init.body), task = JSON.parse(body.messages[1].content), schema = body.format.properties.changes.items.properties;
-    assert.deepEqual(schema.field.enum ?? [schema.field.const], ["additionalBenefits"]);
-    assert.equal(schema.action.const, "setScenario");
-    assert.deepEqual(schema.id.enum, ["scenario-1", "scenario-2"]);
+    const body = JSON.parse(init.body), task = JSON.parse(body.messages[1].content), schema = body.format.properties;
+    assert.equal(schema.changes, undefined, "the model cannot generate duplicate field operations");
+    assert.deepEqual(schema.drafts.required, ["scenario-1", "scenario-2"]);
+    assert.deepEqual(schema.drafts.properties["scenario-1"].required, ["additionalBenefits"]);
+    assert.equal(schema.drafts.properties["scenario-1"].additionalProperties, false);
     assert.deepEqual(task.study.scenarios.map(row => row.title), before.data.scenarios.slice(0, 2).map(row => row.title));
-    assert.match(task.planningInstruction, /exactly ONE setScenario operation/);
+    assert.match(task.planningInstruction, /fixed drafts object/);
     if (++calls === 1) return response([
       { action: "setScenario", id: "scenario-1", field: "additionalBenefits", value: "First benefit" },
       { action: "setScenario", id: "scenario-1", field: "additionalBenefits", value: "Conflicting second benefit" },
     ]);
-    assert.match(task.correction, /ONE setScenario operation/);
-    return response(values.map((value, i) => ({ action: "setScenario", id: "scenario-" + (i + 1), field: "additionalBenefits", value })));
+    assert.match(task.correction, /fixed drafts object/);
+    return draftResponse(Object.fromEntries(values.map((additionalBenefits, i) => ["scenario-" + (i + 1), { additionalBenefits }])));
   } });
-  assert.equal(calls, 2);
-  assert.equal(preview.changes.length, 2);
+  assert.equal(calls, 2); assert.equal(preview.changes.length, 2);
   assert.match(preview.changes[0].label, /Idea 1.*Additional benefits/);
   assert.match(preview.changes[1].label, /Idea 2.*Additional benefits/);
   assert.deepEqual(preview.changes.map(row => row.after), values);
-  assert.deepEqual(study(), before, "proposing does not write fields");
-  const saved = saveFeasibilityChanges(preview.id, [0, 1]);
-  const expected = structuredClone(before.data);
+  assert.deepEqual(study(), before);
+  const saved = saveFeasibilityChanges(preview.id, [0, 1]), expected = structuredClone(before.data);
   expected.scenarios[0].additionalBenefits = values[0]; expected.scenarios[1].additionalBenefits = values[1];
   assert.deepEqual(saved.data, expected, "only the requested benefits change");
 });
 
-test("benefit drafting rejects unrelated edits and missing targets instead of falling back to prose", async () => {
+test("incomplete or out-of-scope keyed drafts are rejected without writes or prose fallback", async () => {
   for (const invalid of [
-    [{ action: "setStudy", field: "decisionReason", value: "Unasked reason" }],
-    ["solar", "pump"].map(id => ({ action: "setScenario", id, field: "additionalBenefits", value: "Benefit", costBasis: "Total investment" })),
-    ["solar", "pump"].map(id => ({ action: "setScenario", id, field: "additionalBenefits", value: " " })),
-    [{ action: "setScenario", id: "solar", field: "additionalBenefits", value: "Only one option covered" }],
-    [],
+    {},
+    { "scenario-1": { additionalBenefits: "Only one option covered" } },
+    { "scenario-1": { additionalBenefits: "Benefit", costBasis: "Total investment" }, "scenario-2": { additionalBenefits: "Other benefit" } },
+    { "scenario-1": { additionalBenefits: " " }, "scenario-2": { additionalBenefits: "Other benefit" } },
+    { solar: { additionalBenefits: "Wrong identity" }, pump: { additionalBenefits: "Wrong identity" } },
+    { "scenario-1": { additionalBenefits: "Benefit", decisionRemarks: "Unasked remark" }, "scenario-2": { additionalBenefits: "Other benefit" } },
   ]) {
     const before = study(); let calls = 0;
-    await assert.rejects(() => proposeFeasibilityChanges(model, messages("give me the benefits for both ideas"), "feasibility-5", signal(), { fetcher: async () => { calls++; return response(invalid); } }), /valid preview/);
+    await assert.rejects(() => proposeFeasibilityChanges(model, messages("give me the benefits for both ideas"), "feasibility-5", signal(), { fetcher: async () => { calls++; return draftResponse(invalid); } }), /valid preview/);
     assert.equal(calls, 2); assert.deepEqual(study(), before);
   }
 });
 
 test("benefit and remark proposals support selective acceptance and an explicitly combined reason request", async () => {
   const before = study();
-  const preview = await proposeFeasibilityChanges(model, messages("Write the reason, benefits and remarks for both scenarios."), "feasibility-5", signal(), { fetcher: async () => response([
-    { action: "setStudy", field: "decisionReason", value: "A new reason" },
-    ...["solar", "pump"].flatMap(id => [
-      { action: "setScenario", id, field: "additionalBenefits", value: "Possible benefit for " + id },
-      { action: "setScenario", id, field: "decisionRemarks", value: "Check suitability for " + id },
-    ]),
-  ]) });
-  const saved = saveFeasibilityChanges(preview.id, [2]);
-  const expected = structuredClone(before.data); expected.scenarios[0].decisionRemarks = "Check suitability for solar";
+  const preview = await proposeFeasibilityChanges(model, messages("Write the reason, benefits and remarks for both scenarios."), "feasibility-5", signal(), { fetcher: async () => draftResponse(
+    Object.fromEntries(["solar", "pump"].map((id, i) => ["scenario-" + (i + 1), { additionalBenefits: "Possible benefit for " + id, decisionRemarks: "Check suitability for " + id }])),
+    { decisionReason: "A new reason" },
+  ) });
+  const saved = saveFeasibilityChanges(preview.id, [2]), expected = structuredClone(before.data);
+  expected.scenarios[0].decisionRemarks = "Check suitability for solar";
   assert.deepEqual(saved.data, expected);
 });
 
@@ -245,22 +252,59 @@ test("ambiguous both-scenario benefit requests ask for names before contacting t
   assert.equal(calls, 0);
 });
 
-test("the chat endpoint offers a selectable benefits preview rather than returning a conflict message", async () => {
+test("the exact add Benefits and remarks request produces four selectively savable proposals through the chat endpoint", async () => {
+  editStudy(data => { data.scenarios[0].title = "Idea 1: Solar panels"; data.scenarios[1].title = "Idea 2: Hybrid heat pump"; });
   const handlers = createChatHandlers({ retrieve: () => [], remember: async () => {}, fetcher: async (url, init) => {
     if (url.endsWith("/api/show")) return Response.json({ details: { format: "gguf" }, capabilities: ["completion", "thinking"], model_info: { "qwen.context_length": 40960 } });
-    const body = JSON.parse(init.body);
+    const body = JSON.parse(init.body), schema = body.format.properties.drafts;
     assert.equal(body.stream, false);
-    return response(["scenario-1", "scenario-2"].map(id => ({ action: "setScenario", id, field: "additionalBenefits", value: "A possible benefit to review for " + id })));
+    assert.deepEqual(schema.required, ["scenario-1", "scenario-2"]);
+    for (const row of Object.values(schema.properties)) assert.deepEqual(row.required, ["additionalBenefits", "decisionRemarks"]);
+    return draftResponse({
+      "scenario-1": { additionalBenefits: "Possible shared electricity benefit.", decisionRemarks: "Check the roof first." },
+      "scenario-2": { additionalBenefits: "Possible reduced reliance on gas.", decisionRemarks: "Check compatibility first." },
+    });
   } });
-  const result = await handlers.POST(new Request("http://localhost/api/chat", { method: "POST", body: JSON.stringify({ messages: messages("please also give me the benefits for both ideas"), prepareChanges: true, context: { mode: "step", view: "feasibility-5", detail: "compact" } }) }));
+  const result = await handlers.POST(new Request("http://localhost/api/chat", { method: "POST", body: JSON.stringify({
+    messages: [...messages("Questions for the owners meeting (optional), fill that in for me"), { role: "assistant", content: "Earlier questions saved." }, ...messages("add Benefits and remarks fpr idea 1 and 2")],
+    prepareChanges: true, context: { mode: "step", view: "feasibility-5", detail: "compact" },
+  }) }));
   const events = []; for await (const event of jsonLines(result.body)) events.push(event);
   const id = events.find(event => event.type === "done").changeId;
   assert.match(id, /^study-change-/);
   const preview = await (await GET(new Request("http://localhost/api/chat/changes?id=" + id))).json();
-  assert.equal(preview.changes.length, 2);
-  assert.match(preview.changes[0].label, /Additional benefits/);
-  assert.equal((await post({ id, selected: [1] })).status, 200);
+  assert.equal(preview.changes.length, 4);
+  assert.deepEqual(preview.changes.map(row => row.label), [
+    "Idea 1: Solar panels · Additional benefits", "Idea 1: Solar panels · Additional remarks",
+    "Idea 2: Hybrid heat pump · Additional benefits", "Idea 2: Hybrid heat pump · Additional remarks",
+  ]);
+  assert.equal((await post({ id, selected: [2] })).status, 200);
   assert.equal(study().data.scenarios[0].additionalBenefits, "");
-  assert.match(study().data.scenarios[1].additionalBenefits, /possible benefit/);
+  assert.equal(study().data.scenarios[1].additionalBenefits, "Possible reduced reliance on gas.");
+  assert.equal(study().data.scenarios[1].decisionRemarks, "");
   assert.equal(study().data.decisionReason, "Existing reason");
+  assert.equal(study().data.decisionQuestions, "Existing questions");
+});
+
+test("benefit drafts retry fabricated savings figures and retain recorded years and ordinary numbered bullets", async () => {
+  editStudy(data => { data.scenarios[0].measures = "Install panels after the roof renewal in 2028."; });
+  let calls = 0;
+  const preview = await proposeFeasibilityChanges(model, messages("give me benefits for both ideas"), "feasibility-5", signal(), { fetcher: async (_url, init) => {
+    const task = JSON.parse(JSON.parse(init.body).messages[1].content);
+    if (++calls === 2) assert.match(task.correction, /invented percentages/);
+    return draftResponse({
+      "scenario-1": { additionalBenefits: "1. Generate electricity after the planned roof renewal in 2028.\n2. Potentially reduce CO2 emissions." },
+      "scenario-2": { additionalBenefits: calls === 1 ? "Reduce gas consumption by up to 30%." : "Potentially reduce reliance on gas, subject to the compatibility check." },
+    });
+  } });
+  assert.equal(calls, 2); assert.equal(preview.changes.length, 2);
+  assert.doesNotMatch(preview.changes.map(row => row.after).join(" "), /30%/);
+  assert.match(preview.changes[0].after, /2028/);
+});
+
+test("matching saved benefit text does not create an empty review or repeat another field request", async () => {
+  editStudy(data => { for (const row of data.scenarios) row.additionalBenefits = "Existing benefit"; });
+  await assert.rejects(() => proposeFeasibilityChanges(model, messages("add benefits for both scenarios"), "feasibility-5", signal(), { fetcher: async () => draftResponse({
+    "scenario-1": { additionalBenefits: "Existing benefit" }, "scenario-2": { additionalBenefits: "Existing benefit" },
+  }) }), /already matches the saved fields/);
 });

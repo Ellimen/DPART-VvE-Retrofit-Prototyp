@@ -1,7 +1,7 @@
 import { decisionDraftInstructions } from "./decision-text.ts";
 import { ValidationError } from "./assessment-model.ts";
 import type { RenovationScenario } from "./feasibility-model.ts";
-import { technicalDraftTargets } from "./technical-drafts.ts";
+import { technicalDraftTargets, scenarioLabels } from "./technical-drafts.ts";
 
 export type DecisionDraftField = "decisionReason" | "decisionQuestions";
 export type ScenarioDecisionDraftField = "additionalBenefits" | "decisionRemarks";
@@ -21,7 +21,7 @@ export function decisionDraftFields(text: string): DecisionDraftField[] {
 export function scenarioDecisionDraftFields(text: string): ScenarioDecisionDraftField[] {
   const request = text.split(decisionDraftInstructions)[0].trim();
   if (/^(?:please\s+)?(?:explain|why|how|what|where|when|warum|wieso|wie|was|wo)\b/i.test(request)) return [];
-  if (!/\b(?:draft|write|prepare|formulate|compose|fill|give|list|suggest|erstell\w*|entwirf|formulier\w*|schreib\w*|gib|nenne|zeig\w*|opstell\w*|geef|vul)\b/i.test(request)) return [];
+  if (!/\b(?:draft|write|prepare|formulate|compose|fill|give|list|suggest|add|include|provide|populate|put|insert|erstell\w*|entwirf|formulier\w*|schreib\w*|gib|nenne|zeig\w*|opstell\w*|geef|vul)\b/i.test(request)) return [];
   const fields: ScenarioDecisionDraftField[] = [];
   if (/\b(?:benefits?|advantages?|arguments?|vorteile\w*|argumente\w*|voordelen\w*)\b|additionalBenefits/i.test(request)) fields.push("additionalBenefits");
   if (/\b(?:remarks?|anmerk\w*|bemerk\w*|opmerking\w*)\b|decisionRemarks/i.test(request)) fields.push("decisionRemarks");
@@ -30,9 +30,17 @@ export function scenarioDecisionDraftFields(text: string): ScenarioDecisionDraft
 
 export function scenarioDecisionDraftTargets(text: string, scenarios: RenovationScenario[], selectedIds: string[]) {
   const request = text.split(decisionDraftInstructions)[0].trim();
-  const named = /\b(?:S\s*\d{1,2}|Idea\s+\d{1,2}|Scenario\s+\d{1,2})(?!\d|\.\d)\b/i.test(request)
+  const named = scenarioLabels(request).length > 0
     || scenarios.some(row => row.title && request.toLowerCase().includes(row.title.toLowerCase()));
   if (named) return technicalDraftTargets(request, scenarios);
+  const ordinalNames = ["first|1st|erste[nrs]?|eerste", "second|2nd|zweite[nrs]?|tweede", "third|3rd|dritte[nrs]?|derde", "fourth|4th|vierte[nrs]?|vierde", "fifth|5th|fünfte[nrs]?|fuenfte[nrs]?|vijfde"];
+  const ordinalWord = "(?:" + ordinalNames.join("|") + ")";
+  const ordinalList = request.match(new RegExp("\\b(?:for|für|fuer|voor)\\s+(?:(?:the|die|das|den|de|het)\\s+)?(" + ordinalWord + "(?:\\s*(?:,|and|und|en|&)\\s*(?:the\\s+)?" + ordinalWord + ")*)\\s+(?:scenarios?|szenario|szenarien|ideas?|ideen?|options?)\\b", "i"));
+  if (ordinalList) {
+    const matches = [...ordinalList[1].matchAll(new RegExp(ordinalWord, "gi"))].map(match => ordinalNames.findIndex(names => new RegExp("^(?:" + names + ")$", "i").test(match[0])));
+    if (matches.some(index => !scenarios[index])) throw new ValidationError("That scenario position does not exist. Use the full saved scenario name.");
+    return [...new Set(matches)].map(index => scenarios[index]);
+  }
   const selected = scenarios.filter(row => selectedIds.includes(row.id));
   const both = /\b(?:both|beide\w*|beiden|allebei)\b/i.test(request);
   let targets = /\b(?:all|alle|allen)\b/i.test(request) ? scenarios : selected.length ? selected : scenarios;
@@ -45,10 +53,15 @@ export function scenarioDecisionDraftTargets(text: string, scenarios: Renovation
 }
 
 export function decisionDraftInstruction(fields: DecisionDraftField[], scenarioFields: ScenarioDecisionDraftField[] = [], targets: RenovationScenario[] = []) {
+  if (scenarioFields.length) return "This is an explicit decision-text draft request. Return requested=true. Fill the fixed drafts object for every supplied scenario alias (" + targets.map(row => row.title).join("; ") + "). "
+    + "For each scenario write the requested " + scenarioFields.join(" and ") + " text exactly once in its named property. Combine all benefits for that scenario in one coherent text, using short bullets if useful. "
+    + (fields.length ? "Also fill only the requested study properties: " + fields.join(" and ") + ". " : "")
+    + "Use the exact object keys in the output schema. Do not return an operations array, invent IDs or repeat earlier reason/questions requests. "
+    + "Write qualitative, possible benefits grounded in the saved measures and findings for that scenario, and keep unresolved checks as qualifications. Do not invent savings percentages, guarantees, verified suitability, specifications or other figures. Any figure must already be recorded for that same scenario. "
+    + "Do not invent maintenance-cost claims or infer compatibility from missing information. Do not present unrelated building advice or work outside this scenario as a benefit. Describe potential energy, cost and carbon effects with the recorded qualifications. Preserve the selected scenarios, their measures and estimates. The values must be ready to insert directly into the form for the owners. Keep source markers and application field names out of the prose. Supporting references may go in the separate evidence metadata.";
   return "This is an explicit decision-text draft request. Return requested=true and concrete changes ONLY for "
     + [fields.length ? "setStudy " + fields.join(" and ") : "", scenarioFields.length ? "setScenario " + scenarioFields.join(" and ") : ""].filter(Boolean).join("; ")
     + ". Include every requested field and no other fields. Preserve the selected scenarios, their measures and estimates. "
-    + (scenarioFields.length ? "For every requested scenario (" + targets.map(row => row.title).join("; ") + "), return exactly ONE setScenario operation per requested field. Combine the benefits for each scenario into one coherent field value, using short bullets if useful. Never output a separate operation for each individual benefit. Use only its supplied scenario ID. Base the text on the saved measures and findings for that scenario; distinguish possible benefits from confirmed outcomes. Do not invent savings, guarantees, specifications or verified suitability. " : "")
     + (fields.includes("decisionReason") ? "Write a concise reason for the already selected scenarios using their recorded measures, comparisons and uncertainties. " : "")
     + (fields.includes("decisionQuestions") ? "Write a numbered list of stand-alone questions that the owners can use at their meeting. Base them on the proposed scenarios and actual open checks; do not write a rationale instead. " : "")
     + "The field values must be ready to insert directly into the form; no field names or JSON inside the text. Keep supporting references in separate evidence metadata.";
