@@ -62,11 +62,11 @@
 
 /* Phase colours also identify tasks when moving between renovation stages. */
 [data-phase="1"] { --phase-solid:#245a96; --phase-soft:#dceafe; --phase-line:#91b5e3; }
-[data-phase="2"] { --phase-solid:#ead447; --phase-on-solid:#2e2e0c; --phase-soft:#fff9ce; --phase-line:#c1ae35; }
+[data-phase="2"] { --phase-solid:#146451; --phase-soft:#dcefe4; --phase-line:#88c2a8; }
 [data-phase="3"] { --phase-solid:#89530d; --phase-soft:#ffebc6; --phase-line:#d8aa55; }
 [data-phase="4"] { --phase-solid:#70469a; --phase-soft:#ebdfff; --phase-line:#bca2dc; }
 :root[data-theme="dark"] [data-phase="1"] { --phase-soft:#263e5a; --phase-line:#577da8; }
-:root[data-theme="dark"] [data-phase="2"] { --phase-soft:#3a381d; --phase-line:#95882f; }
+:root[data-theme="dark"] [data-phase="2"] { --phase-soft:#20483a; --phase-line:#4e9478; }
 :root[data-theme="dark"] [data-phase="3"] { --phase-soft:#4d3920; --phase-line:#a77c40; }
 :root[data-theme="dark"] [data-phase="4"] { --phase-soft:#423055; --phase-line:#8d6cae; }
 
@@ -270,12 +270,24 @@ a[href]:not(.primary,.secondary,.brand) { text-underline-offset:3px; }
 :is(.optional-fields,.building-group,.record-entry,.feasibility-scenario,.summary-component,.mjop-import,.technical-record-group,.technical-component-record,.component-picker-disclosure,.scenario-maintenance-costs) > summary:hover {
   background:var(--green); box-shadow:inset 0 0 0 1px var(--accent);
 }
-/* Task chat follows its phase, including buttons, file cards and message bubbles.
-   Completion and destructive-action colours retain their status meaning. */
-.phase-view .task-assistant {
-  --message-bg:color-mix(in srgb,var(--phase-soft) 55%,var(--paper)); --question-bg:var(--phase-soft);
-  border-color:var(--phase-line); border-top:4px solid var(--phase-solid);
-  background:linear-gradient(115deg,var(--phase-soft),var(--paper) 85%);
+/* Capture the workspace palette at the root so guidance stays independent
+   of the phase around it, matching the neutral guidance on main. */
+:root {
+  --assistant-accent:var(--accent); --assistant-line:var(--line);
+  --assistant-control-line:var(--control-line,#a6bcb5);
+  --assistant-selection:var(--green); --assistant-hover:var(--surface-hover,#eef6f0);
+  --assistant-primary-bg:var(--primary-bg,var(--accent)); --assistant-primary-hover:var(--primary-hover,#104d40);
+  --assistant-message-bg:var(--message-bg,#edf4ef); --assistant-question-bg:var(--question-bg,#dceddf);
+}
+.task-assistant {
+  --accent:var(--assistant-accent); --line:var(--assistant-line);
+  --control-line:var(--assistant-control-line); --green:var(--assistant-selection);
+  --surface-hover:var(--assistant-hover); --primary-bg:var(--assistant-primary-bg); --primary-hover:var(--assistant-primary-hover);
+  --message-bg:var(--assistant-message-bg); --question-bg:var(--assistant-question-bg);
+  --phase:var(--assistant-accent); --phase-solid:var(--assistant-primary-bg); --phase-on-solid:#fff;
+  --phase-soft:var(--assistant-selection); --phase-line:var(--assistant-control-line);
+  border:1px solid var(--control-line,#a6bcb5);
+  background:linear-gradient(115deg,var(--surface-soft,#edf6f1),var(--paper,#fff) 85%);
 }
 .task-assistant button.assistant-disclosure { display:inline-flex; align-items:center; justify-content:center; gap:8px; align-self:center; margin:0 0 0 auto; padding:9px 12px; font-size:.875rem; font-weight:650; border:1px solid var(--control-line,#b3c9c1); border-radius:8px; background:var(--paper); }
 .task-assistant button.assistant-disclosure:hover { background:var(--green); border-color:var(--accent); }

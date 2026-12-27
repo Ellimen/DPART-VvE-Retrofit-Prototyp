@@ -132,16 +132,16 @@ test("the chat receives a complete current scenario catalogue despite stale chat
   assert.equal(result.status, 200); await result.text(); assert.equal(calls, 1);
 });
 
-test("phase two uses a yellow palette while completed to-dos retain semantic green styles", () => {
+test("phase two restores the original green palette while completed to-dos retain semantic green styles", () => {
   const workspace = readFileSync("app/project-workspace.css", "utf8"), feedback = readFileSync("app/workflow-improvements.css", "utf8");
   const light = readFileSync("app/globals.css", "utf8"), dark = readFileSync("app/theme.css", "utf8");
-  assert.match(workspace, /\[data-phase="2"\] \{ --phase-solid:#ead447/);
+  assert.match(workspace, /\[data-phase="2"\] \{ --phase-solid:#146451/);
   assert.match(feedback, /data-complete="true".*positive-line/);
   function luminance(hex) { const rgb = hex.match(/\w\w/g).map(x => parseInt(x, 16) / 255).map(x => x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4); return rgb[0] * .2126 + rgb[1] * .7152 + rgb[2] * .0722; }
-  const solid = workspace.match(/\[data-phase="2"\] \{ --phase-solid:#([\da-f]{6}); --phase-on-solid:#([\da-f]{6})/);
+  const solid = workspace.match(/\[data-phase="2"\] \{ --phase-solid:#([\da-f]{6})/);
   assert.ok(solid);
-  const header = luminance(solid[1]), text = luminance(solid[2]);
-  assert.ok((Math.max(header, text) + .05) / (Math.min(header, text) + .05) >= 4.5, "dark phase labels on yellow keep readable contrast");
+  const header = luminance(solid[1]), text = luminance("ffffff");
+  assert.ok((Math.max(header, text) + .05) / (Math.min(header, text) + .05) >= 4.5, "white phase labels on green keep readable contrast");
   for (const [css, label] of [[light, "light"], [dark, "dark"]]) {
     const colours = css.match(/\[data-phase="2"\] \{ --phase:#([\da-f]{6}); --phase-soft:#([\da-f]{6})/);
     assert.ok(colours);
