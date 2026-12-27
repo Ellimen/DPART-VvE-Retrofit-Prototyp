@@ -169,8 +169,8 @@
 .workflow-info-popover p { margin:6px 0 0; color:var(--ink); }
 
 /* Stronger phase identification throughout the workflow. */
-.phase-head,.phase.active .phase-head { background:var(--phase-solid); border-top-color:var(--phase-solid); color:var(--phase-on-solid,#fff); }
-.phase-head p,.phase.active .phase-head p,.phase-head h2 { color:var(--phase-on-solid,#fff); }
+.phase-head,.phase.active .phase-head { background:var(--phase-solid); border-top-color:var(--phase-solid); color:white; }
+.phase-head p,.phase.active .phase-head p,.phase-head h2 { color:white; }
 /* Every workflow task has the same card and description alignment. Navigation
    links and the study disclosure are part of the title, not a second card. */
 :root { --workflow-current:#bd322b; --workflow-current-text:#a12620; }
