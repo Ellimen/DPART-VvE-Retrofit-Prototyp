@@ -44,7 +44,7 @@
   --backdrop:#03090dc9;
 }
 :root[data-theme="dark"] [data-phase="1"] { --phase:#9dc8ff; --phase-soft:#203348; --phase-line:#45617d; }
-:root[data-theme="dark"] [data-phase="2"] { --phase:#f0afd0; --phase-soft:#482d3e; --phase-line:#a86e8a; }
+:root[data-theme="dark"] [data-phase="2"] { --phase:#f3de63; --phase-soft:#3a381d; --phase-line:#95882f; }
 :root[data-theme="dark"] [data-phase="3"] { --phase:#f4cf90; --phase-soft:#3e3321; --phase-line:#806640; }
 :root[data-theme="dark"] [data-phase="4"] { --phase:#d6b7ff; --phase-soft:#322840; --phase-line:#6a5485; }
 :root[data-theme="dark"] .rating-tone-green { --rating-foreground:#9ce5ad; --rating-background:#1e3e2d; --rating-border:#497958; }

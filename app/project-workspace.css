@@ -51,23 +51,24 @@
   .projects-grid .dashboard-project:only-child .project-facts { border:0; align-content:center; }
 }
 
-/* Phase colours also identify tasks when moving between renovation stages. */
-[data-phase="1"] { --phase-solid:#245a96; --phase-soft:#dceafe; --phase-line:#91b5e3; }
-[data-phase="2"] { --phase-solid:#963565; --phase-soft:#f9e3ed; --phase-line:#d89eb8; }
-[data-phase="3"] { --phase-solid:#89530d; --phase-soft:#ffebc6; --phase-line:#d8aa55; }
-[data-phase="4"] { --phase-solid:#70469a; --phase-soft:#ebdfff; --phase-line:#bca2dc; }
-:root[data-theme="dark"] [data-phase="1"] { --phase-soft:#263e5a; --phase-line:#577da8; }
-:root[data-theme="dark"] [data-phase="2"] { --phase-soft:#482d3e; --phase-line:#a86e8a; }
-:root[data-theme="dark"] [data-phase="3"] { --phase-soft:#4d3920; --phase-line:#a77c40; }
-:root[data-theme="dark"] [data-phase="4"] { --phase-soft:#423055; --phase-line:#8d6cae; }
-
 /* Interactions follow their enclosing phase throughout forms, navigation and chat.
    Semantic save, completion and danger tokens remain independent. */
 [data-phase] {
+  --phase-on-solid:#fff;
   --accent:var(--phase); --green:var(--phase-soft); --line:var(--phase-line);
   --control-line:var(--phase-line); --surface-hover:var(--phase-soft);
   --primary-bg:var(--phase-solid); --primary-hover:color-mix(in srgb,var(--phase-solid) 88%,black);
 }
+
+/* Phase colours also identify tasks when moving between renovation stages. */
+[data-phase="1"] { --phase-solid:#245a96; --phase-soft:#dceafe; --phase-line:#91b5e3; }
+[data-phase="2"] { --phase-solid:#ead447; --phase-on-solid:#2e2e0c; --phase-soft:#fff9ce; --phase-line:#c1ae35; }
+[data-phase="3"] { --phase-solid:#89530d; --phase-soft:#ffebc6; --phase-line:#d8aa55; }
+[data-phase="4"] { --phase-solid:#70469a; --phase-soft:#ebdfff; --phase-line:#bca2dc; }
+:root[data-theme="dark"] [data-phase="1"] { --phase-soft:#263e5a; --phase-line:#577da8; }
+:root[data-theme="dark"] [data-phase="2"] { --phase-soft:#3a381d; --phase-line:#95882f; }
+:root[data-theme="dark"] [data-phase="3"] { --phase-soft:#4d3920; --phase-line:#a77c40; }
+:root[data-theme="dark"] [data-phase="4"] { --phase-soft:#423055; --phase-line:#8d6cae; }
 
 /* Navigation and form actions remain visible, including on long task pages. */
 :root:has(.task-footer) { scroll-padding-bottom:calc(var(--task-footer-height,180px) + 16px); }
@@ -114,7 +115,7 @@
   border:1px solid var(--phase-line); border-left:4px solid var(--phase-solid); background:var(--phase-soft); color:var(--phase); text-decoration:none;
 }
 .task-timeline li[data-status="current"] > :is(a,.timeline-current) {
-  border-color:var(--phase-solid); background:var(--phase-solid); color:white;
+  border-color:var(--phase-solid); background:var(--phase-solid); color:var(--phase-on-solid,#fff);
   box-shadow:0 2px 6px #102e2826;
 }
 .task-timeline li[data-status="next-open"] > a {
@@ -156,7 +157,7 @@
   color:var(--phase,var(--accent)); background:var(--paper); font-size:.92rem; font-weight:800;
   line-height:1; font-family:inherit; flex:none;
 }
-.workflow-info-button:hover,.workflow-info-button[aria-expanded="true"] { color:white; border-color:var(--phase-solid,var(--primary-bg)); background:var(--phase-solid,var(--primary-bg)); }
+.workflow-info-button:hover,.workflow-info-button[aria-expanded="true"] { color:var(--phase-on-solid,#fff); border-color:var(--phase-solid,var(--primary-bg)); background:var(--phase-solid,var(--primary-bg)); }
 .workflow-info-popover {
   position:fixed; left:12px; top:12px; visibility:hidden; z-index:60;
   width:min(340px,calc(100vw - 24px)); max-height:calc(100dvh - 24px); overflow:auto;
@@ -168,8 +169,8 @@
 .workflow-info-popover p { margin:6px 0 0; color:var(--ink); }
 
 /* Stronger phase identification throughout the workflow. */
-.phase-head,.phase.active .phase-head { background:var(--phase-solid); border-top-color:var(--phase-solid); color:white; }
-.phase-head p,.phase.active .phase-head p,.phase-head h2 { color:white; }
+.phase-head,.phase.active .phase-head { background:var(--phase-solid); border-top-color:var(--phase-solid); color:var(--phase-on-solid,#fff); }
+.phase-head p,.phase.active .phase-head p,.phase-head h2 { color:var(--phase-on-solid,#fff); }
 /* Every workflow task has the same card and description alignment. Navigation
    links and the study disclosure are part of the title, not a second card. */
 :root { --workflow-current:#bd322b; --workflow-current-text:#a12620; }
@@ -228,7 +229,7 @@
 }
 .feasibility-stage-card.is-current { border-color:var(--phase-line); box-shadow:inset 4px 0 var(--phase-solid); }
 .feasibility-stage-card .feasibility-stage-id { color:var(--phase); background:var(--phase-soft); }
-.feasibility-stage-card.is-current .feasibility-stage-id { color:white; background:var(--phase-solid); }
+.feasibility-stage-card.is-current .feasibility-stage-id { color:var(--phase-on-solid,#fff); background:var(--phase-solid); }
 .task-footer-links .task-back:hover { color:var(--accent); background:var(--green); }
 
 /* Disabled actions use a consistent neutral, dashed treatment in both themes.
