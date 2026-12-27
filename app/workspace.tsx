@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { VveChat } from "./chat";
 import { TaskAssistant, type StepQuestion } from "./task-assistant";
+import { stepQuestionForScope, consumeStepQuestion } from "../lib/step-prompts";
 import { draftTaskSummary } from "../lib/task-context";
 import { Feasibility } from "./feasibility";
 import { BuildingAssessment } from "./assessment";
@@ -194,7 +195,7 @@ function WorkspaceContent() {
   }, []);
 
   useEffect(() => { if (!tourOpen && view !== "chat") setLastTask(view); }, [view, tourOpen]);
-  useEffect(() => { setStepChatOpen(false); setStepQuestion(null); setChatBusy(false); }, [view]);
+  useEffect(() => { setStepChatOpen(false); setStepQuestion(current => stepQuestionForScope(current, { projectId: project.id, view })); setChatBusy(false); }, [view, project.id]);
 
   useEffect(() => {
     if (!loaded) return;
@@ -260,8 +261,9 @@ function WorkspaceContent() {
   }
   const hasTaskAssistant = view === "workflow" || view === "feasibility" || view === "assessment" || feasibilitySteps.some(step => step.view === view);
   function openStepChat() { setStepChatOpen(true); revealChat("step-chat"); }
-  function askQuestion(text: string) { setStepQuestion({ id: crypto.randomUUID(), text }); openStepChat(); }
-  const stepChat = <VveChat key={"step-chat-" + view} mode="step" inline expanded={stepChatOpen} onExpand={openStepChat} hidden={false} view={view} detail={state.detail} focus={chatFocus} unsaved={dirty || Boolean(feasibility?.dirty)} questionRequest={stepQuestion} reviewConfirmation={view === "feasibility-1" && feasibility?.draft ? { checked: feasibility.draft.reviewed, dirty: feasibility.dirty } : undefined} currentTodo={currentTodo} draftSummary={dirty ? draftTaskSummary(draft) : feasibility?.dirty && feasibility.draft ? JSON.stringify({ feasibility: feasibilityContext(feasibility.draft), unsaved: true }) : ""} onBusyChange={setChatBusy} />;
+  function askQuestion(text: string) { setStepQuestion({ id: crypto.randomUUID(), text, projectId: project.id, view }); openStepChat(); }
+  const handleStepQuestion = useCallback((id: string) => setStepQuestion(current => consumeStepQuestion(current, id)), []);
+  const stepChat = <VveChat key={"step-chat-" + project.id + ":" + view} mode="step" inline expanded={stepChatOpen} onExpand={openStepChat} hidden={false} view={view} detail={state.detail} focus={chatFocus} unsaved={dirty || Boolean(feasibility?.dirty)} questionRequest={stepQuestionForScope(stepQuestion, { projectId: project.id, view })} onQuestionHandled={handleStepQuestion} reviewConfirmation={view === "feasibility-1" && feasibility?.draft ? { checked: feasibility.draft.reviewed, dirty: feasibility.dirty } : undefined} currentTodo={currentTodo} draftSummary={dirty ? draftTaskSummary(draft) : feasibility?.dirty && feasibility.draft ? JSON.stringify({ feasibility: feasibilityContext(feasibility.draft), unsaved: true }) : ""} onBusyChange={setChatBusy} />;
   const renderAssistant = (children?: ReactNode) => <TaskAssistant key={"guidance-" + view} view={view} state={state} paused={chatBusy || tourOpen || welcomeOpen} onTodo={updateTodo} onAsk={askQuestion} conversation={stepChat} expanded={stepChatOpen} onToggleConversation={() => setStepChatOpen(current => !current)}>{children}</TaskAssistant>;
   const assistant = hasTaskAssistant ? renderAssistant() : undefined;
 

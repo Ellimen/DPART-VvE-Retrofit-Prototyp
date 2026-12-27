@@ -1,6 +1,6 @@
 "use client";
 
-import { isReadOnlyStepQuestion } from "../lib/step-prompts";
+import { isReadOnlyStepQuestion, stepQuestionForScope, type StepQuestion } from "../lib/step-prompts";
 import { scenarioDocumentHelp } from "../lib/scenario-documents";
 import { useProject } from "./project-context";
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
@@ -13,7 +13,6 @@ import { ChatMarkdown, UserMessage } from "./chat-markdown";
 import { ChatMemory } from "./chat-memory";
 import { ChatChanges } from "./chat-changes";
 import { ChatAttachments } from "./chat-attachments";
-import type { StepQuestion } from "./task-assistant";
 import { focusAfterRender } from "./project-ui";
 import { demoResetStartEvent, isDemoResetReload } from "../lib/demo-browser";
 import { Icon } from "./icons";
@@ -21,13 +20,13 @@ import { Icon } from "./icons";
 type Configuration = { configured: boolean; model: string; message?: string; webConfigured?: boolean };
 const prompts = ["What do you know about our building?", "Explain my current step.", "Which information is still missing?"];
 
-export function VveChat({ hidden, view = "chat", detail = "compact", floating = false, focus = "", unsaved = false, onClose, questionRequest, currentTodo = "", draftSummary = "", reviewConfirmation, onBusyChange, inline = false, expanded = true, onExpand, mode = "workspace", showSuggestions = true }: {
+export function VveChat({ hidden, view = "chat", detail = "compact", floating = false, focus = "", unsaved = false, onClose, questionRequest, onQuestionHandled, currentTodo = "", draftSummary = "", reviewConfirmation, onBusyChange, inline = false, expanded = true, onExpand, mode = "workspace", showSuggestions = true }: {
     mode?: "workspace" | "step";
     showSuggestions?: boolean;
     inline?: boolean; expanded?: boolean; onExpand?: () => void;
     hidden: boolean; view?: string; detail?: "compact" | "detailed"; floating?: boolean;
     focus?: string; unsaved?: boolean; onClose?: () => void;
-    questionRequest?: StepQuestion | null; currentTodo?: string; draftSummary?: string; reviewConfirmation?: { checked: boolean; dirty: boolean }; onBusyChange?: (busy: boolean) => void;
+    questionRequest?: StepQuestion | null; onQuestionHandled?: (id: string) => void; currentTodo?: string; draftSummary?: string; reviewConfirmation?: { checked: boolean; dirty: boolean }; onBusyChange?: (busy: boolean) => void;
   }) {
   const project = useProject();
   const storageKey = project.key(mode === "step" ? stepChatStorageKey(view) : chatStorageKey);
@@ -95,13 +94,15 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
   useEffect(() => { if (!hidden && !configuration) void checkConfiguration(); }, [hidden, configuration]);
   useEffect(() => { onBusyChange?.(busy || reading); }, [busy, reading, onBusyChange]);
   useEffect(() => {
-    if (!questionRequest || handledQuestion.current === questionRequest.id) return;
-    if (receivedQuestion.current !== questionRequest.id) { receivedQuestion.current = questionRequest.id; setDraftText(questionRequest.text); }
-    if (!hidden && loaded && configuration?.configured && !busy && !reading && (mode !== "step" || currentTodo)) {
-      handledQuestion.current = questionRequest.id;
-      void sendQuestion(questionRequest.text);
+    const question = mode === "step" ? stepQuestionForScope(questionRequest, { projectId: project.id, view }) : null;
+    if (!question || handledQuestion.current === question.id) return;
+    if (receivedQuestion.current !== question.id) { receivedQuestion.current = question.id; setDraftText(question.text); }
+    if (!hidden && loaded && configuration?.configured && !busy && !reading && !pending.current && !fileRead.current && currentTodo) {
+      handledQuestion.current = question.id;
+      onQuestionHandled?.(question.id);
+      void sendQuestion(question.text);
     }
-  }, [questionRequest, hidden, loaded, configuration?.configured, busy, reading, currentTodo, mode]);
+  }, [questionRequest, hidden, loaded, configuration?.configured, busy, reading, currentTodo, mode, project.id, view, onQuestionHandled]);
 
   useEffect(() => {
     const documentHelp = scenarioDocumentHelp(view);

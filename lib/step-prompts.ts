@@ -1,5 +1,18 @@
 import type { StepId } from "../app/prototype.ts";
 
+export type StepQuestion = { id: string; text: string; projectId: string; view: string };
+
+/** Filter before rendering so navigation cannot replay a question in the next chat. */
+export function stepQuestionForScope(question: StepQuestion | null | undefined, scope: { projectId: string; view: string }): StepQuestion | null {
+  if (!question || question.projectId !== scope.projectId || question.view !== scope.view) return null;
+  return question;
+}
+
+/** A late acknowledgement must never clear a newer question. */
+export function consumeStepQuestion(question: StepQuestion | null, handledId: string): StepQuestion | null {
+  return question?.id === handledId ? null : question;
+}
+
 export type StepPrompt = { label: string; prompt: string; prepareChanges?: boolean; workflowHelp?: "next" | "progress" | "steps" };
 const scenarioPrompt: StepPrompt = { label: "Suggest renovation scenarios", prepareChanges: true, prompt: "Draft one or more renovation scenarios based on my saved building, components, maintenance and energy information from 1.3. Preserve existing scenarios, leave unsupported figures unknown, and prepare the proposed additions for review." };
 const nextStepPrompt: StepPrompt = { label: "Explain my next step", workflowHelp: "next", prompt: "Explain my next unfinished project step using my actual saved progress. Give its step number, purpose and what I need to do there. If 1.3 is incomplete, start there; otherwise follow the first unfinished 2.1 substep. When all five are complete, explain how to prepare for the owners vote on a scenario without assuming a vote has taken place. Keep this overview focused on navigation and preparation; leave drafting scenarios, technical findings, estimates and decision text to their respective substeps." };

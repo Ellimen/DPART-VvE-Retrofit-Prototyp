@@ -18,7 +18,7 @@ import { MjopIntakeCard } from "./mjop-intake";
 import { scenarioDocumentStartTodo, scenarioDocumentHelp, openScenarioDocumentUpload } from "../lib/scenario-documents";
 import { mjopQuestion, mjopUploadTodo, mjopIntakePhase, openMjopUpload, mjopImportAppliedEvent } from "../lib/mjop-intake";
 
-export type StepQuestion = { id: string; text: string };
+export type { StepQuestion } from "../lib/step-prompts";
 export function TaskAssistantCard({ todo, busy, error, complete = false, stepId, disabled, onRefresh, children, conversation, settled = false, expanded = false, onToggleConversation, todoContent, target, onOpen, next, reviewQuestions = false, documentUpload }: {
   todo: string; busy: boolean; error: string; complete?: boolean; stepId?: string; disabled: boolean; settled?: boolean;
   onRefresh: () => void; todoContent?: ReactNode; reviewQuestions?: boolean; children?: ReactNode; conversation?: ReactNode; documentUpload?: { view: string; initial: boolean };
