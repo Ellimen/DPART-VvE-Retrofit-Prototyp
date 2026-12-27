@@ -1,6 +1,7 @@
 import * as z from "zod";
 import { scenarioDocumentStartTodo } from "./scenario-documents.ts";
 import { matchingEstimateSources } from "./estimate-notice.ts";
+import { earlierTechnicalSources } from "./technical-provenance.ts";
 import { feasibilityTextIssues } from "./text-quality.ts";
 import type { Assessment } from "./assessment-model.ts";
 import { feasibilitySteps, type StepId } from "../app/prototype.ts";
@@ -109,6 +110,13 @@ export function feasibilityTaskStatus(data: FeasibilityData, step: StepId, asses
   const index = feasibilitySteps.findIndex(item => item.id === step);
   const previous = feasibilitySteps.slice(0, index).find(item => !state.completed.includes(item.id));
   if (previous) return `Complete ${previous.id} first, then choose Complete ${step} in the bottom bar.`;
+  if (step === "2.1.3") {
+    const carriedForward = data.scenarios.some(row => earlierTechnicalSources(row).length > 0);
+    return (carriedForward
+      ? "Some technical information was carried forward from an earlier step into these checks. "
+      : "The technical information is already saved. ")
+      + "Review the technical status, findings, sources and open checks for each scenario. Correct and save anything that needs changing, then choose Complete 2.1.3 in the bottom bar.";
+  }
   if (step === "2.1.4") {
     const carriedForward = data.scenarios.some(row => row.technicalStatus !== "Not feasible" && matchingEstimateSources(row).some(entry => typeof entry.value === "number" && entry.acceptedInStep && ["2.1.1", "2.1.2", "2.1.3"].includes(entry.acceptedInStep)));
     return (carriedForward

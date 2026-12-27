@@ -2,6 +2,7 @@ import type { Assessment } from "./assessment-model";
 import { assessmentReadiness } from "./assessment-readiness.ts";
 import { scenarioSelectionIds, type FeasibilityData } from "./feasibility-model.ts";
 import { feasibilityTextIssues } from "./text-quality.ts";
+import { earlierTechnicalSources } from "./technical-provenance.ts";
 import type { StepId } from "../app/prototype.ts";
 
 export type TaskTarget = { label: string; assessment?: ReturnType<typeof assessmentReadiness>[number]["target"]; scenarioId?: string; field?: string; id?: string; decision?: "choice" | "remarks" | "brief" };
@@ -21,7 +22,11 @@ export function taskTarget(view: string, building: Assessment | null, data?: Fea
   }
   if (view === "feasibility-3") {
     const row = data.scenarios.find(row => row.technicalStatus === "Not checked" || !row.technicalFinding.trim() || row.technicalStatus === "Needs specialist" && !row.specialistCheck.trim());
-    if (!row) return quality;
+    if (!row) {
+      if (quality) return quality;
+      const review = data.scenarios.find(row => earlierTechnicalSources(row).length > 0) ?? data.scenarios[0];
+      return review ? { label: "Review " + (review.title || "scenario") + " → Technical checks", scenarioId: review.id, field: "Technical finding" } : null;
+    }
     const field = row.technicalStatus === "Not checked" ? "Technical status" : !row.technicalFinding.trim() ? "Technical finding" : "Specialist check or open technical question";
     return { label: "Open " + (row.title || "scenario") + " → " + field, scenarioId: row.id, field };
   }

@@ -156,3 +156,81 @@ test("existing projects acquire technical provenance without changing saved scen
   try { raw.exec("ALTER TABLE feasibility_scenarios DROP COLUMN technical_provenance"); } finally { raw.close(); }
   assert.deepEqual(study(), before);
 });
+
+function technicalReviewScenario(id, imported = false) {
+  const technicalFinding = "The roof build-up and loading need further investigation.";
+  return {
+    ...newScenario(id), title: id === "imported" ? "Imported solar scenario" : "Recorded roof scenario",
+    measures: "Check roof suitability for insulation and solar panels.", componentIds: ["roof"],
+    technicalStatus: "Needs specialist", technicalFinding,
+    specialistCheck: "A structural engineer should verify roof capacity before design.",
+    technicalProvenance: imported ? [{ field: "technicalFinding", value: technicalFinding, source: "Scenario options.pdf", quote: "Verify roof capacity before design.", origin: "document", acceptedInStep: "2.1.2" }] : [],
+  };
+}
+
+test("ready technical guidance explains carried-forward values and opens that scenario without bypassing missing or unsaved work", async () => {
+  const { emptyFeasibility, feasibilityTaskStatus } = await import("../lib/feasibility-model.ts");
+  const { taskTarget } = await import("../lib/task-target.ts");
+  const { earlierTechnicalSources } = await import("../lib/technical-provenance.ts");
+  const data = { ...emptyFeasibility(), reviewed: true, scenarios: [technicalReviewScenario("manual"), technicalReviewScenario("imported", true)] };
+  const state = { completed: ["2.1.1", "2.1.2"], dirty: false, assessmentComplete: true };
+  const before = JSON.stringify(data);
+  const todo = feasibilityTaskStatus(data, "2.1.3", undefined, state);
+  assert.match(todo, /technical information was carried forward from an earlier step/);
+  assert.match(todo, /Review the technical status, findings, sources and open checks for each scenario/);
+  assert.match(todo, /Correct and save.*Complete 2.1.3/);
+  const target = taskTarget("feasibility-3", null, data);
+  assert.equal(target.scenarioId, "imported");
+  assert.equal(target.field, "Technical finding");
+  assert.match(target.label, /^Review Imported solar scenario → Technical checks$/);
+  assert.match(feasibilityTaskStatus(data, "2.1.3", undefined, { ...state, dirty: true }), /^Save feasibility data/);
+  assert.match(feasibilityTaskStatus(data, "2.1.3", undefined, { ...state, buildingDirty: true }), /^Save or discard.*1.3/);
+  assert.match(feasibilityTaskStatus(data, "2.1.3", undefined, { ...state, completed: [...state.completed, "2.1.3"] }), /No to-dos open/);
+  const incomplete = { ...data, scenarios: [...data.scenarios, { ...newScenario("unfinished"), title: "Scenario still to check", measures: "Replace glazing." }] };
+  const missing = feasibilityTaskStatus(incomplete, "2.1.3", undefined, state);
+  assert.match(missing, /Record the technical status and finding for Scenario still to check/);
+  assert.doesNotMatch(missing, /choose Complete 2.1.3/);
+  assert.equal(taskTarget("feasibility-3", null, incomplete).scenarioId, "unfinished");
+  const stale = technicalReviewScenario("imported", true); stale.technicalFinding = "The finding was changed manually after the import.";
+  assert.equal(earlierTechnicalSources(stale).length, 0);
+  assert.doesNotMatch(feasibilityTaskStatus({ ...data, scenarios: [stale] }, "2.1.3", undefined, state), /carried forward/);
+  const currentStep = technicalReviewScenario("imported", true); currentStep.technicalProvenance[0].acceptedInStep = "2.1.3";
+  assert.equal(earlierTechnicalSources(currentStep).length, 0);
+  const fromScope = technicalReviewScenario("scope"); fromScope.technicalProvenance = [{ field: "technicalFinding", value: fromScope.technicalFinding, source: "Measures and scope", quote: "Check roof capacity.", origin: "scenario" }];
+  assert.equal(earlierTechnicalSources(fromScope).length, 1);
+  assert.equal(JSON.stringify(data), before, "guidance must not change any field or completion state");
+});
+
+test("saved technical imports show review guidance and a direct action in the real page and guidance API", async () => {
+  const { createTaskGuidance } = await import("../lib/task-guidance.ts");
+  const { resolve } = await import("node:path");
+  const db = openFeasibilityDatabase(); let before;
+  try {
+    const current = db.read(); current.data.reviewed = true;
+    current.data.scenarios = [technicalReviewScenario("manual"), technicalReviewScenario("imported", true)];
+    before = db.save(current.revision, current.buildingRevision, current.data);
+    before = db.complete(before.revision, "2.1.1", true);
+    before = db.complete(before.revision, "2.1.2", true);
+  } finally { db.close(); }
+  const handler = createTaskGuidance({ fetcher: async () => { throw Error("The saved review instruction must not require a model"); } });
+  const result = await handler(new Request("http://localhost/api/guidance", { method: "POST", body: JSON.stringify({ view: "feasibility-3", detail: "compact", completed: before.completed, dirty: false }) }));
+  assert.equal(result.status, 200);
+  assert.match((await result.json()).todo, /carried forward from an earlier step.*Review.*Complete 2.1.3/);
+  const building = openAssessmentDatabase(); let record; try { record = building.read(); } finally { building.close(); }
+  const modules = uiModules({
+    [resolve("app/assessment-state.tsx")]: "const record=" + JSON.stringify(record) + ";export const useAssessment=()=>({record,draft:record,dirty:false,loading:false,assessmentComplete:true});",
+    [resolve("app/feasibility-state.tsx")]: "const record=" + JSON.stringify(before) + ";export const useFeasibility=()=>({record,draft:record.data,completed:record.completed,dirty:false,loading:false,saving:false,setDraft(){},save(){},discard(){},complete(){}});",
+  });
+  try {
+    const { TaskAssistant } = await modules.load("app/task-assistant.tsx"), { Feasibility } = await modules.load("app/feasibility.tsx");
+    const state = { completed: before.completed, detail: "compact", delivery: "manual" };
+    const html = renderToStaticMarkup(h(Feasibility, { view: "feasibility-3", state, assistant: h(TaskAssistant, { view: "feasibility-3", state, paused: false, onTodo() {} }) }));
+    const todo = html.match(/<div class="task-assistant-todo"[\s\S]*?<div class="step-chat-slot">/)[0];
+    assert.match(todo, /Some technical information was carried forward from an earlier step/);
+    assert.match(todo, /Review Imported solar scenario → Technical checks/);
+    assert.match(todo, /Upload technical document/);
+    assert.match(todo, /How document import works/);
+    assert.doesNotMatch(todo, /Everything needed is saved|Do you already have a technical report/);
+    assert.deepEqual(study(), before);
+  } finally { modules.close(); }
+});

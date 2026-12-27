@@ -20,3 +20,5 @@ export function technicalScopePatch(row: RenovationScenario): Partial<Renovation
   return patch;
 }
 export const matchingTechnicalSources = (row: RenovationScenario) => (row.technicalProvenance ?? []).filter(entry => row[entry.field] === entry.value);
+
+export const earlierTechnicalSources = (row: RenovationScenario) => matchingTechnicalSources(row).filter(entry => entry.origin === "scenario" || entry.acceptedInStep === "2.1.1" || entry.acceptedInStep === "2.1.2");
