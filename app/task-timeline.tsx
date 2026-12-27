@@ -88,7 +88,7 @@ export function hintPosition(anchor: Anchor, size: { width: number; height: numb
   };
 }
 
-export function WorkflowHint({ note, phase }: { note: { title: string; text: string }; phase: number }) {
+export function WorkflowHint({ note, phase, symbol = "i" }: { note: { title: string; text: string }; phase: number; symbol?: "i" | "?" }) {
   const id = useId();
   const button = useRef<HTMLButtonElement>(null);
   const popup = useRef<HTMLDivElement>(null);
@@ -156,7 +156,7 @@ export function WorkflowHint({ note, phase }: { note: { title: string; text: str
       onFocus={event => { if (event.currentTarget.matches(":focus-visible")) show(); }}
       onBlur={() => { if (!pinned.current) dismiss(); }}
       onClick={() => { if (pinned.current) dismiss(); else { pinned.current = true; show(); } }}>
-      <span aria-hidden="true">i</span>
+      <span aria-hidden="true">{symbol}</span>
     </button>
     <span className="sr-only" id={id + "-description"}>{note.text}</span>
     {open && createPortal(<div className="workflow-info-popover" id={id} ref={popup} data-phase={phase} role="tooltip"

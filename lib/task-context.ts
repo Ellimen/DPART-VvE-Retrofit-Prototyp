@@ -7,6 +7,11 @@ import { feasibilityTaskStatus, type FeasibilityData } from "./feasibility-model
 
 export const noOpenTasks = "No to-dos open for this step.";
 
+/** Use generated guidance only while it belongs to the current saved task state. */
+export function currentTaskGuidance(fallback: string, key: string, generated: { key: string; todo: string } | null, contextual: boolean): string {
+  return contextual && generated?.key === key && generated.todo.trim() ? generated.todo.trim() : fallback;
+}
+
 /** Overview guidance follows saved progress and distinguishes drafts from completed work. */
 export function overviewTaskStatus(view: "workflow" | "feasibility", state: { completed: StepId[]; assessmentComplete: boolean; buildingDirty?: boolean; studyDirty?: boolean }, data?: FeasibilityData | null, building?: Assessment | null): string {
   if (state.buildingDirty) return "Save or discard your unsaved building edits in 1.3 before continuing.";

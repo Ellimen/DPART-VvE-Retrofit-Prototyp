@@ -3,7 +3,7 @@ import { visibleFieldNames } from "../lib/visible-field-names";
 import { selectedScenarios } from "../lib/feasibility-model";
 import { useProject } from "./project-context";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { draftTaskSummary, noOpenTasks, assessmentTaskStatus, overviewTaskStatus } from "../lib/task-context";
+import { draftTaskSummary, noOpenTasks, assessmentTaskStatus, overviewTaskStatus, currentTaskGuidance } from "../lib/task-context";
 import { assessmentReadiness } from "../lib/assessment-readiness";
 import { taskTarget, type TaskTarget } from "../lib/task-target";
 import { useAssessment } from "./assessment-state";
@@ -18,9 +18,9 @@ import { MjopIntakeCard } from "./mjop-intake";
 import { mjopQuestion, mjopUploadTodo, mjopIntakePhase, openMjopUpload, mjopImportAppliedEvent } from "../lib/mjop-intake";
 
 export type StepQuestion = { id: string; text: string };
-export function TaskAssistantCard({ todo, busy, error, complete = false, stepId, disabled, onRefresh, children, conversation, settled = false, expanded = false, onToggleConversation, explanation, todoContent, target, onOpen, next, reviewQuestions = false }: {
+export function TaskAssistantCard({ todo, busy, error, complete = false, stepId, disabled, onRefresh, children, conversation, settled = false, expanded = false, onToggleConversation, todoContent, target, onOpen, next, reviewQuestions = false }: {
   todo: string; busy: boolean; error: string; complete?: boolean; stepId?: string; disabled: boolean; settled?: boolean;
-  onRefresh: () => void; todoContent?: ReactNode; reviewQuestions?: boolean; children?: ReactNode; conversation?: ReactNode; explanation?: string;
+  onRefresh: () => void; todoContent?: ReactNode; reviewQuestions?: boolean; children?: ReactNode; conversation?: ReactNode;
   expanded?: boolean; onToggleConversation?: () => void; target?: TaskTarget | null; onOpen?: () => void; next?: { href: string; label: string };
 }) {
   return <section className="task-assistant" aria-label="Mr VvE step assistant" translate="no">
@@ -31,8 +31,7 @@ export function TaskAssistantCard({ todo, busy, error, complete = false, stepId,
       <div className="task-assistant-todo" data-complete={complete} role="status" aria-live="polite" aria-atomic="true">
         <div className="task-assistant-todo-heading"><strong>{complete ? "Step completed" : "Current to-do"}</strong>{!complete && !settled && <button className="quiet" type="button" disabled={busy || disabled} onClick={onRefresh} aria-label="Refresh next to-do">↻</button>}</div>
         <div className="task-assistant-todo-text">{complete ? <span>{stepId === "2.1.5" ? "Your decision brief is ready. Download it as a PDF or Word document to share with the owners." : stepId ? "No further action is needed here. Use Reopen this step only if you want to change this task's data." : noOpenTasks}</span> : <span>{visibleFieldNames(todo || (busy ? "Checking this step." : "Loading your current step."))}</span>}</div>
-        {!complete && explanation && <p className="guidance-explanation">{visibleFieldNames(explanation)}</p>}
-        {!complete && busy && <span className="muted guidance-update">Preparing a case-specific explanation…</span>}
+        {!complete && busy && <span className="muted guidance-update">Preparing your next instruction…</span>}
         {!complete && error && <p className="form-error">{error} The required action above is still available. <button className="quiet" type="button" disabled={disabled} onClick={onRefresh}>Try again</button></p>}
         {!complete && todoContent}
         <div className="task-guidance-actions">
@@ -62,7 +61,8 @@ export function TaskAssistant({ view, state, paused, onTodo, onAsk, children, co
   const contextual = !intakePhase && !complete && !overview && (view === "assessment" ? fixedTodo === null : Boolean(step && assessmentComplete && !dirty && feasibility?.draft && !feasibility.dirty && feasibilityMissing(feasibility.draft, step.id, record ?? undefined).length));
   const payload = JSON.stringify({ view, detail: state.detail, completed: [...state.completed].sort(), dirty, ...(dirty ? { draftSummary: draftTaskSummary(draft) } : {}) });
   const key = payload + ":" + record?.building.revision + ":" + feasibility?.record?.revision + ":" + Boolean(assessmentComplete) + ":" + mjopAvailability;
-  const todo = complete ? noOpenTasks : fixedTodo ?? (target ? target.label + ". Enter the required information, then save your changes in the bottom bar." : "Review the information in this task.");
+  const fallbackTodo = complete ? noOpenTasks : fixedTodo ?? (target ? target.label + ". Enter the required information, then save your changes in the bottom bar." : "Review the information in this task.");
+  const todo = currentTaskGuidance(fallbackTodo, key, result, contextual);
   const following = nextWorkspaceStep(assessmentComplete, state.completed);
   const next = following ? { href: "#" + following.view, label: "Continue to " + following.id + " " + following.title } : { href:"#workflow?step=D2", label:"Return to the workflow for the owners' scenario vote" };
   useEffect(() => { onTodo(todo); }, [todo, onTodo]);
@@ -79,7 +79,7 @@ export function TaskAssistant({ view, state, paused, onTodo, onAsk, children, co
       try {
         const response = await project.request("/api/guidance", { method:"POST", headers:{"Content-Type":"application/json"}, body:payload, signal:controller.signal });
         const data = await response.json();
-        if (!response.ok || typeof data.todo !== "string") throw Error("The contextual explanation is unavailable.");
+        if (!response.ok || typeof data.todo !== "string") throw Error("The case-specific instruction is unavailable.");
         if (!controller.signal.aborted) { setResult({ key, todo:data.todo }); generated.current = refresh; }
       } catch (problem) { if (!controller.signal.aborted) setError(problem instanceof Error ? problem.message : "The contextual explanation is unavailable."); }
       finally { if (!controller.signal.aborted) setBusy(false); }
@@ -93,5 +93,5 @@ export function TaskAssistant({ view, state, paused, onTodo, onAsk, children, co
       if (answer === "yes") requestAnimationFrame(() => { openMjopUpload(); });
     });
   }} />;
-  return <TaskAssistantCard todoContent={intake} reviewQuestions={Boolean(view === "feasibility-5" && feasibility?.draft && !feasibilityMissing(feasibility.draft, "2.1.5", record ?? undefined).length && target?.field !== "Questions for the owners meeting (optional)")} todo={todo} busy={contextual && busy} error={contextual ? error : ""} explanation={contextual && result?.key === key ? result.todo : ""} target={target} onOpen={() => window.dispatchEvent(new CustomEvent("open-task-target", { detail:target }))} next={next} complete={complete} stepId={view === "assessment" ? "1.3" : step?.id} settled={!contextual} disabled={paused || loading || waitingForStudy} onRefresh={() => setRefresh(value => value + 1)} conversation={conversation} expanded={expanded} onToggleConversation={onToggleConversation}>{children}{!intakePhase && state.delivery === "auto" && onAsk && <PromptSuggestions prompts={stepPrompts(view, { assessmentComplete, completed:state.completed, hasPreferredScenario:Boolean(feasibility?.draft && selectedScenarios(feasibility.draft).length) })} disabled={paused || loading || waitingForStudy} onAsk={onAsk} />}</TaskAssistantCard>;
+  return <TaskAssistantCard todoContent={intake} reviewQuestions={Boolean(view === "feasibility-5" && feasibility?.draft && !feasibilityMissing(feasibility.draft, "2.1.5", record ?? undefined).length && target?.field !== "Questions for the owners meeting (optional)")} todo={todo} busy={contextual && busy} error={contextual ? error : ""} target={target} onOpen={() => window.dispatchEvent(new CustomEvent("open-task-target", { detail:target }))} next={next} complete={complete} stepId={view === "assessment" ? "1.3" : step?.id} settled={!contextual} disabled={paused || loading || waitingForStudy} onRefresh={() => setRefresh(value => value + 1)} conversation={conversation} expanded={expanded} onToggleConversation={onToggleConversation}>{children}{!intakePhase && state.delivery === "auto" && onAsk && <PromptSuggestions prompts={stepPrompts(view, { assessmentComplete, completed:state.completed, hasPreferredScenario:Boolean(feasibility?.draft && selectedScenarios(feasibility.draft).length) })} disabled={paused || loading || waitingForStudy} onAsk={onAsk} />}</TaskAssistantCard>;
 }

@@ -40,33 +40,32 @@ test("record help includes the actual component and scenario context without unr
   assert.match(status, /not a request to change/);
 });
 
-test("question marks send the matching record to step help, and nested groups start folded", async () => {
+test("components expand locally, with one heading popover explaining their origin", async () => {
   const modules = uiModules();
   try {
     const { ScenarioTechnicalRecords } = await modules.load("app/scenario-technical-records.tsx");
     const questions = [];
-    const element = ScenarioTechnicalRecords({ scenario, components, detailed: true, onAsk: question => questions.push(question) });
+    const element = ScenarioTechnicalRecords({ scenario, components, detailed: true });
     const buttons = [];
     function walk(node) {
       if (Array.isArray(node)) return node.forEach(walk);
       if (!isValidElement(node)) return;
-      if (typeof node.type === "function" && node.type.name === "FieldHelp") buttons.push(node);
+      if (typeof node.type === "function" && node.type.name === "WorkflowHint") buttons.push(node);
       walk(node.props.children);
     }
     walk(element);
-    assert.equal(buttons.length, 5);
-    buttons.find(button => button.props.label === "component technical records").props.onClick();
-    buttons.find(button => button.props.label.includes("Main roof covering")).props.onClick();
-    assert.match(questions[0], /What are component technical records/);
-    assert.ok(questions[1].includes(components[0].notes));
-    assert.ok(buttons.every(button => button.props.controls === "step-chat"));
+    assert.equal(buttons.length, 1);
+    assert.equal(buttons[0].props.symbol, "?");
+    assert.match(buttons[0].props.note.text, /reviewed in 2\.1\.1/);
+    assert.match(buttons[0].props.note.text, /linked to this scenario in 2\.1\.2/);
     const html = renderToStaticMarkup(element);
     assert.match(html, /Roof/); assert.match(html, /Exterior/); assert.match(html, /Installations/);
     assert.doesNotMatch(html, /Garden paving|Unrelated garden note|· 1\.3:/);
     assert.match(html, /1 linked component is no longer/);
-    assert.match(html, /No technical information has been recorded/);
+    assert.match(html, /No insulation or installation details recorded/);
     assert.doesNotMatch(html, /<details[^>]*\sopen(?:[=>\s])/);
-    assert.match(html, /aria-controls="step-chat"/);
+    assert.match(html, /More information: Component technical records/);
+    assert.doesNotMatch(html, /Ask Mr VvE about technical records|aria-controls="step-chat"/);
   } finally { modules.close(); }
 });
 
@@ -82,12 +81,56 @@ test("the actual technical-check page retains manual help and folded categories 
     for (const detail of ["compact", "detailed"]) {
       const html = renderToStaticMarkup(h(Feasibility, { view: "feasibility-3", state: { detail, delivery: "manual", completed: [] }, onAskField() {} }));
       assert.match(html, /Component technical records/);
-      if (detail === "compact") assert.doesNotMatch(html, /No technical details recorded|No technical information has been recorded/);
-      else assert.match(html, /No technical details recorded/);
+      assert.match(html, /No insulation or installation details recorded/);
+      assert.match(html, /data-rating="condition"/);
       assert.match(html, /Ask Mr VvE about Technical status/);
-      assert.match(html, /Ask Mr VvE about technical records for Main roof covering/);
+      assert.doesNotMatch(html, /Ask Mr VvE about technical records for/);
+      assert.match(html, /More information: Component technical records/);
       assert.doesNotMatch(html, /· 1\.3:|Garden paving|Ask AI to find/);
       assert.doesNotMatch(html, /<details[^>]*\sopen(?:[=>\s])/);
     }
+  } finally { modules.close(); }
+});
+
+test("gas heating condition, maintenance, notes and properties remain readable even without technical text fields", async () => {
+  const component = { ...components[3], name: "Gas heating", condition: 3, insulation: "", notes: "", status: "Documented" };
+  const heatingScenario = { ...scenario, componentIds: [component.id] };
+  const record = newAssessment(); record.components = [component, components[4]];
+  record.maintenance = [
+    { id: "boilers", componentId: component.id, action: "Replace shared gas boilers", year: 2030, cost: 42000, cycleYears: 15, source: "MJOP heating schedule" },
+    { id: "garden-work", componentId: "garden", action: "Unrelated garden repair", year: 2028, cost: 1000, cycleYears: null, source: "" },
+  ];
+  record.notes = [
+    { id: "temperatures", componentId: component.id, text: "Operating temperatures still need measuring.", source: "Heating inspection note" },
+    { id: "garden-note", componentId: "garden", text: "Unrelated garden detail", source: "" },
+  ];
+  record.properties = [
+    { id: "capacity", componentId: component.id, name: "Heat output", valueNumber: 70, valueText: null, unit: "kW", source: "Boiler data plate" },
+    { id: "fuel", componentId: component.id, name: "Fuel", valueNumber: null, valueText: "Natural gas", unit: "", source: "" },
+    { id: "garden-value", componentId: "garden", name: "Unrelated property", valueNumber: 50, valueText: null, unit: "m²", source: "" },
+  ];
+  const before = JSON.stringify({ record, heatingScenario });
+  const data = { ...emptyFeasibility(), scenarios: [heatingScenario] };
+  const modules = uiModules({
+    [resolve("app/assessment-state.tsx")]: "export const useAssessment=()=>({record:" + JSON.stringify(record) + ",dirty:false,assessmentComplete:true});",
+    [resolve("app/feasibility-state.tsx")]: "const data=" + JSON.stringify(data) + ";export const useFeasibility=()=>({record:{data},draft:data,completed:[],dirty:false,saving:false,loading:false,error:'',setDraft(){},save(){},complete(){},discard(){},reload(){}});",
+  });
+  try {
+    const { Feasibility } = await modules.load("app/feasibility.tsx");
+    for (const detail of ["compact", "detailed"]) {
+      const html = renderToStaticMarkup(h(Feasibility, { view: "feasibility-3", state: { detail, delivery: "manual", completed: [] } }));
+      assert.match(html, /Gas heating/);
+      assert.match(html, /Condition 3/);
+      assert.match(html, /Replace shared gas boilers/);
+      assert.match(html, /2030/);
+      assert.match(html, /Operating temperatures still need measuring/);
+      assert.match(html, /<dt>Heat output<\/dt><dd>70 kW/);
+      assert.match(html, /Natural gas/);
+      assert.match(html, /No insulation or installation details recorded/);
+      assert.doesNotMatch(html, /Unrelated garden|Unrelated property|technical-component-empty|Ask Mr VvE about technical records/);
+      if (detail === "detailed") for (const source of ["MJOP heating schedule", "Heating inspection note", "Boiler data plate"]) assert.ok(html.includes(source), source);
+      assert.doesNotMatch(html, /<details[^>]*\sopen(?:[=>\s])/);
+    }
+    assert.equal(JSON.stringify({ record, heatingScenario }), before, "reading the component must not modify the building or scenario");
   } finally { modules.close(); }
 });

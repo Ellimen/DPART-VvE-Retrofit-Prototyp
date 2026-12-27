@@ -393,9 +393,8 @@ a[href]:not(.primary,.secondary,.brand) { text-underline-offset:3px; }
 }
 
 /* Show active feedback above the controls so their bottom position stays fixed. */
-.task-feedback { display:grid; grid-template-columns:minmax(150px,.8fr) minmax(0,5.3fr); align-items:center; gap:12px; min-height:40px; max-width:1640px; margin:auto; padding:4px clamp(12px,2vw,32px) 0; font-size:.78rem; line-height:1.4; }
+.task-feedback { display:grid; grid-template-columns:minmax(0,1fr); align-items:center; gap:12px; min-height:40px; max-width:1640px; margin:auto; padding:4px clamp(12px,2vw,32px) 0; font-size:.78rem; line-height:1.4; }
 .save-status { font-weight:650; min-height:2.8em; display:flex; align-items:center; }
-.task-action-hint { display:flex; align-items:center; height:2.8em; overflow:auto; }
 /* One action footprint, with Undo/Redo above the full-width Discard action. */
 .draft-edit-controls { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); grid-template-areas:"undo redo" "discard discard"; grid-template-rows:repeat(2,minmax(27px,auto)); min-width:0; align-self:stretch; border:1px solid var(--control-line,#a6bcb5); border-radius:8px; overflow:hidden; background:var(--paper); }
 .task-footer-actions .draft-edit-controls button { min-width:0; min-height:27px; padding:3px 4px; border:0; border-radius:0; box-shadow:none; font-size:.75rem; line-height:1.25; gap:4px; }

@@ -338,13 +338,20 @@ details.summary-component > summary::-webkit-details-marker { display:none; }
 .technical-record-list { list-style:none; margin:0; padding:0 12px; }
 .technical-record-list > li { display:flex; align-items:flex-start; gap:10px; border-top:1px solid var(--line); }
 .technical-record-list > li:first-child { border-top:0; }
-.technical-record-list > li > .field-help { margin-top:13px; }
 .technical-component-record { flex:1; min-width:0; }
 .technical-component-record > summary { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:12px 0; list-style:none; cursor:pointer; font-size:.875rem; }
 .technical-component-record > summary strong { font-weight:600; }
 .technical-component-record > summary small { display:block; font-size:.75rem; color:var(--muted); margin-top:3px; }
 .technical-record-body { padding:0 0 12px; font-size:.8125rem; }
+.technical-component-heading { min-width:0; overflow-wrap:anywhere; }
+.technical-component-meta { display:flex; flex-wrap:wrap; align-items:center; gap:5px 12px; margin-top:5px; }
+.technical-component-meta .rating-badge { white-space:normal; }
 .technical-record-body dl { display:grid; gap:10px; margin:0; }
+.technical-record-body p { margin:4px 0; }
+.technical-record-maintenance { margin-top:14px; }
+.technical-record-maintenance h4 { margin:0 0 6px; font-size:inherit; }
+.technical-record-maintenance ul { list-style:none; padding:0; margin:0; display:grid; gap:10px; }
+.technical-record-maintenance li > strong,.technical-record-maintenance li > span { display:block; }
 .technical-record-body dt { font-weight:600; color:var(--muted); margin-bottom:3px; }
 .technical-record-body dd { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; }
 @media(max-width:600px) { .component-picker-filters { grid-template-columns:minmax(0,1fr); } .component-picker-disclosure > summary { flex-wrap:wrap; } }
@@ -384,9 +391,6 @@ details.summary-component > summary::-webkit-details-marker { display:none; }
 .maintenance-display-options { display:flex; flex-wrap:wrap; gap:6px; }
 .maintenance-display-options button { padding:7px 10px; font-size:.8125rem; }
 .maintenance-display-options button[aria-pressed="true"] { color:var(--accent); background:var(--green); border-color:var(--accent); }
-.technical-component-empty { padding:12px 0; font-size:.875rem; }
-.technical-component-empty strong { font-weight:600; }
-.technical-component-empty small { display:block; color:var(--muted); font-size:.75rem; margin-top:3px; }
 @media(max-width:600px) { .record-sort,.record-sort select,.maintenance-display-filter { width:100%; } }
 .maintenance-cost-disclosure { display:flex; align-items:center; justify-content:space-between; gap:12px; cursor:pointer; list-style:none; }
 .maintenance-cost-disclosure::-webkit-details-marker { display:none; }

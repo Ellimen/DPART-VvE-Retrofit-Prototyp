@@ -44,17 +44,18 @@ test("direct to-do targets select the missing scenario field and actual review c
   assert.match(target.label,/Open Scenario 2 → Technical finding/);
 });
 
-test("save feedback reserves the same slots for every state and shows completion reasons",async()=>{
+test("the footer shows save status without repeating task instructions",async()=>{
   const modules=uiModules();
   try {
     const {TaskFeedback}=await modules.load("app/task-feedback.tsx");
-    for(const [props,label] of [[{dirty:true},"Unsaved changes"],[{saving:true},"Saving…"],[{},""]]){
-      const html=renderToStaticMarkup(h(TaskFeedback,{...props,hint:"Complete is unavailable: confirm the review first."}));
+    for(const [props,label] of [[{dirty:true},"Unsaved changes"],[{saving:true},"Saving…"],[{loading:true},"Loading data…"],[{error:"Save failed"},"Changes not saved"]]){
+      const html=renderToStaticMarkup(h(TaskFeedback,props));
       assert.ok(html.includes(label));
       assert.match(html,/class="save-status" role="status"/);
-      assert.match(html,/class="task-action-hint">Complete is unavailable/);
+      assert.doesNotMatch(html,/task-action-hint|Complete is unavailable/);
       assert.doesNotMatch(html,/All changes saved|Undo|Redo/);
     }
+    assert.equal(renderToStaticMarkup(h(TaskFeedback,{})),"");
   }finally{modules.close();}
 });
 
@@ -103,4 +104,30 @@ test("grouped edit controls preserve independent undo, redo and discard actions 
     assert.equal((html.match(/<button /g)??[]).length,3);
     assert.equal((html.match(/<svg /g)??[]).length,3);
   }finally{modules.close();}
+});
+
+test("one current instruction uses fresh AI guidance, with fallback for stale, empty or unavailable results", async () => {
+  const fallback = "Record the technical status and finding for Scenario S1.";
+  const generated = { key: "current", todo: "Review the recorded facade condition and identify what an expert must check for Scenario S1." };
+  const { currentTaskGuidance } = await import("../lib/task-context.ts");
+  const modules = uiModules();
+  try {
+    const { TaskAssistantCard } = await modules.load("app/task-assistant.tsx");
+    const cases = [
+      [generated, true, generated.todo],
+      [{ key: "previous-revision", todo: "Stale instruction." }, true, fallback],
+      [null, true, fallback],
+      [{ key: "current", todo: "  " }, true, fallback],
+      [generated, false, fallback],
+      [{ key: "current", todo: fallback }, true, fallback],
+    ];
+    for (const [result, contextual, expected] of cases) {
+      const todo = currentTaskGuidance(fallback, "current", result, contextual);
+      assert.equal(todo, expected);
+      const html = renderToStaticMarkup(h(TaskAssistantCard, { todo, busy: false, error: "", disabled: false, onRefresh() {} }));
+      assert.equal(html.split(expected).length - 1, 1, "the current instruction appears exactly once");
+      assert.doesNotMatch(html, /guidance-explanation|Stale instruction/);
+      if (expected !== fallback) assert.ok(!html.includes(fallback), "do not render the fixed instruction above the AI text");
+    }
+  } finally { modules.close(); }
 });
