@@ -1,8 +1,9 @@
 /* Project navigation and dashboard */
 .top-inner { gap:16px; }
 .top nav a { border:1px solid var(--line); background:var(--paper); color:var(--ink); }
-.top nav a[aria-current] { border-color:var(--accent); }
-.top nav a:hover { color:var(--accent); background:var(--green); }
+.top nav a[aria-current] { border-color:var(--phase,var(--control-line,#a6bcb5)); color:var(--phase,var(--ink)); background:var(--phase-soft,var(--surface-hover,#eef1f4)); }
+.top nav a:hover { color:var(--phase,var(--ink)); background:var(--phase-soft,var(--surface-hover,#eef1f4)); }
+.top .brand-mark { background:var(--positive-fill,#135b4b); }
 .project-switcher { display:grid; gap:2px; min-width:0; color:var(--muted); font-weight:650; font-size:.8rem; }
 .project-switcher select, .project-form input {
   border:1px solid var(--control-line,#a6bcb5); color:var(--ink); background:var(--paper);
@@ -52,13 +53,21 @@
 
 /* Phase colours also identify tasks when moving between renovation stages. */
 [data-phase="1"] { --phase-solid:#245a96; --phase-soft:#dceafe; --phase-line:#91b5e3; }
-[data-phase="2"] { --phase-solid:#0b6177; --phase-soft:#dceff5; --phase-line:#86bdcf; }
+[data-phase="2"] { --phase-solid:#963565; --phase-soft:#f9e3ed; --phase-line:#d89eb8; }
 [data-phase="3"] { --phase-solid:#89530d; --phase-soft:#ffebc6; --phase-line:#d8aa55; }
 [data-phase="4"] { --phase-solid:#70469a; --phase-soft:#ebdfff; --phase-line:#bca2dc; }
 :root[data-theme="dark"] [data-phase="1"] { --phase-soft:#263e5a; --phase-line:#577da8; }
-:root[data-theme="dark"] [data-phase="2"] { --phase-soft:#193f4c; --phase-line:#4e91a8; }
+:root[data-theme="dark"] [data-phase="2"] { --phase-soft:#482d3e; --phase-line:#a86e8a; }
 :root[data-theme="dark"] [data-phase="3"] { --phase-soft:#4d3920; --phase-line:#a77c40; }
 :root[data-theme="dark"] [data-phase="4"] { --phase-soft:#423055; --phase-line:#8d6cae; }
+
+/* Interactions follow their enclosing phase throughout forms, navigation and chat.
+   Semantic save, completion and danger tokens remain independent. */
+[data-phase] {
+  --accent:var(--phase); --green:var(--phase-soft); --line:var(--phase-line);
+  --control-line:var(--phase-line); --surface-hover:var(--phase-soft);
+  --primary-bg:var(--phase-solid); --primary-hover:color-mix(in srgb,var(--phase-solid) 88%,black);
+}
 
 /* Navigation and form actions remain visible, including on long task pages. */
 :root:has(.task-footer) { scroll-padding-bottom:calc(var(--task-footer-height,180px) + 16px); }
@@ -263,9 +272,6 @@ a[href]:not(.primary,.secondary,.brand) { text-underline-offset:3px; }
 /* Task chat follows its phase, including buttons, file cards and message bubbles.
    Completion and destructive-action colours retain their status meaning. */
 .phase-view .task-assistant {
-  --accent:var(--phase); --green:var(--phase-soft); --line:var(--phase-line);
-  --control-line:var(--phase-line); --surface-hover:var(--phase-soft);
-  --primary-bg:var(--phase-solid); --primary-hover:color-mix(in srgb,var(--phase-solid) 88%,black);
   --message-bg:color-mix(in srgb,var(--phase-soft) 55%,var(--paper)); --question-bg:var(--phase-soft);
   border-color:var(--phase-line); border-top:4px solid var(--phase-solid);
   background:linear-gradient(115deg,var(--phase-soft),var(--paper) 85%);

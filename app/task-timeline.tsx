@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { feasibilitySteps, nextWorkflowStep, phases, workflowNotes, taskLabels, type StepId, type View } from "./prototype";
+import { feasibilitySteps, nextWorkflowStep, phaseForView, phases, workflowNotes, taskLabels, type StepId, type View } from "./prototype";
 import { Icon } from "./icons";
 
 const phaseSteps = phases.flatMap(phase => phase.steps);
@@ -65,7 +65,7 @@ export function TaskFooter({ view, assessmentComplete, completed, children, id, 
     return () => { observer.disconnect(); root.style.removeProperty("--task-footer-height"); };
   }, []);
 
-  return <footer className="task-footer" id={id} ref={footer} tabIndex={-1} role="region" aria-label="Task navigation and actions">
+  return <footer className="task-footer" data-phase={phaseForView(view)} id={id} ref={footer} tabIndex={-1} role="region" aria-label="Task navigation and actions">
     {feedback}
     <div className="task-footer-inner">
       <nav className="task-footer-links" aria-label="Return to project workflow" aria-hidden={view === "workflow" || undefined}>

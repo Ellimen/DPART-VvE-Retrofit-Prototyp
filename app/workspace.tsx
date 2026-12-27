@@ -10,7 +10,7 @@ import { AssessmentProvider, useAssessment } from "./assessment-state";
 import { FeasibilityProvider, useFeasibility } from "./feasibility-state";
 import { feasibilityContext } from "../lib/feasibility-model";
 import {
-  feasibilitySteps, initialProject, nextWorkflowStep, phases, resolveView, taskLabels, workflowNotes, workflowTargetFromHash,
+  feasibilitySteps, initialProject, nextWorkflowStep, phaseForView, phases, resolveView, taskLabels, workflowNotes, workflowTargetFromHash,
   type ProjectState, type StepId, type View,
 } from "./prototype";
 import { Icon, phaseIcons } from "./icons";
@@ -267,7 +267,7 @@ function WorkspaceContent() {
 
   return (
     <>
-      <header className="top">
+      <header className="top" data-phase={phaseForView(view)}>
         <div className="top-inner">
           <a className="brand" href="#dashboard">
             <span className="brand-mark" aria-hidden="true">▥</span>

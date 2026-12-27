@@ -7,6 +7,12 @@ export type FeasibilityView =
 
 export type View = "dashboard" | "workflow" | "assessment" | "feasibility" | "chat" | FeasibilityView;
 
+export function phaseForView(view: View): 1 | 2 | undefined {
+  if (view === "assessment") return 1;
+  if (view === "feasibility" || view.startsWith("feasibility-")) return 2;
+  return undefined;
+}
+
 export const feasibilitySteps = [
   {
     id: "2.1.1",

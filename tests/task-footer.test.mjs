@@ -41,6 +41,7 @@ test("the assessment footer keeps actions visible and uses real disabled states"
       const { BuildingAssessment } = await modules.load("app/assessment.tsx");
       const html = renderToStaticMarkup(h(BuildingAssessment));
       const bar = controls(html);
+      assert.match(bar, /^<footer[^>]*data-phase="1"/);
       assert.match(bar, /href="#workflow"/);
       assert.match(bar, /aria-label="Project timeline"/);
       const save = action(bar, "Save building data"), discard = action(bar, "Discard edits");
@@ -62,6 +63,7 @@ test("feasibility tasks keep a single workflow link and the same footer with the
     const { Feasibility } = await modules.load("app/feasibility.tsx");
     const state = { detail: "compact", completed: ["2.1.1"], delivery: "manual" };
     const bar = controls(renderToStaticMarkup(h(Feasibility, { state, view: "feasibility-2" })));
+    assert.match(bar, /^<footer[^>]*data-phase="2"/);
     assert.match(bar, /href="#workflow"/);
     assert.doesNotMatch(bar, /2\.1 tasks|data-slot="study"/);
     assert.equal((bar.match(/class="secondary task-back"/g) ?? []).length, 1);
