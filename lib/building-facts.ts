@@ -19,8 +19,9 @@ export function recordedHeatingSystems(record: Assessment): { values: string[]; 
   const names = unique(record.components.filter(row => {
     if (row.kind !== "Heating" && componentGroup(row) !== "installations") return false;
     const name = normalize(row.name);
+    if (/\b(?:proposed|planned|future|consider|replace|replacement|new option|geplant|vorgeschlagen|toekomstig|voorgesteld)\b/.test(name) || /\b(?:no|without|kein|keine|ohne|geen|zonder)\b/.test(name)) return false;
     if (/\b(pipes?|piping|radiators?|valves?|thermostats?|controls?|chimneys?|flues?|doors?|leidingen|leidingwerk|radiatoren|ventielen|rookgasafvoer)\b/.test(name)) return false;
-    return /\b(boilers?|heat pumps?|warmtepomp\w*|warmepumpe\w*|waermepumpe\w*|(?:cv|hr|gas) ?ketels?|district heating|stadsverwarming|warmtenet|fernwarme|collective heating|central heating|collectieve verwarming)\b/.test(name);
+    return /\b(boilers?|heat pumps?|warmtepomp\w*|warmepumpe\w*|waermepumpe\w*|(?:cv|hr|gas) ?ketels?|district heating|stadsverwarming|warmtenet|fernwarme|collective heating|central heating|collectieve verwarming|(?:gas|electric|electrical|oil|biomass) heating|gasverwarming|gasheizung)\b/.test(name);
   }).map(row => row.name));
   return names.length ? { values: names, source: "components" } : { values: [], source: "unknown" };
 }

@@ -50,3 +50,29 @@ test("the text-only overview renders saved values, explicit unknowns and updated
   assert.match(changed,/2,300 m²/);assert.match(changed,/Collective heat pump/);
   assert.doesNotMatch(changed,/2,160 m²|District heating|<img|<figure|building-diagram/);
 });
+
+test("imported Gas heating is shown even with kind Other; ventilation and future work are not heating evidence", async () => {
+  const record = emptyAssessment();
+  record.components = [
+    { ...component("Gas heating", "gas"), kind: "Other" },
+    { ...component("Ventilation", "vent"), kind: "Ventilation" },
+  ];
+  record.maintenance = [{ ...newAssessment().maintenance[0], id: "future-boilers", componentId: "gas", action: "Replace shared gas boilers and controls", year: 2030 }];
+  assert.deepEqual(recordedHeatingSystems(record), { values: ["Gas heating"], source: "components" });
+  const { BuildingFacts } = await modules.load("app/building-facts.tsx");
+  const html = renderToStaticMarkup(h(BuildingFacts, { record }));
+  assert.match(html, /Heating system/); assert.match(html, /Gas heating/); assert.doesNotMatch(html, /Type not recorded|Ventilation/);
+  record.components.shift();
+  assert.deepEqual(recordedHeatingSystems(record), { values: [], source: "unknown" }, "planned replacement cannot identify a currently recorded system on its own");
+});
+
+test("explicit fuel-based heating labels are accepted without accepting hypothetical or distribution-only systems", () => {
+  for (const name of ["Gas heating", "Gas-heating", "Gasverwarming", "Gasheizung", "Electric heating"]) {
+    const record = emptyAssessment(); record.components = [{ ...component(name), kind: "Other" }];
+    assert.deepEqual(recordedHeatingSystems(record), { values: [name], source: "components" });
+  }
+  for (const name of ["Heating", "Ventilation", "Gas heating controls", "Gas heating pipes", "Proposed gas heating", "Future heat pump", "No gas heating", "Without gas heating"]) {
+    const record = emptyAssessment(); record.components = [component(name)];
+    assert.deepEqual(recordedHeatingSystems(record), { values: [], source: "unknown" }, name);
+  }
+});

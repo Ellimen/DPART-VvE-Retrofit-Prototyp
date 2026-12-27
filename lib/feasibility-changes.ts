@@ -13,7 +13,7 @@ import { scenarioImportOptions, checkScenarioImport } from "./scenario-import.ts
 import type { ChatInput } from "./chat-model.ts";
 import type { BuildingChangeReview } from "./chat-changes-model.ts";
 import { parseOllamaJson, thinkingOptions } from "./ollama-response.ts";
-import { decisionDraftFields, decisionDraftInstruction } from "./decision-draft.ts";
+import { decisionDraftFields, decisionDraftInstruction, scenarioDecisionDraftFields, scenarioDecisionDraftTargets } from "./decision-draft.ts";
 import { decisionDraftInstructions, ownerDecisionText, ownerDecisionFields, hasDecisionNavigation } from "./decision-text.ts";
 
 const scenarioFields = ["title", "measures", "componentIds", "technicalStatus", "technicalFinding", "specialistCheck", "benefitType", "costBasis", "costLow", "costHigh", "savingsLow", "savingsHigh", "estimateNote", "additionalBenefits", "decisionRemarks"] as const;
@@ -146,19 +146,27 @@ export async function proposeFeasibilityChanges(model: { model: string; baseUrl:
   const estimateRequest = /\b(?:cost\w*|budget\w*|price\w*|investment\w*|estimate\w*|saving\w*|financial\w*|kosten\w*|preis\w*|sch.tz\w*|investering\w*|besparing\w*|raming\w*|kwh)\b/i.test(request);
   const explanationOnly = /^(?:explain\b|summari[sz]e\b|describe\b|erkl.r\w*\b|beschreib\w*\b|leg uit\b|why\b|how\b|what\b|where\b|when\b|can i\b|could i\b|wie\b|warum\b|wieso\b|was\b|wo\b|kann ich\b|waarom\b|hoe\b)/i.test(request.trim());
   const decisionFields = decisionDraftFields(request);
-  const decisionInstruction = decisionFields.length ? decisionDraftInstruction(decisionFields) : "";
-  const draftTechnical = !decisionFields.length && !explanationOnly && !newScenarioRequest && isTechnicalDraftRequest(request, view);
+  const scenarioDecisionFields = view === "feasibility-5" ? scenarioDecisionDraftFields(request) : [];
+  const decisionTargets = scenarioDecisionFields.length ? scenarioDecisionDraftTargets(request, data.scenarios, scenarioSelectionIds(data)) : [];
+  const draftDecision = Boolean(decisionFields.length || scenarioDecisionFields.length);
+  const decisionInstruction = draftDecision ? decisionDraftInstruction(decisionFields, scenarioDecisionFields, decisionTargets) : "";
+  const draftTechnical = !draftDecision && !explanationOnly && !newScenarioRequest && isTechnicalDraftRequest(request, view);
   const technicalTargets = draftTechnical ? technicalDraftTargets(request, data.scenarios) : [];
   if (draftTechnical && !data.scenarios.length) throw new ValidationError("Define and save at least one scenario in 2.1.2 before requesting technical checks.");
   const technicalFields = ["technicalStatus", "technicalFinding", "specialistCheck"] as const;
   const technicalInstruction = "Draft technical checks for the EXISTING scenarios requested by the user. Use only action=setScenario with a supplied scenario ID and the fields technicalStatus, technicalFinding and specialistCheck. Do not create scenarios or change measures, component links, estimates or preferred choice. requested must be true for this explicit draft request. The supplied study.scenarios is the authoritative requested selection, including S3 when present. Cover every requested scenario; old conversation and attachment option names must not replace it. Return concrete field changes, not an empty plan or a prose answer. Write a preliminary technicalFinding grounded in the saved building, linked components, maintenance and energy advice. Put specific unresolved questions and checks in specialistCheck. Do not invent inspections, specifications or verified suitability. An unresolved expert check belongs in specialistCheck and normally means Needs specialist; it does not require the expert to have already answered. Not checked means screening has not yet been done; a maintenance entry alone does not establish feasibility. Use Needs specialist or Not checked for unverified status; preserve any existing Feasible or Not feasible conclusion. Include qualifications in the field text. Cite relevant supplied passages as field=scenario when helpful; do not copy costs or energy numbers into technical fields.";
-  const updateEstimates = view === "feasibility-4" && data.scenarios.length > 0 && estimateRequest && !newScenarioRequest;
+  const updateEstimates = !draftDecision && view === "feasibility-4" && data.scenarios.length > 0 && estimateRequest && !newScenarioRequest;
   if (draftTechnical) {
     task.study.scenarios = task.study.scenarios.filter(row => technicalTargets.some(target => target.id === row.id)).map(row => ({ ...row, measures: data.scenarios.find(target => target.id === row.id)!.measures }));
     task.expectedSourceOptions = [];
   }
+  if (scenarioDecisionFields.length) {
+    if (!decisionFields.length) task.study.scenarios = task.study.scenarios.filter(row => decisionTargets.some(target => target.id === row.id));
+    task.study.scenarios = task.study.scenarios.map(row => decisionTargets.some(target => target.id === row.id) ? { ...row, measures: data.scenarios.find(target => target.id === row.id)!.measures } : row);
+    task.expectedSourceOptions = [];
+  }
   const scenarioAliases = new Map<string, string>();
-  if (updateEstimates || draftTechnical) {
+  if (updateEstimates || draftTechnical || scenarioDecisionFields.length) {
     // Keep generated IDs out of the model's small constrained edit grammar.
     // Resolve these short, request-local aliases before validating or saving.
     task.study.scenarios = task.study.scenarios.map((row, index) => {
@@ -179,7 +187,11 @@ export async function proposeFeasibilityChanges(model: { model: string; baseUrl:
     id: z.enum(task.study.scenarios.length ? task.study.scenarios.map(row => row.id) as [string, ...string[]] : ["unavailable"]), evidence: proof,
   });
   const technicalTarget = estimateTarget.extend({ evidence: z.array(citation.extend({ field: z.literal("scenario") })).max(8).optional() });
-  const modelOperations = decisionFields.length ? z.strictObject({ action: z.literal("setStudy"), field: z.enum(decisionFields as [typeof decisionFields[number], ...typeof decisionFields]), value: z.string().trim().min(1).max(4000), evidence: z.array(citation).max(8).optional() }) : draftTechnical ? z.discriminatedUnion("field", [
+  const decisionOperations = [
+    ...(decisionFields.length ? [z.strictObject({ action: z.literal("setStudy"), field: z.enum(decisionFields as [typeof decisionFields[number], ...typeof decisionFields]), value: z.string().trim().min(1).max(4000), evidence: z.array(citation).max(8).optional() })] : []),
+    ...(scenarioDecisionFields.length ? [z.strictObject({ action: z.literal("setScenario"), id: z.enum(task.study.scenarios.filter(row => decisionTargets.some(target => target.id === (scenarioAliases.get(row.id) ?? row.id))).map(row => row.id) as [string, ...string[]]), field: z.enum(scenarioDecisionFields as [typeof scenarioDecisionFields[number], ...typeof scenarioDecisionFields]), value: z.string().trim().min(1).max(4000), evidence: z.array(citation.extend({ field: z.literal("scenario") })).max(8).optional() })] : []),
+  ];
+  const modelOperations = draftDecision ? decisionOperations.length === 1 ? decisionOperations[0] : z.union(decisionOperations as [typeof decisionOperations[number], typeof decisionOperations[number], ...typeof decisionOperations]) : draftTechnical ? z.discriminatedUnion("field", [
     technicalTarget.extend({ field: z.literal("technicalStatus"), value: z.enum(["Not checked", "Needs specialist"]) }),
     technicalTarget.extend({ field: z.enum(["technicalFinding", "specialistCheck"]), value: z.string().trim().min(1).max(4000) }),
   ]) : updateEstimates ? z.discriminatedUnion("field", [
@@ -191,7 +203,8 @@ export async function proposeFeasibilityChanges(model: { model: string; baseUrl:
     sourceOptions.length ? addition.extend({ sourceOption: z.enum([...sourceOptions.map(option => option.id), "unlabelled"]) }) : addition,
     operation.options[1].extend({ evidence: proof }), operation.options[2].extend({ evidence: proof }),
   ]);
-  const modelSchema = z.strictObject({ requested: z.boolean(), changes: z.array(modelOperations).max(100) });
+  const decisionCount = decisionFields.length + scenarioDecisionFields.length * decisionTargets.length;
+  const modelSchema = z.strictObject({ requested: z.boolean(), changes: draftDecision ? z.array(modelOperations).length(decisionCount) : z.array(modelOperations).max(100) });
   const outputSchema = z.toJSONSchema(modelSchema);
   while (JSON.stringify(task).length + JSON.stringify(outputSchema).length > 72000) {
     const list = [task.maintenance, task.components, task.energy].find(list => list.rows.length > 0);
@@ -244,8 +257,14 @@ export async function proposeFeasibilityChanges(model: { model: string; baseUrl:
         }
       }
       const plan = planSchema.parse(raw);
-      if (decisionFields.length) {
-        if (!plan.requested || !plan.changes.length || decisionFields.some(field => !plan.changes.some(op => op.action === "setStudy" && op.field === field)) || plan.changes.some(op => op.action !== "setStudy" || !decisionFields.includes(op.field as typeof decisionFields[number]) || typeof op.value !== "string" || !op.value.trim())) throw new ValidationError(decisionInstruction);
+      if (draftDecision) {
+        const outOfScope = plan.changes.some(op => op.action === "addScenario"
+          || typeof op.value !== "string" || !op.value.trim()
+          || op.action === "setStudy" && !decisionFields.includes(op.field as typeof decisionFields[number])
+          || op.action === "setScenario" && (op.costBasis !== undefined || !decisionTargets.some(row => row.id === op.id) || !scenarioDecisionFields.includes(op.field as typeof scenarioDecisionFields[number])));
+        const missingStudy = decisionFields.some(field => plan.changes.filter(op => op.action === "setStudy" && op.field === field).length !== 1);
+        const missingScenario = decisionTargets.some(row => scenarioDecisionFields.some(field => plan.changes.filter(op => op.action === "setScenario" && op.id === row.id && op.field === field).length !== 1));
+        if (!plan.requested || plan.changes.length !== decisionCount || outOfScope || missingStudy || missingScenario) throw new ValidationError("Prepare exactly one complete proposal for " + [...decisionFields, ...scenarioDecisionFields].map(field => names[field]).join(" and ") + (decisionTargets.length ? " for each requested scenario: " + decisionTargets.map(row => row.title).join("; ") : "") + ". Keep the proposals separate and leave other fields unchanged.");
       }
       if (draftTechnical) {
         if (!plan.requested || !plan.changes.length) throw new ValidationError("This is an explicit technical draft request. Return concrete technicalFinding and specialistCheck changes for the requested saved scenarios.");
@@ -279,6 +298,7 @@ export async function proposeFeasibilityChanges(model: { model: string; baseUrl:
         }
       }
       prepared = preparePlan(plan, current, sources, messages, view);
+      if (draftDecision && !prepared) throw new FeasibilityRequestError("The requested decision text already matches the saved fields. Review the current values; no new changes were needed.");
       if (draftTechnical && !prepared) throw new FeasibilityRequestError("The requested technical checks already match the saved fields. Review the current values; no new changes were needed.");
       if (prepared && coverage) prepared.review.importCoverage = coverage;
       if (prepared && documentSource && !coverage && prepared.operations.some(op => op.action === "addScenario")) prepared.review.importNotice = "The source options could not be counted automatically. Compare these " + prepared.operations.filter(op => op.action === "addScenario").length + " scenario proposals with the document before saving.";
@@ -288,7 +308,7 @@ export async function proposeFeasibilityChanges(model: { model: string; baseUrl:
       if (error instanceof FeasibilityRequestError) throw new ValidationError(error.message);
       const reason = error instanceof ValidationError ? error.message : error instanceof z.ZodError ? "The change structure did not match the requested fields." : "The model returned an incomplete or unreadable change plan.";
       if (attempt === 1) throw new ValidationError("The local model could not prepare a valid preview. " + reason + " No values were changed.");
-      correction = "\nCORRECT YOUR PREVIOUS PLAN: " + reason + " Return a complete valid JSON plan for the same request. Use only the supplied IDs. Omit unsupported estimates (including invented zeroes) rather than losing the scenario draft. Cite the supplied [pN] passage ID for each figure, with the correct field and unit; do not write source or quote fields. Do not copy financial values into energy fields. Use Needs specialist for unverified technical findings. Do not add any fields outside the schema.";
+      correction = "\nCORRECT YOUR PREVIOUS PLAN: " + reason + (draftDecision ? " " + decisionInstruction : "") + " Return a complete valid JSON plan for the same request. Use only the supplied IDs. Omit unsupported estimates (including invented zeroes) rather than losing the scenario draft. Cite the supplied [pN] passage ID for each figure, with the correct field and unit; do not write source or quote fields. Do not copy financial values into energy fields. Use Needs specialist for unverified technical findings. Do not add any fields outside the schema.";
     }
   }
   if (!prepared) return null;
