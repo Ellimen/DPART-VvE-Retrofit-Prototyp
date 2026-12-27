@@ -1,3 +1,5 @@
+export const scenarioStartTodo = "Do you already have a document describing your renovation scenarios? Upload it to Mr VvE to draft the scenarios for review, or create a scenario yourself.";
+
 type ScenarioDocumentHelp = { title: string; instruction: string; button: string; reopen: string; prompt: string };
 const help: Record<string, ScenarioDocumentHelp> = {
   "feasibility-2": {
@@ -24,4 +26,8 @@ const help: Record<string, ScenarioDocumentHelp> = {
 };
 export function scenarioDocumentHelp(view: string): ScenarioDocumentHelp | null {
   return Object.hasOwn(help, view) ? help[view] : null;
+}
+
+export function openScenarioDocumentUpload(view: string): void {
+  if (scenarioDocumentHelp(view)) window.dispatchEvent(new CustomEvent("vve:attach-step-files", { detail: { view } }));
 }

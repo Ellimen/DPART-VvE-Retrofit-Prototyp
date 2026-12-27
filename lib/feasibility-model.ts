@@ -1,4 +1,5 @@
 import * as z from "zod";
+import { scenarioStartTodo } from "./scenario-documents.ts";
 import { matchingEstimateSources } from "./estimate-notice.ts";
 import { feasibilityTextIssues } from "./text-quality.ts";
 import type { Assessment } from "./assessment-model.ts";
@@ -99,6 +100,7 @@ export function feasibleCompleted(record: FeasibilityRecord | null, buildingRevi
 export function feasibilityTaskStatus(data: FeasibilityData, step: StepId, assessment: Assessment | undefined, state: { completed: StepId[]; dirty: boolean; buildingDirty?: boolean; assessmentComplete: boolean }) {
   if (state.completed.includes(step) && !state.dirty && !state.buildingDirty) return "No to-dos open for this step.";
   if (state.buildingDirty) return "Save or discard the changes in 1.3 before finishing this step.";
+  if (step === "2.1.2" && !data.scenarios.length && state.assessmentComplete && !state.dirty) return scenarioStartTodo;
   const missing = feasibilityMissing(data, step, assessment);
   if (missing.length) return missing[0];
   if (state.dirty) return `Save feasibility data in the bottom bar, then choose Complete ${step}.`;

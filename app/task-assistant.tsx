@@ -15,14 +15,16 @@ import { stepPrompts } from "../lib/step-prompts";
 import { PromptSuggestions } from "./prompt-suggestions";
 import { decisionDownloadEvent } from "./decision-download";
 import { MjopIntakeCard } from "./mjop-intake";
+import { scenarioStartTodo, scenarioDocumentHelp, openScenarioDocumentUpload } from "../lib/scenario-documents";
 import { mjopQuestion, mjopUploadTodo, mjopIntakePhase, openMjopUpload, mjopImportAppliedEvent } from "../lib/mjop-intake";
 
 export type StepQuestion = { id: string; text: string };
-export function TaskAssistantCard({ todo, busy, error, complete = false, stepId, disabled, onRefresh, children, conversation, settled = false, expanded = false, onToggleConversation, todoContent, target, onOpen, next, reviewQuestions = false }: {
+export function TaskAssistantCard({ todo, busy, error, complete = false, stepId, disabled, onRefresh, children, conversation, settled = false, expanded = false, onToggleConversation, todoContent, target, onOpen, next, reviewQuestions = false, documentUpload }: {
   todo: string; busy: boolean; error: string; complete?: boolean; stepId?: string; disabled: boolean; settled?: boolean;
-  onRefresh: () => void; todoContent?: ReactNode; reviewQuestions?: boolean; children?: ReactNode; conversation?: ReactNode;
+  onRefresh: () => void; todoContent?: ReactNode; reviewQuestions?: boolean; children?: ReactNode; conversation?: ReactNode; documentUpload?: { view: string; initial: boolean };
   expanded?: boolean; onToggleConversation?: () => void; target?: TaskTarget | null; onOpen?: () => void; next?: { href: string; label: string };
 }) {
+  const documentHelp = documentUpload ? scenarioDocumentHelp(documentUpload.view) : null;
   return <section className="task-assistant" aria-label="Mr VvE step assistant" translate="no">
     <div className="task-assistant-heading"><div className="task-assistant-avatar" aria-hidden="true">M<span>VvE</span></div><h2>Mr VvE <span>Step guidance</span></h2>
       {onToggleConversation && <button className="assistant-disclosure" type="button" onClick={onToggleConversation} aria-expanded={expanded} aria-controls="step-chat-log" aria-label={expanded ? "Hide conversation with Mr VvE" : "Show conversation with Mr VvE"}>{expanded ? "Hide conversation" : "Show conversation"}<Icon name="chevron" /></button>}
@@ -35,11 +37,13 @@ export function TaskAssistantCard({ todo, busy, error, complete = false, stepId,
         {!complete && error && <p className="form-error">{error} The required action above is still available. <button className="quiet" type="button" disabled={disabled} onClick={onRefresh}>Try again</button></p>}
         {!complete && todoContent}
         <div className="task-guidance-actions">
-        {!complete && target && onOpen && <button type="button" className="secondary task-target" onClick={onOpen}>{target.label}</button>}
+        {!complete && documentUpload && documentHelp && <button type="button" className={(documentUpload.initial ? "primary" : "secondary") + " task-target"} disabled={disabled} onClick={() => openScenarioDocumentUpload(documentUpload.view)}><Icon name="upload" />{documentHelp.button}</button>}
+        {!complete && target && onOpen && <button type="button" className="secondary task-target" onClick={onOpen}>{documentUpload?.initial && target.id === "scenario-add" ? "Create a scenario myself" : target.label}</button>}
         {!complete && reviewQuestions && <button type="button" className="secondary task-target" onClick={() => window.dispatchEvent(new CustomEvent("open-task-target", { detail: { decision: "choice", field: "Questions for the owners meeting (optional)" } }))}>Review optional meeting questions</button>}
         {complete && stepId === "2.1.5" && <button type="button" className="primary task-target" aria-haspopup="dialog" onClick={() => window.dispatchEvent(new Event(decisionDownloadEvent))}><Icon name="arrowDown" />Download decision brief (PDF / Word)</button>}
         {complete && next && <a className="secondary task-target" href={next.href}>{next.label}</a>}
         </div>
+        {!complete && documentHelp && <details className="step-about scenario-document-help"><summary>How document import works</summary><p>Upload a PDF, Word or Excel file to Mr VvE. {documentHelp.instruction}</p></details>}
       </div>
       {children}<div className="step-chat-slot">{conversation}</div>
     </div>
@@ -58,7 +62,7 @@ export function TaskAssistant({ view, state, paused, onTodo, onAsk, children, co
     : overview && current && !waitingForStudy ? overviewTaskStatus(view, { completed: state.completed, assessmentComplete, buildingDirty: dirty, studyDirty: feasibility?.dirty }, feasibility?.draft, current)
     : feasibility?.draft && step ? feasibilityTaskStatus(feasibility.draft, step.id, record ?? undefined, { completed: feasibility.completed, dirty: feasibility.dirty, buildingDirty: dirty, assessmentComplete }) : null;
   const complete = overview ? fixedTodo === noOpenTasks : view === "assessment" ? assessmentComplete && !dirty : !dirty && !feasibility?.dirty && Boolean(step && state.completed.includes(step.id));
-  const contextual = !intakePhase && !complete && !overview && (view === "assessment" ? fixedTodo === null : Boolean(step && assessmentComplete && !dirty && feasibility?.draft && !feasibility.dirty && feasibilityMissing(feasibility.draft, step.id, record ?? undefined).length));
+  const contextual = fixedTodo !== scenarioStartTodo && !intakePhase && !complete && !overview && (view === "assessment" ? fixedTodo === null : Boolean(step && assessmentComplete && !dirty && feasibility?.draft && !feasibility.dirty && feasibilityMissing(feasibility.draft, step.id, record ?? undefined).length));
   const payload = JSON.stringify({ view, detail: state.detail, completed: [...state.completed].sort(), dirty, ...(dirty ? { draftSummary: draftTaskSummary(draft) } : {}) });
   const key = payload + ":" + record?.building.revision + ":" + feasibility?.record?.revision + ":" + Boolean(assessmentComplete) + ":" + mjopAvailability;
   const fallbackTodo = complete ? noOpenTasks : fixedTodo ?? (target ? target.label + ". Enter the required information, then save your changes in the bottom bar." : "Review the information in this task.");
@@ -93,5 +97,5 @@ export function TaskAssistant({ view, state, paused, onTodo, onAsk, children, co
       if (answer === "yes") requestAnimationFrame(() => { openMjopUpload(); });
     });
   }} />;
-  return <TaskAssistantCard todoContent={intake} reviewQuestions={Boolean(view === "feasibility-5" && feasibility?.draft && !feasibilityMissing(feasibility.draft, "2.1.5", record ?? undefined).length && target?.field !== "Questions for the owners meeting (optional)")} todo={todo} busy={contextual && busy} error={contextual ? error : ""} target={target} onOpen={() => window.dispatchEvent(new CustomEvent("open-task-target", { detail:target }))} next={next} complete={complete} stepId={view === "assessment" ? "1.3" : step?.id} settled={!contextual} disabled={paused || loading || waitingForStudy} onRefresh={() => setRefresh(value => value + 1)} conversation={conversation} expanded={expanded} onToggleConversation={onToggleConversation}>{children}{!intakePhase && state.delivery === "auto" && onAsk && <PromptSuggestions prompts={stepPrompts(view, { assessmentComplete, completed:state.completed, hasPreferredScenario:Boolean(feasibility?.draft && selectedScenarios(feasibility.draft).length) })} disabled={paused || loading || waitingForStudy} onAsk={onAsk} />}</TaskAssistantCard>;
+  return <TaskAssistantCard documentUpload={view === "feasibility-2" ? { view, initial: fixedTodo === scenarioStartTodo } : undefined} todoContent={intake} reviewQuestions={Boolean(view === "feasibility-5" && feasibility?.draft && !feasibilityMissing(feasibility.draft, "2.1.5", record ?? undefined).length && target?.field !== "Questions for the owners meeting (optional)")} todo={todo} busy={contextual && busy} error={contextual ? error : ""} target={target} onOpen={() => window.dispatchEvent(new CustomEvent("open-task-target", { detail:target }))} next={next} complete={complete} stepId={view === "assessment" ? "1.3" : step?.id} settled={!contextual} disabled={paused || loading || waitingForStudy} onRefresh={() => setRefresh(value => value + 1)} conversation={conversation} expanded={expanded} onToggleConversation={onToggleConversation}>{children}{!intakePhase && state.delivery === "auto" && onAsk && <PromptSuggestions prompts={stepPrompts(view, { assessmentComplete, completed:state.completed, hasPreferredScenario:Boolean(feasibility?.draft && selectedScenarios(feasibility.draft).length) })} disabled={paused || loading || waitingForStudy} onAsk={onAsk} />}</TaskAssistantCard>;
 }

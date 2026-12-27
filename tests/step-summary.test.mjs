@@ -80,7 +80,7 @@ test("upcoming-only summary excludes past-only, undated-only and empty component
 test("feasibility guidance explains data entry, saving, prerequisites and explicit completion", () => {
   const data = emptyFeasibility(), step = "2.1.2";
   const state = { completed: [], dirty: false, assessmentComplete: true };
-  assert.match(feasibilityTaskStatus(data, step, undefined, state), /at least one scenario/);
+  assert.match(feasibilityTaskStatus(data, step, undefined, state), /document.*Upload.*or create a scenario/);
   assert.match(feasibilityTaskStatus(data, step, undefined, { ...state, buildingDirty: true }), /Save or discard.*1.3/);
   data.scenarios = ["Roof"].map((title, i) => ({ ...newScenario("option-" + i), title, measures: "Insulate the shared surfaces." }));
   assert.match(feasibilityTaskStatus(data, step, undefined, { ...state, dirty: true }), /Save feasibility data.*Complete 2.1.2/);

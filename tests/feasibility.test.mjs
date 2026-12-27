@@ -312,3 +312,65 @@ test("saved feasibility gaps receive an AI explanation with the actual scenario 
   assert.ok(context.study.scenarios.some(row=>row.title === "Roof and wall insulation"));
   assert.equal(context.scenarioNotice,undefined);
 });
+
+test("the first scenario guidance offers document import without a model call or changing saved data", async () => {
+  const { scenarioStartTodo } = await import("../lib/scenario-documents.ts");
+  const db = openFeasibilityDatabase(); const before = db.read(); db.close();
+  const post = createTaskGuidance({ fetcher: async () => { throw Error("The document/manual choice must be visible before AI generation"); } });
+  const response = await post(new Request("http://localhost/api/guidance", { method: "POST", body: JSON.stringify({ view: "feasibility-2", detail: "compact", completed: ["2.1.1"], dirty: false }) }));
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).todo, scenarioStartTodo);
+  const reopened = openFeasibilityDatabase();
+  try { assert.deepEqual(reopened.read(), before); } finally { reopened.close(); }
+});
+
+test("scenario upload is in Current to-do before manual creation, with no second upload banner", async () => {
+  const { scenarioStartTodo } = await import("../lib/scenario-documents.ts");
+  const record = newAssessment(), data = { ...emptyFeasibility(), reviewed: true };
+  const modules = uiModules({
+    [resolve("app/assessment-state.tsx")]: "const record=" + JSON.stringify(record) + ";export const useAssessment=()=>({record,draft:record,dirty:false,loading:false,assessmentComplete:true});",
+    [resolve("app/feasibility-state.tsx")]: "const data=" + JSON.stringify(data) + ";export const useFeasibility=()=>({record:{data,revision:1},draft:data,completed:['2.1.1'],dirty:false,loading:false,saving:false,setDraft(){},save(){},discard(){},complete(){}});",
+  });
+  try {
+    const { TaskAssistant, TaskAssistantCard } = await modules.load("app/task-assistant.tsx");
+    const { Feasibility } = await modules.load("app/feasibility.tsx");
+    const state = { completed: ["2.1.1"], delivery: "manual", detail: "compact" };
+    const assistant = h(TaskAssistant, { view: "feasibility-2", state, paused: false, onTodo() {} });
+    const html = renderToStaticMarkup(h(Feasibility, { view: "feasibility-2", state, assistant }));
+    const todo = html.match(/<div class="task-assistant-todo"[\s\S]*?<div class="step-chat-slot">/)[0];
+    assert.ok(todo.includes(scenarioStartTodo));
+    assert.ok(todo.indexOf("Upload scenario document") < todo.indexOf("Create a scenario myself"));
+    assert.equal((todo.match(/Upload scenario document/g) ?? []).length, 1);
+    assert.match(todo, /How document import works/);
+    assert.match(todo, /carried forward to the cost comparison in 2.1.4/);
+    assert.doesNotMatch(html, /class="scenario-document"/);
+    const completed = renderToStaticMarkup(h(TaskAssistantCard, { todo: scenarioStartTodo, documentUpload: { view: "feasibility-2", initial: true }, complete: true, stepId: "2.1.2", busy: false, error: "", disabled: false, onRefresh() {} }));
+    assert.doesNotMatch(completed, /Upload scenario document|Create a scenario myself|How document import works/);
+    for (const [view, title] of [["feasibility-3", "Upload technical document"], ["feasibility-4", "Upload cost or energy document"]]) {
+      const other = renderToStaticMarkup(h(Feasibility, { view, state }));
+      assert.match(other, /class="scenario-document"/);
+      assert.ok(other.includes(title));
+    }
+  } finally { modules.close(); }
+});
+
+test("the top upload action targets the current step chat and the manual alternative remains independent", async () => {
+  const { taskTarget } = await import("../lib/task-target.ts");
+  const { scenarioStartTodo, openScenarioDocumentUpload } = await import("../lib/scenario-documents.ts");
+  const modules = uiModules(), previousWindow = globalThis.window, events = []; let manual = 0;
+  globalThis.window = { dispatchEvent: event => { events.push(event); return true; } };
+  try {
+    const { TaskAssistantCard } = await modules.load("app/task-assistant.tsx");
+    const element = TaskAssistantCard({ todo: scenarioStartTodo, documentUpload: { view: "feasibility-2", initial: true }, target: taskTarget("feasibility-2", null, emptyFeasibility()), onOpen: () => manual++, busy: false, error: "", disabled: false, onRefresh() {} });
+    const buttons = [];
+    function walk(node) { if (Array.isArray(node)) return node.forEach(walk); if (!node?.props) return; if (node.type === "button") buttons.push(node); walk(node.props.children); }
+    walk(element);
+    const upload = buttons.find(button => Array.isArray(button.props.children) && button.props.children.at(-1) === "Upload scenario document");
+    assert.ok(upload); upload.props.onClick();
+    assert.equal(events.length, 1); assert.equal(events[0].type, "vve:attach-step-files"); assert.equal(events[0].detail.view, "feasibility-2");
+    assert.equal(manual, 0);
+    buttons.find(button => button.props.children === "Create a scenario myself").props.onClick();
+    assert.equal(manual, 1); assert.equal(events.length, 1);
+    openScenarioDocumentUpload("assessment"); assert.equal(events.length, 1, "unrelated views cannot trigger the scenario picker");
+  } finally { if (previousWindow === undefined) delete globalThis.window; else globalThis.window = previousWindow; modules.close(); }
+});
