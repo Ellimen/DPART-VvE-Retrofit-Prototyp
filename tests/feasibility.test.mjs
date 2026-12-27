@@ -347,8 +347,9 @@ test("scenario upload is in Current to-do before manual creation, with no second
     const completed = renderToStaticMarkup(h(TaskAssistantCard, { todo: scenarioStartTodo, documentUpload: { view: "feasibility-2", initial: true }, complete: true, stepId: "2.1.2", busy: false, error: "", disabled: false, onRefresh() {} }));
     assert.doesNotMatch(completed, /Upload scenario document|Create a scenario myself|How document import works/);
     for (const [view, title] of [["feasibility-3", "Upload technical document"], ["feasibility-4", "Upload cost or energy document"]]) {
-      const other = renderToStaticMarkup(h(Feasibility, { view, state }));
-      assert.match(other, /class="scenario-document"/);
+      const otherAssistant = h(TaskAssistant, { view, state, paused: false, onTodo() {} });
+      const other = renderToStaticMarkup(h(Feasibility, { view, state, assistant: otherAssistant }));
+      assert.doesNotMatch(other, /class="scenario-document"/);
       assert.ok(other.includes(title));
     }
   } finally { modules.close(); }
@@ -373,4 +374,87 @@ test("the top upload action targets the current step chat and the manual alterna
     assert.equal(manual, 1); assert.equal(events.length, 1);
     openScenarioDocumentUpload("assessment"); assert.equal(events.length, 1, "unrelated views cannot trigger the scenario picker");
   } finally { if (previousWindow === undefined) delete globalThis.window; else globalThis.window = previousWindow; modules.close(); }
+});
+
+test("technical and comparison guidance immediately offer their document routes without a model call", async () => {
+  const { scenarioDocumentStartTodo } = await import("../lib/scenario-documents.ts");
+  for (const [view, step] of [["feasibility-3", "2.1.3"], ["feasibility-4", "2.1.4"]]) {
+    const db = openFeasibilityDatabase(); let before;
+    try {
+      const current = db.read();
+      const row = { ...newScenario("roof"), title: "Roof insulation", measures: "Insulate the shared roof." };
+      if (step === "2.1.4") Object.assign(row, { technicalStatus: "Needs specialist", technicalFinding: "The roof build-up requires verification.", specialistCheck: "Check moisture and load capacity." });
+      before = db.save(current.revision, current.buildingRevision, { ...emptyFeasibility(), reviewed: true, scenarios: [row] });
+    } finally { db.close(); }
+    const post = createTaskGuidance({ fetcher: async () => { throw Error("The document/manual choice must be immediate"); } });
+    const response = await post(new Request("http://localhost/api/guidance", { method: "POST", body: JSON.stringify({ view, detail: "compact", completed: ["2.1.1", "2.1.2"], dirty: false }) }));
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).todo, scenarioDocumentStartTodo(step, before.data));
+    const reopened = openFeasibilityDatabase();
+    try { assert.deepEqual(reopened.read(), before); } finally { reopened.close(); }
+  }
+});
+
+test("technical and cost uploads are top actions with working step-specific manual alternatives", async () => {
+  const { taskTarget } = await import("../lib/task-target.ts");
+  const { scenarioDocumentStartTodo, scenarioDocumentHelp } = await import("../lib/scenario-documents.ts");
+  const previousWindow = globalThis.window, events = []; let manual = 0;
+  globalThis.window = { dispatchEvent: event => { events.push(event); return true; } };
+  try {
+    for (const [view, step, upload] of [["feasibility-3", "2.1.3", "Upload technical document"], ["feasibility-4", "2.1.4", "Upload cost or energy document"]]) {
+      const record = newAssessment(), row = { ...newScenario("roof"), title: "Roof insulation", measures: "Insulate the shared roof." };
+      if (step === "2.1.4") Object.assign(row, { technicalStatus: "Needs specialist", technicalFinding: "Check the roof build-up.", specialistCheck: "Confirm the insulation specification." });
+      const data = { ...emptyFeasibility(), reviewed: true, scenarios: [row] };
+      const completed = step === "2.1.3" ? ["2.1.1", "2.1.2"] : ["2.1.1", "2.1.2", "2.1.3"];
+      const modules = uiModules({
+        [resolve("app/assessment-state.tsx")]: "const record=" + JSON.stringify(record) + ";export const useAssessment=()=>({record,draft:record,dirty:false,loading:false,assessmentComplete:true});",
+        [resolve("app/feasibility-state.tsx")]: "const data=" + JSON.stringify(data) + ",completed=" + JSON.stringify(completed) + ";export const useFeasibility=()=>({record:{data,revision:1},draft:data,completed,dirty:false,loading:false,saving:false,setDraft(){},save(){},discard(){},complete(){}});",
+      });
+      try {
+        const { TaskAssistant, TaskAssistantCard } = await modules.load("app/task-assistant.tsx"), { Feasibility } = await modules.load("app/feasibility.tsx");
+        const state = { completed, delivery: "manual", detail: "compact" };
+        const html = renderToStaticMarkup(h(Feasibility, { view, state, assistant: h(TaskAssistant, { view, state, paused: false, onTodo() {} }) }));
+        const todo = html.match(/<div class="task-assistant-todo"[\s\S]*?<div class="step-chat-slot">/)[0], help = scenarioDocumentHelp(view);
+        assert.ok(todo.includes(scenarioDocumentStartTodo(step, data)));
+        assert.ok(todo.indexOf(upload) < todo.indexOf(help.manual));
+        assert.match(todo, /How document import works/);
+        assert.doesNotMatch(html, /class="scenario-document"/);
+        const element = TaskAssistantCard({ todo: scenarioDocumentStartTodo(step, data), documentUpload: { view, initial: true }, target: taskTarget(view, record, data), onOpen: () => manual++, busy: false, error: "", disabled: false, onRefresh() {} });
+        const buttons = [];
+        function walk(node) { if (Array.isArray(node)) return node.forEach(walk); if (!node?.props) return; if (node.type === "button") buttons.push(node); walk(node.props.children); }
+        walk(element);
+        buttons.find(button => Array.isArray(button.props.children) && button.props.children.at(-1) === upload).props.onClick();
+        assert.equal(events.at(-1).type, "vve:attach-step-files");
+        assert.equal(events.at(-1).detail.view, view);
+        buttons.find(button => button.props.children === help.manual).props.onClick();
+        const finished = renderToStaticMarkup(h(TaskAssistantCard, { todo: "", documentUpload: { view, initial: true }, complete: true, stepId: step, busy: false, error: "", disabled: false, onRefresh() {} }));
+        assert.ok(!finished.includes(upload));
+        assert.ok(!finished.includes(help.manual));
+      } finally { modules.close(); }
+    }
+    assert.equal(events.length, 2);
+    assert.equal(manual, 2);
+  } finally { if (previousWindow === undefined) delete globalThis.window; else globalThis.window = previousWindow; }
+});
+
+test("document entry choices do not replace guidance for imported or partially recorded technical and cost values", async () => {
+  const { scenarioDocumentStartTodo } = await import("../lib/scenario-documents.ts");
+  const { feasibilityTaskStatus } = await import("../lib/feasibility-model.ts");
+  const data = readyData(), before = JSON.stringify(data);
+  assert.equal(scenarioDocumentStartTodo("2.1.3", data), null);
+  assert.equal(scenarioDocumentStartTodo("2.1.4", data), null);
+  const review = feasibilityTaskStatus(data, "2.1.4", undefined, { completed: ["2.1.1", "2.1.2", "2.1.3"], dirty: false, assessmentComplete: true });
+  assert.match(review, /Review the investment basis, cost and energy estimates/);
+  assert.doesNotMatch(review, /Do you already have/);
+  const blank = { ...emptyFeasibility(), scenarios: [{ ...newScenario("blank"), title: "Roof", measures: "Roof insulation" }] };
+  blank.scenarios[0].costLow = 0;
+  assert.equal(scenarioDocumentStartTodo("2.1.4", blank), null, "an explicit zero is a recorded value");
+  blank.scenarios[0].costLow = null; blank.scenarios[0].estimateNote = "The cost is unknown until quotes are received.";
+  assert.equal(scenarioDocumentStartTodo("2.1.4", blank), null, "recorded uncertainty is useful input");
+  blank.scenarios[0].specialistCheck = "Confirm the roof structure.";
+  assert.equal(scenarioDocumentStartTodo("2.1.3", blank), null, "keep already imported technical checks visible");
+  blank.scenarios[0].technicalStatus = "Not feasible";
+  assert.equal(scenarioDocumentStartTodo("2.1.4", blank), null, "do not ask for estimates of excluded scenarios");
+  assert.equal(scenarioDocumentStartTodo("2.1.3", emptyFeasibility()), null, "scenarios must exist first");
+  assert.equal(JSON.stringify(data), before);
 });

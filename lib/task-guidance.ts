@@ -1,4 +1,5 @@
 import { mjopQuestion } from "./mjop-intake.ts";
+import { scenarioDocumentStartTodo } from "./scenario-documents.ts";
 import { visibleFieldNames } from "./visible-field-names.ts";
 import { projectDatabasePath } from "./project-db.ts";
 import { createHash } from "node:crypto";
@@ -47,7 +48,7 @@ export function createTaskGuidance(options: LocalImportOptions = {}) {
             try { const parsed = feasibilityDataSchema.safeParse(JSON.parse(data.draftSummary).feasibilityData); if (parsed.success) current = parsed.data; } catch { /* Saved fields remain authoritative. */ }
           }
           const todo = feasibilityTaskStatus(current, step.id as typeof feasibility.completed[number], record, { completed: feasibility.completed, dirty: data.dirty, assessmentComplete });
-          if (data.dirty || !assessmentComplete || step.id === "2.1.2" && !current.scenarios.length || feasibility.completed.includes(step.id as typeof feasibility.completed[number]) || !feasibilityMissing(current, step.id as typeof feasibility.completed[number], record).length) return Response.json({ todo, key: "feasibility:" + step.id + ":" + feasibility.revision }, { headers });
+          if (data.dirty || !assessmentComplete || scenarioDocumentStartTodo(step.id, current) !== null || feasibility.completed.includes(step.id as typeof feasibility.completed[number]) || !feasibilityMissing(current, step.id as typeof feasibility.completed[number], record).length) return Response.json({ todo, key: "feasibility:" + step.id + ":" + feasibility.revision }, { headers });
           studyContext = feasibilityContext(current);
           requiredNextAction = todo;
         } finally { feasibilityDb.close(); }
