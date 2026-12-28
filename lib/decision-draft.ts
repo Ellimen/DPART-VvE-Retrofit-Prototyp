@@ -20,12 +20,31 @@ export function decisionDraftFields(text: string): DecisionDraftField[] {
 /** Benefits belong to individual scenarios, not to the global reason/questions. */
 export function scenarioDecisionDraftFields(text: string): ScenarioDecisionDraftField[] {
   const request = text.split(decisionDraftInstructions)[0].trim();
-  if (/^(?:please\s+)?(?:explain|why|how|what|where|when|warum|wieso|wie|was|wo)\b/i.test(request)) return [];
-  if (!/\b(?:draft|write|prepare|formulate|compose|fill|give|list|suggest|add|include|provide|populate|put|insert|erstell\w*|entwirf|formulier\w*|schreib\w*|gib|nenne|zeig\w*|opstell\w*|geef|vul)\b/i.test(request)) return [];
+  if (/^(?:please\s+)?(?:explain|why|how|what|where|when|should i|must i|do i|can i|may i|warum|wieso|wie|was|wo|sollte ich|soll ich|muss ich|kann ich)\b/i.test(request)) return [];
+  const continuation = /^(?:and|und|en|also|auch)\s+(?:additional\s+)?(?:benefits?|remarks?|advantages?|arguments?|vorteile|anmerkungen|bemerkungen|voordelen|opmerkingen)(?:\s*\(optional\))?[?!. ]*$/i.test(request);
+  if (!continuation && !/\b(?:draft|write|prepare|formulate|compose|fill|give|list|suggest|add|include|provide|populate|put|insert|erstell\w*|entwirf|formulier\w*|schreib\w*|gib|nenne|zeig\w*|ausfüllen|ausfuellen|fülle?n?|eintragen|einfüg\w*|ergänz\w*|hinzufüg\w*|opstell\w*|geef|vul|invullen|toevoegen)\b/i.test(request)) return [];
   const fields: ScenarioDecisionDraftField[] = [];
   if (/\b(?:benefits?|advantages?|arguments?|vorteile\w*|argumente\w*|voordelen\w*)\b|additionalBenefits/i.test(request)) fields.push("additionalBenefits");
   if (/\b(?:remarks?|anmerk\w*|bemerk\w*|opmerking\w*)\b|decisionRemarks/i.test(request)) fields.push("decisionRemarks");
   return fields;
+}
+
+// Resolve a short field continuation or explicit confirmation against the
+// immediately preceding user request, not against arbitrary older chat text.
+export function resolveScenarioDecisionDraft(messages: { role: string; content: string }[]) {
+  const request = messages.at(-1)?.content ?? "";
+  const previous = messages.slice(0, -1).filter(message => message.role === "user").slice(-2).map(message => message.content);
+  const fields = scenarioDecisionDraftFields(request);
+  const continuation = /^(?:and|und|en|also|auch)\s+/i.test(request.trim()) && fields.length > 0;
+  const confirmation = /^(?:yes|ja|okay|ok)[,! ]+(?:(?:please|bitte)\s+)?(?:add|insert|fill|include|füge|trag|nimm|ergänze|voeg|vul)\b/i.test(request.trim());
+  const previousRequest = previous.at(-1) ?? "";
+  const priorFields = scenarioDecisionDraftFields(previousRequest);
+  if (!fields.length && confirmation && priorFields.length) {
+    const targetRequest = /^(?:and|und|en|also|auch)\s+/i.test(previousRequest.trim()) && scenarioDecisionDraftFields(previous[0] ?? "").length
+      ? previous[0] : previousRequest;
+    return { fields: priorFields, targetRequest };
+  }
+  return { fields, targetRequest: continuation && priorFields.length ? previousRequest : request };
 }
 
 export function scenarioDecisionDraftTargets(text: string, scenarios: RenovationScenario[], selectedIds: string[]) {
@@ -57,7 +76,7 @@ export function decisionDraftInstruction(fields: DecisionDraftField[], scenarioF
     + "For each scenario write the requested " + scenarioFields.join(" and ") + " text exactly once in its named property. Combine all benefits for that scenario in one coherent text, using short bullets if useful. "
     + (fields.length ? "Also fill only the requested study properties: " + fields.join(" and ") + ". " : "")
     + "Use the exact object keys in the output schema. Do not return an operations array, invent IDs or repeat earlier reason/questions requests. "
-    + "Write qualitative, possible benefits grounded in the saved measures and findings for that scenario, and keep unresolved checks as qualifications. Do not invent savings percentages, guarantees, verified suitability, specifications or other figures. Any figure must already be recorded for that same scenario. "
+    + "Write qualitative, possible benefits grounded in the saved measures and findings for that scenario, and keep unresolved checks as qualifications. Prefer qualitative text without figures or repeated estimates; the comparison already shows the costs and energy effects. Do not invent savings percentages, guarantees, verified suitability, specifications or other figures. Mention a recorded figure (such as a planned maintenance year) only when genuinely useful and clearly supported by that same scenario. Use unnumbered bullets; do not repeat scenario numbers or titles in the field text. "
     + "Do not invent maintenance-cost claims or infer compatibility from missing information. Do not present unrelated building advice or work outside this scenario as a benefit. Describe potential energy, cost and carbon effects with the recorded qualifications. Preserve the selected scenarios, their measures and estimates. The values must be ready to insert directly into the form for the owners. Keep source markers and application field names out of the prose. Supporting references may go in the separate evidence metadata.";
   return "This is an explicit decision-text draft request. Return requested=true and concrete changes ONLY for "
     + [fields.length ? "setStudy " + fields.join(" and ") : "", scenarioFields.length ? "setScenario " + scenarioFields.join(" and ") : ""].filter(Boolean).join("; ")

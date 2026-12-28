@@ -14,8 +14,9 @@ import { allowsChangePlanning } from "../lib/chat-intent.ts";
 import { proposeBuildingChanges, GET, POST, PATCH } from "../lib/chat-changes.ts";
 import { createChatHandlers } from "../lib/chat-service.ts";
 import { jsonLines } from "../lib/chat-model.ts";
-import { decisionDraftFields, scenarioDecisionDraftFields, scenarioDecisionDraftTargets } from "../lib/decision-draft.ts";
+import { decisionDraftFields, scenarioDecisionDraftFields, scenarioDecisionDraftTargets, resolveScenarioDecisionDraft } from "../lib/decision-draft.ts";
 import { decisionDraftInstructions } from "../lib/decision-text.ts";
+import { asksAboutOptionalDecisionFields } from "../lib/optional-decision-help.ts";
 import { stepPrompts } from "../lib/step-prompts.ts";
 import { openKnowledge } from "../lib/chat-knowledge.ts";
 import { estimateNoticePrefix, estimateNoticeSignature, estimateAcceptanceText } from "../lib/estimate-notice.ts";
@@ -531,4 +532,115 @@ test("conflicting suggestions may be deselected while other AI changes and manua
   assert.equal(study().data.scenarios[1].additionalBenefits, preview.changes[other].after);
   assert.equal(study().data.decisionReason, "My own reason.");
   assert.deepEqual(study().completed, before.completed);
+});
+
+test("repeated invented benefits are rewritten before the original request fails", async () => {
+  editStudy(data => {
+    data.scenarios[0].title = "Idea 1: Solar panels on shared roof";
+    data.scenarios[0].measures = "Install solar panels for electricity generation after the roof renewal.";
+    data.scenarios[1].title = "Idea 2: Shared hybrid heat pump";
+    data.scenarios[1].measures = "Improve shared heating with a hybrid heat pump.";
+  });
+  const before = study();
+  let calls = 0;
+  const preview = await proposeFeasibilityChanges(model, messages("Can you add additional benefits for both ideas please?"), "feasibility-5", signal(), {
+    fetcher: async (_url, init) => {
+      const body = JSON.parse(init.body), task = JSON.parse(body.messages[1].content);
+      calls++;
+      assert.match(body.messages[0].content, /Prefer qualitative/);
+      if (calls > 1) {
+        assert.match(task.correction, /rewrite.*qualitative statements/);
+        assert.equal(task.rejectedDrafts[0].scenario, "Idea 1: Solar panels on shared roof");
+        assert.deepEqual(task.rejectedDrafts[0].unsupported, [37]);
+      }
+      return draftResponse({
+        "scenario-1": { additionalBenefits: calls < 3 ? "Cut electricity bills by 37%." : "Use electricity generated on the shared roof, with potential savings depending on shared consumption." },
+        "scenario-2": { additionalBenefits: "Potentially reduce reliance on gas, subject to technical checks." },
+      });
+    },
+  });
+  assert.equal(calls, 3);
+  assert.equal(preview.changes.length, 2);
+  assert.doesNotMatch(preview.changes.map(c => c.after).join(" "), /37%/);
+  assert.deepEqual(study(), before);
+  const saved = saveFeasibilityChanges(preview.id, [0, 1]);
+  assert.match(saved.data.scenarios[0].additionalBenefits, /potential savings/);
+  assert.match(saved.data.scenarios[1].additionalBenefits, /reduce reliance on gas/);
+  assert.equal(saved.data.decisionReason, before.data.decisionReason);
+});
+
+test("persistent invalid decision drafts offer Retry answer instead of silently re-running on punctuation", async () => {
+  editStudy(data => { data.scenarios[0].title = "Idea 1: Solar panels"; data.scenarios[1].title = "Idea 2: Hybrid heat pump"; });
+  const before = study();
+  let calls = 0;
+  assert.equal(allowsChangePlanning("?"), false);
+  const handlers = createChatHandlers({ retrieve: () => [], remember: async () => {}, fetcher: async (url, init) => {
+    if (url.endsWith("/api/show")) return Response.json({ details: { format: "gguf" }, capabilities: ["completion"], model_info: { "qwen.context_length": 40960 } });
+    calls++;
+    assert.equal(JSON.parse(init.body).stream, false);
+    return draftResponse({
+      "scenario-1": { additionalBenefits: "Save 37%." },
+      "scenario-2": { additionalBenefits: "Reduce reliance on gas." },
+    });
+  } });
+  const result = await handlers.POST(new Request("http://localhost/api/chat", { method: "POST", body: JSON.stringify({
+    messages: messages("Can you add additional benefits for both ideas please?"),
+    prepareChanges: true, context: { view: "feasibility-5", mode: "step", detail: "compact" },
+  }) }));
+  const events = []; for await (const event of jsonLines(result.body)) events.push(event);
+  assert.equal(calls, 3);
+  assert.match(events[0].text, /No values were changed/);
+  assert.equal(events.at(-1).type, "error");
+  assert.match(events.at(-1).error, /Retry answer/);
+  assert.deepEqual(study(), before);
+});
+
+test("optional remarks field requests and short follow-ups go to the requested draft, not fixed help", async () => {
+  editStudy(data => {
+    data.scenarios[0].title = "Idea 1: Solar panels"; data.scenarios[1].title = "Idea 2: Hybrid heat pump";
+    data.scenarios.push({ ...newScenario("extra"), title: "S3: Maintenance", measures: "Other option" });
+    Object.assign(data, scenarioSelectionPatch(["solar", "pump"]));
+    data.scenarios[0].additionalBenefits = "Existing benefit.";
+  });
+  const explicit = "Additional remarks (optional) kannst du dies ausfüllen?";
+  assert.deepEqual(scenarioDecisionDraftFields(explicit), ["decisionRemarks"]);
+  assert.deepEqual(scenarioDecisionDraftFields("and remarks?"), ["decisionRemarks"]);
+  assert.deepEqual(scenarioDecisionDraftFields("Should I add benefits?"), []);
+  assert.equal(asksAboutOptionalDecisionFields("Should I add benefits?"), true);
+  assert.equal(asksAboutOptionalDecisionFields(explicit), false);
+  assert.equal(asksAboutOptionalDecisionFields("and remarks?"), false);
+  assert.equal(asksAboutOptionalDecisionFields("What are possible benefits for solar panels?"), false);
+  const earlier = [
+    { role: "user", content: "Can you add additional benefits for both ideas please?" },
+    { role: "assistant", content: "Feasibility changes saved." },
+  ];
+  const continuation = [...earlier, ...messages("and remarks?")];
+  const confirmed = [...continuation, { role: "assistant", content: "Review Benefits and remarks" }, ...messages("ja füge es bitte mit ein")];
+  assert.deepEqual(resolveScenarioDecisionDraft(confirmed), { fields: ["decisionRemarks"], targetRequest: earlier[0].content });
+  assert.deepEqual(resolveScenarioDecisionDraft([...earlier, ...messages("?")]).fields, []);
+  for (const history of [messages(explicit), continuation, confirmed]) {
+    let calls = 0;
+    const handlers = createChatHandlers({ retrieve: () => [], remember: async () => {}, fetcher: async (url, init) => {
+      if (url.endsWith("/api/show")) return Response.json({ details: { format: "gguf" }, capabilities: ["completion"], model_info: { "qwen.context_length": 40960 } });
+      calls++;
+      const body = JSON.parse(init.body);
+      assert.equal(body.stream, false);
+      const schema = body.format.properties.drafts;
+      assert.deepEqual(schema.required, ["scenario-1", "scenario-2"]);
+      for (const row of Object.values(schema.properties)) assert.deepEqual(row.required, ["decisionRemarks"]);
+      return draftResponse({
+        "scenario-1": { decisionRemarks: "Check roof suitability and shared electricity allocation." },
+        "scenario-2": { decisionRemarks: "Confirm compatibility before detailed planning." },
+      });
+    } });
+    const result = await handlers.POST(new Request("http://localhost/api/chat", { method: "POST", body: JSON.stringify({
+      messages: history, prepareChanges: true, context: { view: "feasibility-5", mode: "step", detail: "compact" },
+    }) }));
+    const events = []; for await (const event of jsonLines(result.body)) events.push(event);
+    assert.equal(calls, 1, "The model must prepare the requested remarks.");
+    assert.match(events.at(-1).changeId, /^study-change-/);
+    const preview = await (await GET(new Request("http://localhost/api/chat/changes?id=" + events.at(-1).changeId))).json();
+    assert.deepEqual(preview.changes.map(row => row.label), ["Idea 1: Solar panels · Additional remarks", "Idea 2: Hybrid heat pump · Additional remarks"]);
+  }
+  assert.equal(study().data.scenarios[0].additionalBenefits, "Existing benefit.");
 });

@@ -218,7 +218,7 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
         else if (event.type === "error") throw new Error(event.error);
         else if (event.type === "done") {
           completed = true; updateAnswer(threadId, answerId, m => ({ ...m, status: "complete", sources: event.sources, changeId: event.changeId }));
-          setNotice(event.truncated ? "The answer reached its length limit. You can ask the model to continue." : context.shortened ? "Only the recent part of this conversation was used." : event.notice || "");
+          setNotice([event.notice, event.truncated ? "The answer reached its length limit. You can ask the model to continue." : "", context.shortened ? "Only the recent part of this conversation was used." : ""].filter(Boolean).join(" "));
           break;
         } else throw new Error("The chat returned an unreadable response.");
       }

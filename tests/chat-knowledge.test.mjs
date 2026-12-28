@@ -10,7 +10,8 @@ import { openAssessmentDatabase } from "./helpers/assessment-fixture.mjs";
 import { createChatHandlers } from "../lib/chat-service.ts";
 import { jsonLines, maxChatUserChars } from "../lib/chat-model.ts";
 import { searchWeb } from "../lib/chat-web.ts";
-import { planWebQuery, rememberUserDetails } from "../lib/chat-agent.ts";
+import { planWebQuery, fallbackWebQuery, rememberUserDetails } from "../lib/chat-agent.ts";
+import { allowsWebChangePlanning } from "../lib/chat-intent.ts";
 import { uiModules } from "./helpers/render-ui.mjs";
 
 const directory = mkdtempSync(join(tmpdir(), "vivi-rag-test-"));
@@ -262,5 +263,137 @@ test("the public search is scoped to the Netherlands and drops German-domain res
       ] });
     });
     assert.deepEqual(results.map(item => item.title), ["Dutch label"]);
+  } finally { if (previous === undefined) delete process.env.OLLAMA_API_KEY; else process.env.OLLAMA_API_KEY = previous; }
+});
+
+test("web query planning retries an incomplete thinking response with more generation room", async () => {
+  const budgets = [];
+  const query = await planWebQuery({ baseUrl: "http://127.0.0.1:11434", model: "qwen3:30b", thinking: true, thinkingControl: true }, "noch anderes?", "Solar panels on shared roof", new AbortController().signal, {
+    fetcher: async (_url, init) => {
+      const body = JSON.parse(init.body);
+      budgets.push(body.options.num_predict);
+      assert.equal(body.think, true);
+      return Response.json(budgets.length === 1
+        ? { done: true, done_reason: "length", message: { thinking: "...", content: "" } }
+        : { done: true, done_reason: "stop", message: { content: '{"query":"VvE solar panel technical requirements"}' } });
+    },
+  });
+  assert.equal(query, "VvE solar panel technical requirements");
+  assert.equal(budgets.length, 2);
+  assert.ok(budgets[0] > 512 && budgets[1] > budgets[0]);
+});
+
+test("web research follow-ups are questions, not confirmations of earlier edits", () => {
+  for (const question of ["noch anderes, was ich nicht bereits erwähnt habe?", "ja du sollst ja auch i mweb suchen", "Hast du noch offenden Punkte welche ich bei meinen Szenarien beachten muss?", "anything else?", "please search the web", "do you see other issues?"]) {
+    assert.equal(allowsWebChangePlanning(question), false, question);
+  }
+  for (const question of ["Draft technical checks", "Please add the findings", "please also add these findings", "Can you draft the reason?", "Bitte erstelle einen Entwurf", "Additional remarks (optional) kannst du dies ausfüllen?"]) {
+    assert.equal(allowsWebChangePlanning(question), true, question);
+  }
+  assert.equal(allowsWebChangePlanning("Use this document", true), true);
+  assert.equal(fallbackWebQuery("noch anderes?", "Private building address: Secret Street 123, Jane Smith. Solar panels and hybrid heat pump.", "feasibility-3"), "VvE shared solar panels heat pump technical feasibility checklist specialist checks");
+  assert.equal(fallbackWebQuery("What else?", "Secret Street 123", "chat"), undefined);
+});
+
+test("a failed local query planner still searches public technical topics and answers the current question", async () => {
+  const previous = process.env.OLLAMA_API_KEY;
+  process.env.OLLAMA_API_KEY = "test-key";
+  try {
+    let count = 0;
+    const searches = [], answers = [];
+    const handlers = createChatHandlers({
+      retrieve: () => [], remember: async () => {},
+      fetcher: async (url, init) => {
+        const body = JSON.parse(init.body);
+        if (url.endsWith("/api/show")) return Response.json({ details: { format: "gguf" }, capabilities: ["completion"], model_info: { "qwen.context_length": 40960 } });
+        if (url === "https://ollama.com/api/web_search") {
+          searches.push(body.query);
+          return Response.json({ results: [{ title: "Public technical guide", url: "https://www.rvo.nl/", content: "Check suitability for renovation." }] });
+        }
+        if (body.format === "json") {
+          count++;
+          return Response.json({ done: true, done_reason: "length", message: { content: "" } });
+        }
+        assert.equal(body.stream, true, "Research requests must not prompt the change planner");
+        answers.push(body);
+        return new Response(JSON.stringify({ message: { content: "Here is an additional preliminary question for the owners' review." }, done: true, done_reason: "stop" }) + "\n");
+      },
+    });
+    const response = await handlers.POST(new Request("http://localhost/api/chat", { method: "POST", body: JSON.stringify({
+      messages: [
+        { role: "user", content: "Check our solar panels and hybrid heat pump options for Secret Street 123." },
+        { role: "assistant", content: "Roof load capacity and heat loss are already noted." },
+        { role: "user", content: "noch anderes, was ich nicht bereits erwähnt habe?" },
+      ],
+      context: { view: "feasibility-3", mode: "step", detail: "compact" },
+      webSearch: true, prepareChanges: true,
+    }) }));
+    assert.equal(response.status, 200);
+    const events = [];
+    for await (const event of jsonLines(response.body)) events.push(event);
+    assert.equal(count, 2);
+    assert.equal(searches.length, 1);
+    assert.match(searches[0], /solar panels.*heat pump.*technical feasibility/);
+    assert.doesNotMatch(searches[0], /Secret Street|123/);
+    assert.equal(answers.length, 1);
+    assert.match(answers[0].messages[0].content, /Web results were retrieved now/);
+    assert.match(answers[0].messages[0].content, /genuinely additional preliminary questions/);
+    assert.match(answers[0].messages.at(-1).content, /noch anderes/);
+    assert.equal(events.at(-1).type, "done");
+    assert.ok(events.at(-1).sources.some(source => source.url === "https://www.rvo.nl/"));
+    assert.match(events.at(-1).notice, /public-topic search/);
+    assert.equal(events.at(-1).changeId, undefined);
+  } finally { if (previous === undefined) delete process.env.OLLAMA_API_KEY; else process.env.OLLAMA_API_KEY = previous; }
+});
+
+test("unsuccessful web searches leave the local chat usable with an explicit notice and no web citations", async () => {
+  const previous = process.env.OLLAMA_API_KEY;
+  process.env.OLLAMA_API_KEY = "test-key";
+  try {
+    for (const status of [429, 200, "network", "planner", "unsafe"]) {
+      let searches = 0, answers = 0;
+      const handlers = createChatHandlers({
+        retrieve: () => [], remember: async () => {},
+        fetcher: async (url, init) => {
+          const body = JSON.parse(init.body);
+          if (url.endsWith("/api/show")) return Response.json({ details: { format: "gguf" }, capabilities: ["completion"], model_info: { "qwen.context_length": 40960 } });
+          if (url === "https://ollama.com/api/web_search") {
+            searches++;
+            if (status === "network") throw new Error("private diagnostic data");
+            return status === 429 ? new Response("PRIVATE details", { status: 429 }) : Response.json({ results: [] });
+          }
+          if (body.format === "json") {
+            if (status === "planner") return Response.json({ done: false, message: { content: "" } });
+            if (status === "unsafe") return Response.json({ remote_host: "remote", done: true, message: { content: '{"query":"public"}' } });
+            return Response.json({ done: true, done_reason: "stop", message: { content: '{"query":"VvE renovation guidance"}' } });
+          }
+          answers++;
+          assert.equal(body.stream, true);
+          assert.match(body.messages[0].content, /no usable web sources were retrieved/);
+          return new Response(JSON.stringify({ message: { content: "Based on local information, here is what to consider." }, done: true, done_reason: "stop" }) + "\n");
+        },
+      });
+      const response = await handlers.POST(new Request("http://localhost/api/chat", { method: "POST", body: JSON.stringify({
+        messages: [{ role: "user", content: "What else should I know?" }],
+        context: { view: "chat", detail: "compact" },
+        webSearch: true, prepareChanges: true,
+      }) }));
+      if (status === "unsafe") {
+        assert.equal(response.status, 503);
+        assert.equal(searches, 0);
+        assert.equal(answers, 0);
+        continue;
+      }
+      assert.equal(response.status, 200);
+      const events = [];
+      for await (const event of jsonLines(response.body)) events.push(event);
+      assert.equal(answers, 1);
+      assert.equal(searches, status === "planner" ? 0 : 1);
+      assert.equal(events.at(-1).type, "done");
+      assert.deepEqual(events.at(-1).sources, []);
+      assert.match(events.at(-1).notice, /local information only/);
+      assert.doesNotMatch(events.at(-1).notice, /PRIVATE|private diagnostic data/);
+      if (status === 429) assert.match(events.at(-1).notice, /usage limit/);
+    }
   } finally { if (previous === undefined) delete process.env.OLLAMA_API_KEY; else process.env.OLLAMA_API_KEY = previous; }
 });

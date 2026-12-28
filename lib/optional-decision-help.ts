@@ -1,8 +1,12 @@
 import { feasibilityMissing, type FeasibilityData } from "./feasibility-model.ts";
+import { decisionDraftFields, scenarioDecisionDraftFields } from "./decision-draft.ts";
 
 export function asksAboutOptionalDecisionFields(text: string) {
-  if (/\b(?:draft|write|prepare|fill|add|erstell\w*|entwirf|formulier\w*|schreib\w*)\b/i.test(text) && /^(?:please|draft|write|prepare|fill|add|can you|could you|bitte|kannst du)\b/i.test(text.trim())) return false;
-  return /\b(?:benefits?|remarks?|optional|placeholder\w*|platzhalter\w*|complete|finish|fertig|abschlie\w*)\b/i.test(text) && /\?|\b(?:should|why|what|how|can i|may i|do i|soll\w*|muss|müssen|warum|wieso|kann ich)\b/i.test(text);
+  if (scenarioDecisionDraftFields(text).length || decisionDraftFields(text).length) return false;
+  // Only a question about requirements or completion gets this fixed UI help.
+  // Mentioning a field or asking a follow-up is not a request for the help text.
+  return /\b(?:benefits?|remarks?|optional|placeholder\w*|platzhalter\w*|complete|finish|fertig|abschlie\w*)\b/i.test(text)
+    && /\b(?:required|mandatory|necessary|optional|should i|must i|do i (?:need|have) to|can i (?:complete|finish|leave|skip)|may i (?:complete|finish|leave|skip)|sollte ich|soll ich|muss ich|müssen wir|pflicht|notwendig|kann ich (?:abschließen|weglassen))\b/i.test(text.replace(/\(optional\)/gi, ""));
 }
 export function optionalDecisionHelp(data: FeasibilityData, unsaved = false) {
   const missing = feasibilityMissing(data, "2.1.5");
