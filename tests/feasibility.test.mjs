@@ -458,3 +458,102 @@ test("document entry choices do not replace guidance for imported or partially r
   assert.equal(scenarioDocumentStartTodo("2.1.3", emptyFeasibility()), null, "scenarios must exist first");
   assert.equal(JSON.stringify(data), before);
 });
+
+test("decision guidance cannot replace the missing reason with the review checkbox from 2.1.1", async () => {
+  const data = readyData();
+  data.selectedScenarioId = "option-0";
+  data.selectedScenarioIds = ["option-0", "option-1"];
+  data.decisionReason = "";
+  const db = openFeasibilityDatabase();
+  let before;
+  try {
+    before = saveData(db, data);
+    for (const step of stepIds.slice(0, 4)) before = db.complete(before.revision, step, true);
+  } finally { db.close(); }
+  let calls = 0;
+  const post = createTaskGuidance({ fetcher: async url => {
+    calls++;
+    if (url.endsWith("/api/show")) return Response.json({ details: { format: "gguf" }, capabilities: ["completion"], model_info: { "qwen.context_length": 40960 } });
+    return Response.json({ done: true, done_reason: "stop", message: { content: JSON.stringify({ todo: "Review the scenario decision brief and confirm the recommended option for the owners' vote by checking the 'I have reviewed the building information' checkbox." }) } });
+  } });
+  const result = await post(new Request("http://localhost/api/guidance", { method: "POST", body: JSON.stringify({ view: "feasibility-5", detail: "compact", completed: before.completed, dirty: false }) }));
+  assert.equal(result.status, 200);
+  const { todo } = await result.json();
+  assert.match(todo, /Reason for the proposed choice/);
+  assert.match(todo, /draft the reason/i);
+  assert.doesNotMatch(todo, /checkbox|I have reviewed|2\.1\.1/);
+  assert.equal(calls, 0, "fixed decision instructions must not be rewritten by the model");
+  const reopened = openFeasibilityDatabase();
+  try { assert.deepEqual(reopened.read(), before); } finally { reopened.close(); }
+});
+
+test("decision to-do uses real selection, reason, optional fields and completion state", async () => {
+  const { feasibilityTaskStatus } = await import("../lib/feasibility-model.ts");
+  const { taskTarget } = await import("../lib/task-target.ts");
+  const state = { completed: stepIds.slice(0, 4), dirty: false, assessmentComplete: true };
+  const data = readyData();
+  data.selectedScenarioIds = [];
+  data.selectedScenarioId = "";
+  data.decisionReason = "";
+  const todo = () => feasibilityTaskStatus(data, "2.1.5", undefined, state);
+  assert.match(todo(), /Scenarios to develop further/);
+  assert.equal(taskTarget("feasibility-5", null, data).field, "Scenarios to develop further");
+  data.selectedScenarioIds = ["option-0", "option-1"];
+  assert.match(todo(), /Reason for the proposed choice/);
+  assert.equal(taskTarget("feasibility-5", null, data).field, "Reason for the proposed choice");
+  data.decisionReason = "sdf";
+  assert.match(todo(), /Replace the placeholder in Reason for the proposed choice/);
+  data.decisionReason = "Both options deserve further investigation; their benefits and uncertainties differ.";
+  assert.match(todo(), /review Benefits and remarks and the optional meeting questions/);
+  state.dirty = true;
+  assert.match(todo(), /Save feasibility data/);
+  state.dirty = false;
+  state.completed.push("2.1.5");
+  assert.equal(todo(), "No to-dos open for this step.");
+});
+
+test("decision missing-reason guidance is settled immediately, while Mr VvE drafting is still available", async () => {
+  const record = newAssessment(), data = { ...readyData(), decisionReason: "", selectedScenarioIds: ["option-0", "option-1"] };
+  const completed = stepIds.slice(0, 4);
+  const modules = uiModules({
+    [resolve("app/assessment-state.tsx")]: "const record=" + JSON.stringify(record) + ";export const useAssessment=()=>({record,draft:record,dirty:false,loading:false,assessmentComplete:true});",
+    [resolve("app/feasibility-state.tsx")]: "const data=" + JSON.stringify(data) + ";export const useFeasibility=()=>({record:{data,revision:1},draft:data,completed:" + JSON.stringify(completed) + ",dirty:false,loading:false,saving:false,setDraft(){},save(){},discard(){},complete(){}});",
+  });
+  try {
+    const { TaskAssistant } = await modules.load("app/task-assistant.tsx");
+    const html = renderToStaticMarkup(h(TaskAssistant, { view: "feasibility-5", state: { completed, delivery: "auto", detail: "compact" }, paused: false, onTodo() {}, onAsk() {} }));
+    assert.match(html, /Reason for the proposed choice/);
+    assert.match(html, /Open the scenario choice and reason/);
+    assert.match(html, />Draft the reason</);
+    assert.doesNotMatch(html, /Refresh next to-do|Preparing your next instruction|I have reviewed the building information/);
+  } finally { modules.close(); }
+});
+
+test("review confirmation stays in 2.1.1 and the same instruction is rejected during technical checks", async () => {
+  const db = openFeasibilityDatabase();
+  let before;
+  try {
+    const data = readyData();
+    data.reviewed = false;
+    data.scenarios[1].technicalFinding = "";
+    before = saveData(db, data);
+  } finally { db.close(); }
+  const prompts = [];
+  const post = createTaskGuidance({ fetcher: async (url, init) => {
+    if (url.endsWith("/api/show")) return Response.json({ details: { format: "gguf" }, capabilities: ["completion"], model_info: { "qwen.context_length": 40960 } });
+    prompts.push(JSON.parse(init.body).messages[0].content);
+    return Response.json({ done: true, done_reason: "stop", message: { content: JSON.stringify({ todo: "Select I have reviewed the building information and choose Complete 2.1.1." }) } });
+  } });
+  const ask = view => post(new Request("http://localhost/api/guidance", { method: "POST", body: JSON.stringify({ view, detail: "compact", completed: [], dirty: false }) }));
+  const review = await ask("feasibility-1");
+  assert.equal(review.status, 200);
+  assert.match((await review.json()).todo, /I have reviewed the building information/);
+  assert.equal(prompts.length, 0);
+  const technical = await ask("feasibility-3");
+  assert.equal(technical.status, 200);
+  assert.match((await technical.json()).todo, /Record the technical status and finding for Roof and wall insulation/);
+  assert.equal(prompts.length, 1, "technical scenarios still support contextual AI guidance");
+  assert.doesNotMatch(prompts[0], /I have reviewed the building information|Complete 2\.1\.1|Complete 1\.3|If mjopAvailability/);
+  const reopened = openFeasibilityDatabase();
+  try { assert.deepEqual(reopened.read(), before); } finally { reopened.close(); }
+});

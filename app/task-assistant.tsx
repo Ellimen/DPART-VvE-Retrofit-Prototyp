@@ -10,7 +10,7 @@ import { useAssessment } from "./assessment-state";
 import { type ProjectState, feasibilitySteps, nextWorkspaceStep } from "./prototype";
 import { Icon } from "./icons";
 import { useFeasibility } from "./feasibility-state";
-import { feasibilityTaskStatus, feasibilityMissing } from "../lib/feasibility-model";
+import { feasibilityTaskStatus, feasibilityMissing, usesFixedFeasibilityGuidance } from "../lib/feasibility-model";
 import { stepPrompts } from "../lib/step-prompts";
 import { PromptSuggestions } from "./prompt-suggestions";
 import { decisionDownloadEvent } from "./decision-download";
@@ -64,7 +64,7 @@ export function TaskAssistant({ view, state, paused, onTodo, onAsk, children, co
   const complete = overview ? fixedTodo === noOpenTasks : view === "assessment" ? assessmentComplete && !dirty : !dirty && !feasibility?.dirty && Boolean(step && state.completed.includes(step.id));
   const documentStart = step && feasibility?.draft ? scenarioDocumentStartTodo(step.id, feasibility.draft) : null;
   const documentChoice = Boolean(documentStart && fixedTodo === documentStart);
-  const contextual = !documentChoice && !intakePhase && !complete && !overview && (view === "assessment" ? fixedTodo === null : Boolean(step && assessmentComplete && !dirty && feasibility?.draft && !feasibility.dirty && feasibilityMissing(feasibility.draft, step.id, record ?? undefined).length));
+  const contextual = !documentChoice && !intakePhase && !complete && !overview && (view === "assessment" ? fixedTodo === null : Boolean(step && !usesFixedFeasibilityGuidance(step.id) && assessmentComplete && !dirty && feasibility?.draft && !feasibility.dirty && feasibilityMissing(feasibility.draft, step.id, record ?? undefined).length));
   const payload = JSON.stringify({ view, detail: state.detail, completed: [...state.completed].sort(), dirty, ...(dirty ? { draftSummary: draftTaskSummary(draft) } : {}) });
   const key = payload + ":" + record?.building.revision + ":" + feasibility?.record?.revision + ":" + Boolean(assessmentComplete) + ":" + mjopAvailability;
   const fallbackTodo = complete ? noOpenTasks : fixedTodo ?? (target ? target.label + ". Enter the required information, then save your changes in the bottom bar." : "Review the information in this task.");

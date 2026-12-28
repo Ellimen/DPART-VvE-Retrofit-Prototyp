@@ -72,7 +72,7 @@ export function feasibilityMissing(data: FeasibilityData, step: StepId, assessme
 }
 function requiredFeasibilityMissing(data: FeasibilityData, step: StepId, assessment?: Assessment): string[] {
   const rows = data.scenarios;
-  if (step === "2.1.1") return data.reviewed ? [] : ["Review the saved building information. Then use Open review confirmation above, select the checkbox below the summary and save your review."];
+  if (step === "2.1.1") return data.reviewed ? [] : ["Review the saved building information. Then use Open review confirmation above, select the checkbox below the summary labelled I have reviewed the building information, then save your review."];
   if (step === "2.1.2") {
     const missing = rows.length < 1 ? ["Define at least one scenario. Add alternatives or a maintenance-only baseline if useful."] : [];
     rows.forEach((row, index) => {
@@ -89,12 +89,17 @@ function requiredFeasibilityMissing(data: FeasibilityData, step: StepId, assessm
     ...viable.flatMap(row => (row.costLow === null || row.costHigh === null || row.savingsLow === null || row.savingsHigh === null) && !row.estimateNote ? [`Add estimate ranges or explain what is still unknown for ${row.title}.`] : []),
   ];
   const ids = scenarioSelectionIds(data);
-  return [...(!ids.length ? ["Choose one or more scenarios to develop further."] : []),
+  return [...(!ids.length ? ["Choose one or more scenarios under Scenarios to develop further."] : []),
     ...(ids.some(id => !viable.some(row => row.id === id)) ? ["Remove scenarios marked Not feasible from the proposed choice, or review their technical status."] : []),
-    ...(!data.decisionReason ? ["Explain the proposed choice for the owners meeting."] : [])];
+    ...(!data.decisionReason ? ["In Reason for the proposed choice, explain why the selected options should be investigated further. You can ask Mr VvE to draft the reason."] : [])];
 }
 export function feasibleCompleted(record: FeasibilityRecord | null, buildingRevision: number | undefined, assessmentComplete: boolean): StepId[] {
   return record && assessmentComplete && record.reviewedRevision === buildingRevision ? record.completed : [];
+}
+
+/** Review and decision tasks have exact UI actions; prose generation must not replace them. */
+export function usesFixedFeasibilityGuidance(step: string) {
+  return step === "2.1.1" || step === "2.1.5";
 }
 
 /** One actionable next task, including the save and explicit completion actions. */
