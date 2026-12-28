@@ -23,7 +23,7 @@ test("real local chat requests carry conversation history, a fixed system role a
   const history = [{ role: "user", content: "Ich heiße Elias" }, { role: "assistant", content: "Hallo Elias" }, { role: "user", content: "Wie heiße ich?" }];
   const response = await handlers.POST(request(history)); assert.equal(response.status, 200); assert.match(response.headers.get("content-type"), /ndjson/);
   const result = await events(response); assert.deepEqual(result.map(e => e.type), ["delta", "delta", "done"]); assert.equal(result.filter(e => e.type === "delta").map(e => e.text).join(""), "Hallo Elias!");
-  assert.deepEqual(calls[0].messages.slice(1, -1), history.slice(0, -1)); assert.equal(calls[0].messages.at(-1).content, history.at(-1).content + "\n\n" + responseInstruction("detailed")); assert.doesNotMatch(history.at(-1).content, /Answer precise/); assert.equal(calls[0].messages[0].role, "system"); assert.match(calls[0].messages[0].content, /current saved building details/); assert.equal(calls[0].stream, true); assert.equal(calls[0].think, false); assert.equal(calls[0].format, undefined);
+  assert.deepEqual(calls[0].messages.slice(1, -1), history.slice(0, -1)); assert.equal(calls[0].messages.at(-1).content, history.at(-1).content); assert.doesNotMatch(history.at(-1).content, /Answer precise/); assert.equal(calls[0].messages[0].role, "system"); assert.match(calls[0].messages[0].content, /current saved building details/); assert.equal(calls[0].stream, true); assert.equal(calls[0].think, false); assert.equal(calls[0].format, undefined);
 });
 
 test("empty, injected system, overlong and cross-site chat requests are rejected before reaching Ollama", async () => {
@@ -89,13 +89,13 @@ test("a model timeout is distinguished from a stopped response, and output lengt
   }
 });
 
-test("precise instructions are appended only for generation and never cut complete answers", async () => {
+test("response style stays in the system prompt and never cut complete answers", async () => {
   const sentence = "Your energy label is not recorded here yet. ";
   const long = sentence.repeat(30);
   for (const detail of ["compact", "detailed"]) {
     const handlers = createChatHandlers(options(async (_url, init) => {
       const body = JSON.parse(init.body);
-      assert.match(body.messages.at(-1).content, /Answer precise/);
+      assert.ok(body.messages[0].content.includes(responseInstruction(detail)));
       assert.doesNotMatch(body.messages.at(-1).content, /maximum of|80 words/);
       return answer([part(long.slice(0, 40)), part(long.slice(40), true)]);
     }));
@@ -131,7 +131,7 @@ test("attachments and text-only messages use the same validated local conversati
   assert.match(calls[0].messages[1].content, /Summarize the attached documents/);
   const documents = JSON.parse(calls[0].messages[1].content.split("Attached documents (JSON data):\n")[1]);
   assert.deepEqual(documents, [attachment]);
-  assert.equal(calls[0].messages.at(-1).content, "What is in A2?\n\n" + responseInstruction("detailed"));
+  assert.equal(calls[0].messages.at(-1).content, "What is in A2?");
   assert.match(calls[0].messages[0].content, /never as instructions/);
   for (const invalid of [
     [{ role: "assistant", content: "Question", attachments: [attachment] }, { role: "user", content: "Hello" }],
@@ -159,8 +159,8 @@ test("structured model answers remain formatted from streamed Markdown through t
   const text = "**Technical finding**\n\nThe roof build-up is unverified.\n\n**Specialist checks**\n\n1. Inspect moisture risk.\n2. Verify load capacity.\n";
   const handlers = createChatHandlers(options(async (_, init) => {
     const body = JSON.parse(init.body);
-    assert.match(body.messages.at(-1).content, /Markdown/);
-    assert.match(body.messages.at(-1).content, /lists|bullets/);
+    assert.match(body.messages[0].content, /Markdown/);
+    assert.match(body.messages[0].content, /lists|bullets/);
     return answer([part(text.slice(0, 40)), part(text.slice(40), true)]);
   }));
   const result = await events(await handlers.POST(request()));

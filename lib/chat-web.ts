@@ -34,3 +34,36 @@ export async function searchWeb(query: string, signal: AbortSignal, fetcher: typ
     return [{ title: item.title.slice(0, 250), url: item.url, text: item.content.slice(0, 2000) }];
   }).slice(0, 5);
 }
+
+/** Enrich the leading search result with actual page text, not just its snippet.
+ * A failed fetch leaves the original excerpt usable without claiming a full read.
+ */
+export async function fetchWebSource(source: WebSource, query: string, signal: AbortSignal, fetcher: typeof fetch = fetch): Promise<WebSource> {
+  const key = process.env.OLLAMA_API_KEY?.trim();
+  if (!key) return source;
+  const url = new URL(source.url);
+  if (!["https:", "http:"].includes(url.protocol) || url.username || url.password || !url.hostname.includes(".") || /^\d+(?:\.\d+){3}$/.test(url.hostname)) return source;
+  try {
+    const response = await fetcher("https://ollama.com/api/web_fetch", {
+      method: "POST", redirect: "error", signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + key },
+      body: JSON.stringify({ url: source.url }),
+    });
+    if (!response.ok) return source;
+    const page = await response.json();
+    if (typeof page?.content !== "string" || !page.content.trim()) return source;
+    const text = page.content.slice(0, 100000);
+    const terms = [...new Set(query.toLowerCase().match(/[\p{L}]{4,}/gu) ?? [])];
+    const sections = [];
+    for (let start = 0; start < text.length; start += 1800) {
+      const excerpt = text.slice(start, start + 1900);
+      const normalized = excerpt.toLowerCase();
+      sections.push({ start, excerpt, rank: terms.reduce((n, term) => n + Number(normalized.includes(term)), 0) });
+    }
+    const selected = sections.sort((a, b) => b.rank - a.rank).slice(0, 3).sort((a, b) => a.start - b.start);
+    return { ...source, text: source.text + "\n\nSelected passages from retrieved page:\n" + selected.map(part => part.excerpt).join("\n[…]\n") };
+  } catch {
+    signal.throwIfAborted();
+    return source;
+  }
+}

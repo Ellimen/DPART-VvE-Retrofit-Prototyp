@@ -406,7 +406,11 @@ async function questionsPreview() {
 test("a greeting or general capability question cannot replay an earlier meeting-question draft", async () => {
   const before = study();
   let calls = 0;
-  const handlers = createChatHandlers({ retrieve: () => [], remember: async () => {}, fetcher: async () => { calls++; throw Error("A greeting must not run a change planner"); } });
+  const handlers = createChatHandlers({ retrieve: () => [], remember: async () => {}, fetcher: async (url, init) => {
+    if (url.endsWith("/api/show")) return Response.json({ details: { format: "gguf" }, capabilities: ["completion"], model_info: { "qwen.context_length": 40960 } });
+    calls++; const body = JSON.parse(init.body); assert.equal(body.stream, true); assert.doesNotMatch(body.messages[0].content, /CURRENT STEP TASK/);
+    return new Response(JSON.stringify({ message: { content: "Hi! I can help with your renovation." }, done: true, done_reason: "stop" }) + "\n");
+  } });
   for (const text of ["hi", "Hi!", "hi :)", "hallo was kannst du mir erzählen?", "What can you do?", "Vielen Dank!"]) {
     const history = [{ role: "user", content: "Draft meeting questions." }, { role: "assistant", content: "Review the proposed meeting questions below." }, { role: "user", content: text }];
     const res = await handlers.POST(new Request("http://localhost/api/chat", { method: "POST", body: JSON.stringify({ messages: history, prepareChanges: true, context: { view: "feasibility-5", mode: "step", detail: "compact", currentTodo: "Draft meeting questions." } }) }));
@@ -416,15 +420,16 @@ test("a greeting or general capability question cannot replay an earlier meeting
     assert.match(events[0].text, /Hi!|You're welcome/);
     assert.doesNotMatch(events[0].text, /Review the proposed|1\. Which|specialist checks/);
   }
-  assert.equal(calls, 0); assert.deepEqual(study(), before);
+  assert.equal(calls, 6); assert.deepEqual(study(), before);
   for (const request of ["hi", "hallo was kannst du mir erzählen?"]) {
     assert.equal(await proposeFeasibilityChanges(model, messages(request), "feasibility-5", signal(), { fetcher: async () => { throw Error("Planner must not run."); } }), null);
     assert.equal(await proposeBuildingChanges(model, messages(request), [], signal(), { fetcher: async () => { throw Error("Planner must not run."); } }), null);
   }
   assert.equal(allowsChangePlanning("Hi, draft meeting questions."), true);
   assert.equal(allowsChangePlanning("Kannst du Szenarios erstellen?"), true);
-  assert.equal(allowsChangePlanning("Ich habe ein A+ :)"), true);
-  assert.equal(allowsChangePlanning("gerne"), true);
+  assert.equal(allowsChangePlanning("Ich habe ein A+ :)"), false);
+  assert.equal(allowsChangePlanning("Ich habe ein A+ :)", false, [{ role: "assistant", content: "What is your energy label?" }, { role: "user", content: "Ich habe ein A+ :)" }]), true);
+  assert.equal(allowsChangePlanning("gerne"), false);
 });
 
 test("ordinary questions use the answer model, not the earlier decision planner", async () => {
@@ -618,7 +623,7 @@ test("optional remarks field requests and short follow-ups go to the requested d
   const confirmed = [...continuation, { role: "assistant", content: "Review Benefits and remarks" }, ...messages("ja füge es bitte mit ein")];
   assert.deepEqual(resolveScenarioDecisionDraft(confirmed), { fields: ["decisionRemarks"], targetRequest: earlier[0].content });
   assert.deepEqual(resolveScenarioDecisionDraft([...earlier, ...messages("?")]).fields, []);
-  for (const history of [messages(explicit), continuation, confirmed]) {
+  for (const history of [messages(explicit), messages("Additional remarks (optional) brauche ich noch für beide ideas"), messages("nein keine questions für das homeowner meeting Additional remakrs für beide ideas individuell"), messages("Additional remarks (optional) this field"), continuation, confirmed]) {
     let calls = 0;
     const handlers = createChatHandlers({ retrieve: () => [], remember: async () => {}, fetcher: async (url, init) => {
       if (url.endsWith("/api/show")) return Response.json({ details: { format: "gguf" }, capabilities: ["completion"], model_info: { "qwen.context_length": 40960 } });
@@ -643,4 +648,44 @@ test("optional remarks field requests and short follow-ups go to the requested d
     assert.deepEqual(preview.changes.map(row => row.label), ["Idea 1: Solar panels · Additional remarks", "Idea 2: Hybrid heat pump · Additional remarks"]);
   }
   assert.equal(study().data.scenarios[0].additionalBenefits, "Existing benefit.");
+});
+
+test("free conversation, feedback and research follow-ups cannot replay a cached edit request", () => {
+  const prior = [{ role: "user", content: "Draft meeting questions" }, { role: "assistant", content: "Review the proposed questions." }];
+  for (const content of ["Are you also able to write like in a real conservation?", "That is all stuff i already know", "also that is already known", "I don't like this", "Tell me more", "?", "You always write the same things about my scenarios.", "What additional remarks should I mention?", "Are there any important information, remakrs for my scenarios i should mention in the decision brief"]) {
+    assert.equal(allowsChangePlanning(content, false, [...prior, ...messages(content)]), false, content);
+  }
+  assert.deepEqual(scenarioDecisionDraftFields("nein keine questions für das homeowner meeting Additional remakrs für jedes szenario individuell"), ["decisionRemarks"]);
+  assert.deepEqual(decisionDraftFields("Please draft no questions, only additional remarks"), []);
+  assert.equal(scenarioDecisionDraftTargets("Additional remarks für jedes szenario", study().data.scenarios, ["solar"]).length, 2);
+});
+
+test("cloud draft proposals use the direct hosted model and retain validated review cards", async () => {
+  const old = process.env.OLLAMA_API_KEY;
+  process.env.OLLAMA_API_KEY = "test-key";
+  try {
+    let calls = 0;
+    const before = study();
+    const handlers = createChatHandlers({ retrieve: () => [], remember: async () => { throw Error("No local memory call"); }, fetcher: async (url, init) => {
+      assert.ok(url.startsWith("https://ollama.com/"));
+      assert.equal(new Headers(init.headers).get("Authorization"), "Bearer test-key");
+      const body = JSON.parse(init.body);
+      if (url.endsWith("/api/web_search")) return Response.json({ results: [] });
+      calls++;
+      assert.equal(body.stream, false);
+      assert.equal(body.format, undefined);
+      if (calls === 1) return Response.json({ done: true, done_reason: "stop", message: { content: '{"queries":["VvE scenario decision guidance"]}' } });
+      assert.match(body.messages[0].content, /Required JSON schema/);
+      return draftResponse({ "scenario-1": { decisionRemarks: "Confirm the suitable installation before proceeding." }, "scenario-2": { decisionRemarks: "Check compatibility with the building." } });
+    } });
+    const res = await handlers.POST(new Request("http://localhost/api/chat", { method: "POST", body: JSON.stringify({
+      messages: messages("Additional remarks (optional) kannst du dies ausfüllen?"), prepareChanges: true, webSearch: true,
+      context: { view: "feasibility-5", mode: "step", detail: "compact" },
+    }) }));
+    const events = []; for await (const event of jsonLines(res.body)) events.push(event);
+    assert.equal(calls, 2);
+    assert.match(events.at(-1).changeId, /^study-change-/);
+    assert.match(events.at(-1).model, /Ollama Cloud/);
+    assert.deepEqual(study(), before);
+  } finally { if (old === undefined) delete process.env.OLLAMA_API_KEY; else process.env.OLLAMA_API_KEY = old; }
 });

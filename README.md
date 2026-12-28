@@ -24,7 +24,7 @@ ollama pull qwen3-vl:8b
 ```
 
 Create `.env.local` from [`.env.example`](.env.example).
-The defaults use **qwen3:14b** for text chat and PDF import, and **qwen3-vl:8b** for screenshots. Local AI needs no API key.
+The defaults use **qwen3:14b** for text chat and PDF import, and **qwen3-vl:8b** for screenshots. Local AI needs no API key. Optional **Search the web (Cloud)** uses the hosted Ollama model and public search service with `OLLAMA_API_KEY` and sends relevant chat and project context to Ollama; leave it off for local chat.
 
 ## Run
 

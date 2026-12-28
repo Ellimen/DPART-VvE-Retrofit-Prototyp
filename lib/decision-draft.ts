@@ -8,21 +8,22 @@ export type ScenarioDecisionDraftField = "additionalBenefits" | "decisionRemarks
 
 /** Scope only the current request, excluding the legacy shared instruction suffix. */
 export function decisionDraftFields(text: string): DecisionDraftField[] {
-  const request = text.split(decisionDraftInstructions)[0].trim();
+  const request = text.split(decisionDraftInstructions)[0].trim().replace(/\bremakrs\b/gi, "remarks").replace(/\bbenfits\b/gi, "benefits");
   if (/^(?:why|how|what|where|when|warum|wieso|wie|was|wo)\b/i.test(request)) return [];
   if (!/\b(?:draft|write|prepare|formulate|compose|fill|erstell\w*|entwirf|formulier\w*|schreib\w*|opstell\w*)\b/i.test(request)) return [];
   const fields: DecisionDraftField[] = [];
   if (/\b(?:reasons?|rationale|begründ\w*|begruend\w*|motivatie)\b|decisionReason/i.test(request)) fields.push("decisionReason");
-  if (/\b(?:questions?|fragen\w*|vraag\w*|vragen)\b|decisionQuestions/i.test(request)) fields.push("decisionQuestions");
+  if (!/\b(?:no|keine?|geen)\s+(?:meeting\s+)?(?:questions?|fragen|vragen)\b/i.test(request) && /\b(?:questions?|fragen\w*|vraag\w*|vragen)\b|decisionQuestions/i.test(request)) fields.push("decisionQuestions");
   return fields;
 }
 
 /** Benefits belong to individual scenarios, not to the global reason/questions. */
 export function scenarioDecisionDraftFields(text: string): ScenarioDecisionDraftField[] {
-  const request = text.split(decisionDraftInstructions)[0].trim();
+  const request = text.split(decisionDraftInstructions)[0].trim().replace(/\bremakrs\b/gi, "remarks").replace(/\bbenfits\b/gi, "benefits");
   if (/^(?:please\s+)?(?:explain|why|how|what|where|when|should i|must i|do i|can i|may i|warum|wieso|wie|was|wo|sollte ich|soll ich|muss ich|kann ich)\b/i.test(request)) return [];
   const continuation = /^(?:and|und|en|also|auch)\s+(?:additional\s+)?(?:benefits?|remarks?|advantages?|arguments?|vorteile|anmerkungen|bemerkungen|voordelen|opmerkingen)(?:\s*\(optional\))?[?!. ]*$/i.test(request);
-  if (!continuation && !/\b(?:draft|write|prepare|formulate|compose|fill|give|list|suggest|add|include|provide|populate|put|insert|erstell\w*|entwirf|formulier\w*|schreib\w*|gib|nenne|zeig\w*|ausfüllen|ausfuellen|fülle?n?|eintragen|einfüg\w*|ergänz\w*|hinzufüg\w*|opstell\w*|geef|vul|invullen|toevoegen)\b/i.test(request)) return [];
+  const fieldRequest = /\badditional\s+(?:benefits?|remarks?)(?:\s*\(optional\))?/i.test(request) && /\b(?:brauche|benötige|need|this field|both|beide\w*|jedes|each|every|individuell)\b/i.test(request);
+  if (!continuation && !fieldRequest && !/\b(?:draft|write|prepare|formulate|compose|fill|give|list|suggest|add|include|provide|populate|put|insert|erstell\w*|entwirf|formulier\w*|schreib\w*|gib|nenne|zeig\w*|ausfüllen|ausfuellen|fülle?n?|eintragen|einfüg\w*|ergänz\w*|hinzufüg\w*|opstell\w*|geef|vul|invullen|toevoegen)\b/i.test(request)) return [];
   const fields: ScenarioDecisionDraftField[] = [];
   if (/\b(?:benefits?|advantages?|arguments?|vorteile\w*|argumente\w*|voordelen\w*)\b|additionalBenefits/i.test(request)) fields.push("additionalBenefits");
   if (/\b(?:remarks?|anmerk\w*|bemerk\w*|opmerking\w*)\b|decisionRemarks/i.test(request)) fields.push("decisionRemarks");
@@ -48,7 +49,7 @@ export function resolveScenarioDecisionDraft(messages: { role: string; content: 
 }
 
 export function scenarioDecisionDraftTargets(text: string, scenarios: RenovationScenario[], selectedIds: string[]) {
-  const request = text.split(decisionDraftInstructions)[0].trim();
+  const request = text.split(decisionDraftInstructions)[0].trim().replace(/\bremakrs\b/gi, "remarks").replace(/\bbenfits\b/gi, "benefits");
   const named = scenarioLabels(request).length > 0
     || scenarios.some(row => row.title && request.toLowerCase().includes(row.title.toLowerCase()));
   if (named) return technicalDraftTargets(request, scenarios);
@@ -62,7 +63,7 @@ export function scenarioDecisionDraftTargets(text: string, scenarios: Renovation
   }
   const selected = scenarios.filter(row => selectedIds.includes(row.id));
   const both = /\b(?:both|beide\w*|beiden|allebei)\b/i.test(request);
-  let targets = /\b(?:all|alle|allen)\b/i.test(request) ? scenarios : selected.length ? selected : scenarios;
+  let targets = /\b(?:all|each|every|alle|allen|jedes|jeden|jede)\b/i.test(request) ? scenarios : selected.length ? selected : scenarios;
   if (both && /\b(?:ideas?|ideen?)\b/i.test(request)) {
     const ideas = scenarios.filter(row => /\b(?:Idea|Idee)\s*\d+\b/i.test(row.title));
     if (ideas.length) targets = ideas;

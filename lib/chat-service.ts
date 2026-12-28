@@ -1,8 +1,7 @@
 import { technicalStatusHelp } from "./technical-drafts.ts";
 import { stepPrompt } from "./step-prompts.ts";
-import { allowsChangePlanning, allowsWebChangePlanning, conversationOpening, openingAnswer } from "./chat-intent.ts";
+import { allowsChangePlanning, conversationOpening } from "./chat-intent.ts";
 import { savedWorkflowHelp } from "./workflow-help.ts";
-import { asksAboutOptionalDecisionFields, optionalDecisionHelp } from "./optional-decision-help.ts";
 import { feasibilityTextIssues } from "./text-quality.ts";
 import { visibleFieldLabels } from "./visible-field-names.ts";
 import { decisionDraftInstructions } from "./decision-text.ts";
@@ -13,8 +12,9 @@ import { checkLocalModel, defaultLocalModel, type LocalImportOptions } from "./m
 import { ImportError } from "./mjop-common.ts";
 import { ChatBodyLimitError, readChatBody } from "./chat-body.ts";
 import { appGuide, workspaceKnowledge } from "./chat-knowledge.ts";
-import { fallbackWebQuery, LocalModelSafetyError, planWebQuery, rememberUserDetails } from "./chat-agent.ts";
-import { searchWeb, WebSearchError } from "./chat-web.ts";
+import { fallbackWebQuery, LocalModelSafetyError, planWebQueries, rememberUserDetails } from "./chat-agent.ts";
+import { cloudChatSettings, cloudChatFetcher, cloudChatModel, cloudChatConfigured } from "./chat-cloud.ts";
+import { searchWeb, fetchWebSource, WebSearchError } from "./chat-web.ts";
 import { proposeFeasibilityChanges, RetryableFeasibilityPreviewError, useFeasibilityPlanner } from "./feasibility-changes.ts";
 import { proposeBuildingChanges } from "./chat-changes.ts";
 import { ValidationError } from "./assessment-model.ts";
@@ -108,8 +108,8 @@ export function createChatHandlers(options: ChatOptions = {}) {
   async function GET() {
     try {
       const model = await checkLocalModel(new AbortController().signal, settings());
-      return Response.json({ configured: true, model: model.model, provider: "Ollama", webConfigured: Boolean(process.env.OLLAMA_API_KEY) }, { headers });
-    } catch { return Response.json({ configured: false, model: settings().model, provider: "Ollama", message: "The local chat model is unavailable. Check Ollama and try again." }, { headers }); }
+      return Response.json({ configured: true, model: model.model, provider: "Ollama", webConfigured: cloudChatConfigured(), cloudModel: cloudChatModel() }, { headers });
+    } catch { return Response.json({ configured: false, model: settings().model, provider: "Ollama", webConfigured: cloudChatConfigured(), cloudModel: cloudChatModel(), message: "The local chat model is unavailable. Check Ollama and try again." }, { headers }); }
   }
   async function POST(request: Request) {
     if (request.headers.get("sec-fetch-site") === "cross-site") return Response.json({ error: "Start the chat from this workspace." }, { status: 403, headers });
@@ -119,6 +119,7 @@ export function createChatHandlers(options: ChatOptions = {}) {
     const signal = AbortSignal.any([request.signal, controller.signal, AbortSignal.timeout(options.timeoutMs ?? 300000)]);
     const abortUpstream = () => controller.abort();
     let upstream: Response | undefined;
+    let webRequested = false;
     try {
       let data: z.infer<typeof input>;
       try {
@@ -140,11 +141,10 @@ export function createChatHandlers(options: ChatOptions = {}) {
       const lastMessage = data.messages.at(-1)!;
       const lastQuestion = lastMessage.content;
       const hasAttachments = Boolean(lastMessage.role === "user" && lastMessage.attachments?.length);
+      webRequested = Boolean(data.webSearch || data.webQuery);
       const opening = !hasAttachments && conversationOpening(lastQuestion);
-      if (opening) {
-        active = false; abortUpstream();
-        return new Response(JSON.stringify({ type: "delta", text: openingAnswer(opening) }) + "\n" + JSON.stringify({ type: "done", model: "Workspace guidance", sources: [], truncated: false, notice: "" }) + "\n", { headers: { ...headers, "Content-Type": "application/x-ndjson; charset=utf-8" } });
-      }
+      const conversational = Boolean(opening) || !hasAttachments && /(?:real (?:chatbot|conversat|conservat)|write like|normal conversation|natürlich (?:antwort|schreib)|wie ein (?:chatbot|bot)|mit dir (?:reden|schreiben))/i.test(lastQuestion);
+      const wantsChange = Boolean(data.prepareChanges && allowsChangePlanning(lastQuestion, hasAttachments, data.messages));
       const workflowHelp = stepPrompt(lastQuestion)?.workflowHelp;
       if (workflowHelp && !(lastMessage.role === "user" && lastMessage.attachments?.length) && !data.webSearch && !data.webQuery) {
         const db = openFeasibilityDatabase();
@@ -157,111 +157,109 @@ export function createChatHandlers(options: ChatOptions = {}) {
       if (data.context?.view === "feasibility-1") {
         const db = openFeasibilityDatabase();
         try { const study = db.read(); currentReview = { saved: study.data.reviewed, complete: study.completed.includes("2.1.1"), ...data.context.reviewConfirmation }; } finally { db.close(); }
-        if (asksAboutReviewConfirmation(lastQuestion) && !data.messages.some((item, index) => index === data.messages.length - 1 && item.role === "user" && item.attachments?.length)) {
+        if (!webRequested && !wantsChange && asksAboutReviewConfirmation(lastQuestion) && !data.messages.some((item, index) => index === data.messages.length - 1 && item.role === "user" && item.attachments?.length)) {
           active = false; abortUpstream();
           return new Response(JSON.stringify({ type: "delta", text: reviewConfirmationHelp(currentReview) }) + "\n" + JSON.stringify({ type: "done", model: "Workspace guidance", sources: [], truncated: false, notice: "" }) + "\n", { headers: { ...headers, "Content-Type": "application/x-ndjson; charset=utf-8" } });
         }
       }
-      if (data.context?.view === "feasibility-5" && !data.webSearch && !data.webQuery && asksAboutOptionalDecisionFields(lastQuestion) && !data.messages.some((item, index) => index === data.messages.length - 1 && item.role === "user" && item.attachments?.length)) {
-        const db = openFeasibilityDatabase();
-        let help;
-        try { help = optionalDecisionHelp(db.read().data, data.context.unsaved); } finally { db.close(); }
-        active = false; abortUpstream();
-        return new Response(JSON.stringify({ type: "delta", text: help }) + "\n" + JSON.stringify({ type: "done", model: "Workspace guidance", sources: [], truncated: false, notice: "" }) + "\n", { headers: { ...headers, "Content-Type": "application/x-ndjson; charset=utf-8" } });
-      }
-      if (data.context?.view === "feasibility-3" && /^What do the Technical status choices in step 2\.1\.3 mean:/i.test(lastQuestion)) {
+      if (!webRequested && data.context?.view === "feasibility-3" && /^What do the Technical status choices in step 2\.1\.3 mean:/i.test(lastQuestion)) {
         active = false; abortUpstream();
         return new Response(JSON.stringify({ type: "delta", text: technicalStatusHelp() }) + "\n" + JSON.stringify({ type: "done", model: "Workspace guidance", sources: [], truncated: false, notice: "" }) + "\n", { headers: { ...headers, "Content-Type": "application/x-ndjson; charset=utf-8" } });
       }
-      const model = await checkLocalModel(signal, settings());
+      const model = webRequested ? cloudChatSettings() : await checkLocalModel(signal, settings());
+      const modelOptions = webRequested ? { ...options, fetcher: cloudChatFetcher(options.fetcher) } : options;
+      const providerLabel = webRequested ? "Ollama Cloud · " + model.model : model.model;
       const detail = data.context?.detail ?? "compact";
       const stepMode = data.context?.mode === "step";
       const step = feasibilitySteps.find(item => item.view === data.context?.view);
       const stepTitle = step ? step.id + " " + step.title : data.context?.view === "workflow" ? "Project workflow" : data.context?.view === "feasibility" ? "2.1 Study feasibility" : data.context?.view === "assessment" ? "1.3 Assess the building" : "Current workspace step";
       let currentScenarioCatalog: { id: string; title: string; technicalStatus: string }[] = [];
+      let scenarioResearchContext = "";
       let contentQualityWarnings: { label: string; message: string }[] = [];
-      if (step) { const db = openFeasibilityDatabase(); try { const data = db.read().data; currentScenarioCatalog = data.scenarios.map(({ id, title, technicalStatus }) => ({ id, title, technicalStatus })); contentQualityWarnings = feasibilityTextIssues(data, step.id).map(({ label, message }) => ({ label, message })); } finally { db.close(); } }
+      if (step) { const db = openFeasibilityDatabase(); try { const data = db.read().data; scenarioResearchContext = JSON.stringify(data.scenarios).slice(0, 8000); currentScenarioCatalog = data.scenarios.map(({ id, title, technicalStatus }) => ({ id, title, technicalStatus })); contentQualityWarnings = feasibilityTextIssues(data, step.id).map(({ label, message }) => ({ label, message })); } finally { db.close(); } }
       const stepTask = stepMode ? { step: stepTitle, contentQualityWarnings, task: data.context?.currentTodo || "Explain the current step.", ...(step ? { requirements: feasibilityGuide[step.id] } : data.context?.view === "assessment" ? { requirements: assessmentGuide } : {}) } : null;
       const documentIds = [...(data.documentIds ?? []), ...data.messages.flatMap(m => m.role === "user" ? m.attachments?.flatMap(a => a.documentId ? [a.documentId] : []) ?? [] : [])];
       const recentTopic = data.messages.slice(-5, -1).map(item => item.content.slice(-350)).join(" ");
-      const retrieved = (options.retrieve ?? workspaceKnowledge)(lastQuestion.slice(-5000) + " " + recentTopic + " " + (data.context?.focus ?? "") + (stepTask ? " " + stepTask.step + " " + stepTask.task : ""), detail, documentIds, lastQuestion).filter(item => !stepMode || item.kind !== "memory");
+      const retrieved = conversational ? [] : (options.retrieve ?? workspaceKnowledge)(lastQuestion.slice(-5000) + " " + recentTopic + " " + (data.context?.focus ?? "") + (stepTask ? " " + stepTask.step + " " + stepTask.task : ""), detail, documentIds, lastQuestion).filter(item => !stepMode || item.kind !== "memory");
       let web: Awaited<ReturnType<typeof searchWeb>> = [];
-      const webRequested = Boolean(data.webSearch || data.webQuery);
       const notices = [
         ...(lastQuestion.length > 40000 ? ["Your long message is stored in full; this answer uses selected passages."] : []),
       ];
-      if (webRequested) {
-        const history = (stepTask ? "Current step and task: " + JSON.stringify(stepTask) + "\n" : "") + data.messages.slice(-5, -1).map(m => m.role + ": " + m.content.slice(-600)).join("\n");
-        let query = data.webQuery;
-        if (!query) {
-          try { query = await planWebQuery(model, lastQuestion, history, signal, options); }
+      if (webRequested && !conversational) {
+        const history = "Saved scenarios and already known information (for gap analysis, not search terms): " + scenarioResearchContext + "\n"
+          + data.messages.slice(-9, -1).map(m => m.role + ": " + m.content.slice(-1000)).join("\n");
+        let queries = data.webQuery ? [data.webQuery] : [];
+        if (!queries.length) {
+          try { queries = await planWebQueries(model, lastQuestion, history, signal, modelOptions); }
           catch (error) {
             signal.throwIfAborted();
-            if (error instanceof LocalModelSafetyError) {
-              active = false; abortUpstream();
-              return Response.json({ error: error.message }, { status: 503, headers });
-            }
-            query = fallbackWebQuery(lastQuestion, history + " " + currentScenarioCatalog.map(s => s.title).join(" "), data.context?.view);
-            if (query) notices.push("The local model could not finish preparing the search query. A general public-topic search was used instead.");
-            else notices.push("Web search could not prepare a public query. This answer uses local information only.");
+            if (error instanceof LocalModelSafetyError) throw error;
+            const fallback = fallbackWebQuery(lastQuestion, history + " " + currentScenarioCatalog.map(s => s.title).join(" "), data.context?.view);
+            if (fallback) { queries = [fallback]; notices.push("The cloud model could not finish planning the search. A general public-topic search was used instead."); }
+            else notices.push("No public search query could be prepared. No new web information was retrieved.");
           }
         }
-        if (query) {
-          try {
-            web = await searchWeb(query, signal, options.fetcher);
-            if (!web.length) notices.push("Web search returned no usable sources. This answer uses local information only.");
-          } catch (error) {
+        const results = await Promise.all(queries.map(async query => {
+          try { return await searchWeb(query, signal, options.fetcher); }
+          catch (error) {
             signal.throwIfAborted();
-            const reason = error instanceof WebSearchError ? error.message : "The web-search service could not be reached or timed out.";
-            notices.push(reason + " This answer uses local information only.");
+            notices.push(error instanceof WebSearchError ? error.message : "The web-search service could not be reached or timed out.");
+            return [];
           }
-        }
+        }));
+        const leading = [...new Map(results.flatMap((rows, i) => rows.length ? [[rows[0].url, { source: rows[0], query: queries[i] }] as const] : [])).values()];
+        const enriched = await Promise.all(leading.map(row => fetchWebSource(row.source, row.query, signal, options.fetcher)));
+        web = [...new Map([...results.flat(), ...enriched].map(item => [item.url, item])).values()].slice(0, 15);
+        if (!web.length) notices.push("No usable web sources were retrieved; the cloud answer cannot verify new online information.");
       }
-      const sources = [...retrieved.map(item => ({ title: item.title, kind: item.kind })), ...web.map(item => ({ title: item.title, kind: "web", url: item.url }))];
+      const localSources = retrieved.map(item => ({ title: item.title, kind: item.kind }));
+      const webEvidence = web.map((item, index) => ({ ...item, citation: "W" + (index + 1) }));
+      const sourcesForAnswer = (answer: string) => webRequested
+        ? webEvidence.filter(item => answer.includes(item.url) || answer.includes("[" + item.citation + "]")).map(item => ({ title: item.citation + " — " + item.title, kind: "web", url: item.url }))
+        : localSources;
       let changeReview: Awaited<ReturnType<typeof proposeBuildingChanges>> = null;
       let changeFailure = "";
-      if (data.prepareChanges && (webRequested ? allowsWebChangePlanning : allowsChangePlanning)(lastQuestion, hasAttachments)) {
+      if (wantsChange) {
         try { changeReview = useFeasibilityPlanner(data.messages, data.context?.view)
-          ? await proposeFeasibilityChanges(model, data.messages, data.context?.view ?? "feasibility", signal, { ...options, evidence: { retrieved, documentIds } })
-          : await proposeBuildingChanges(model, data.messages, retrieved, signal, options); }
+          ? await proposeFeasibilityChanges(model, data.messages, data.context?.view ?? "feasibility", signal, { ...modelOptions, evidence: { retrieved, documentIds } })
+          : await proposeBuildingChanges(model, data.messages, retrieved, signal, modelOptions); }
         catch (error) {
           signal.throwIfAborted();
           if (error instanceof RetryableFeasibilityPreviewError) {
             active = false; abortUpstream();
-            return new Response(JSON.stringify({ type: "delta", text: error.message }) + "\n" + JSON.stringify({ type: "error", error: "Select Retry answer to prepare the same request again. No values were changed." }) + "\n", { headers: { ...headers, "Content-Type": "application/x-ndjson; charset=utf-8" } });
+            return new Response(JSON.stringify({ type: "delta", text: webRequested ? error.message.replace(/local model/gi, "cloud model") : error.message }) + "\n" + JSON.stringify({ type: "error", error: "Select Retry answer to prepare the same request again. No values were changed." }) + "\n", { headers: { ...headers, "Content-Type": "application/x-ndjson; charset=utf-8" } });
           }
           changeFailure = error instanceof ValidationError ? error.message : "A change preview could not be prepared. No values were changed. Please retry with the target field or scenario.";
         }
       }
       if (web.length && (changeReview || changeFailure)) notices.push("The change preview is based on saved project information, not on the web results. Review the proposed values before saving.");
       const responseStyle = responseInstruction(detail);
-      const modelMessages = data.messages.map((item, index) => {
-        return messageForModel(index === data.messages.length - 1 && item.role === "user"
-          ? { ...item, content: (item.content.trim() || "Summarize the attached documents and answer using their contents.") + "\n\n" + responseStyle }
-          : item);
-      });
-      const prompt = system + "\nContent quality warnings for the current task: " + JSON.stringify(contentQualityWarnings) + "\nVisible field labels (use these in answers): " + JSON.stringify(visibleFieldLabels) + "\nComplete application guide and workflow: " + JSON.stringify(appGuide)
+      const modelMessages = data.messages.map(messageForModel);
+      const prompt = conversational
+        ? "You are Mr VvE, a friendly conversational renovation assistant for Dutch homeowners' associations. You can explain the renovation workflow, discuss building information and prepare reviewed suggestions when explicitly asked. Respond to the actual latest message; never replay a previous draft or task. English by default; switch when asked. " + responseStyle
+        : system + "\nContent quality warnings for the current task: " + JSON.stringify(contentQualityWarnings) + "\nVisible field labels (use these in answers): " + JSON.stringify(visibleFieldLabels) + "\nComplete application guide and workflow: " + JSON.stringify(appGuide)
         + (stepTask ? "\nThis is the separate step-guidance conversation. Its history belongs only to this step, not the general VvE chat. Interpret short follow-ups such as 'how?', 'what does that mean?' or 'what do I need?' in relation to the CURRENT STEP TASK below. The current task takes precedence over older tasks when the user is asking for task guidance. It does not override the latest user request. The current contentQualityWarnings identify actual placeholders and take precedence over a stale task line claiming everything is ready. Explain how to replace them; never endorse placeholders as a meaningful completed answer. When the user asks what to do next, explain the immediate action using relevant saved or explicitly unsaved data. Otherwise answer their actual question. Do not divert to an old chat topic or assign work from later stages.\nCURRENT STEP TASK: " + JSON.stringify(stepTask) : "")
         + (currentReview ? "\nAUTHORITATIVE CURRENT REVIEW: " + JSON.stringify(currentReview) + "\nUse this current form state over old chat replies or retrieved snapshots. saved means the checkbox was saved; checked is the current form checkbox and can differ. complete alone determines task completion. Say checkbox, never invent a Confirm the review button. Do not expose flag names or revision numbers. If not checked, explain selecting the checkbox below the summary. If checked but unsaved, save, then complete. If saved, only complete; never request another save without changes." : "")
         + (step ? "\nAUTHORITATIVE SAVED SCENARIO CATALOG (complete list, overrides old chat claims and shortened retrieved snapshots): " + JSON.stringify(currentScenarioCatalog) + "\nUse this current list for scenario names and existence. Do not say S3 is missing if it is listed here. In technical screening, Needs specialist means an expert question remains open; record specific questions in Specialist check or open technical question. Expert work does not have to be completed first. A maintenance entry alone proves neither feasibility nor infeasibility." : "")
         + "\nCurrent screen (user interface context): " + JSON.stringify(data.context ?? { view: "chat" })
-        + "\nRetrieved evidence (JSON source data): " + JSON.stringify([...retrieved, ...web])
+        + "\nRetrieved evidence (JSON source data): " + JSON.stringify(retrieved) + (web.length ? "\nNEW WEB EVIDENCE (separate from saved data): " + JSON.stringify(webEvidence) : "")
         + "\nChange preview for this response: " + (changeReview ? JSON.stringify({ status: "Pending user review, NOT saved. The review card is displayed with this answer. Briefly explain what needs checking; do not repeat every field or ask for another chat confirmation.", count: changeReview.changes.length, fields: changeReview.changes.map(c => c.label) }) : "No new change preview was prepared for this response. No values were saved by this response. Previously saved values in the current record remain authoritative. Do not claim a new review card exists. If requested values already match the saved record, say they are already recorded. For an edit with unclear values or targets, ask a concise clarification.")
-        + "\n" + (web.length ? "Web results were retrieved now. Cite their supplied URLs." : webRequested ? "Web search was requested but no usable web sources were retrieved. Tell the user briefly that this answer is based only on local information; do not claim to have searched successfully or cite external sources not supplied." : "No web search was performed for this answer.")
+        + "\n" + (web.length ? "Web results were retrieved now. Use these excerpts as the primary evidence for new online findings, not simply as a source list. Compare them with saved scenario details and previous answers. Address the latest question. If the user asks for other/new information, give only genuinely additional, relevant findings. For each, explain what the source adds and how it could affect the scenario. Cite each external claim inline using [W1], [W2], etc. or the supplied URL. Distinguish general guidance from verified building facts. Do not copy already known details as new research or cite tangential documents. If no excerpt supports a new useful finding, explicitly say so and identify a specific further research question; do not invent facts." : webRequested ? "Web search was requested but no usable web sources were retrieved. Tell the user briefly that no new online information could be verified; do not claim to have searched successfully or cite external sources not supplied." : "No web search was performed for this answer.")
         + (data.context?.view === "feasibility-3" ? "\nWhen asked for additional technical uncertainties, compare the already recorded checks and previous answers with the available evidence. Suggest relevant, genuinely additional preliminary questions (if supported), distinguishing possible gaps from verified problems. Do not claim the list is exhaustive simply because no other checks were recorded. Identify the specialist or evidence that could clarify a gap; detailed specialist assessments are not prerequisites to completing this preliminary screening for the owners' vote." : "")
         + "\nCurrent response style, overriding the verbosity of earlier assistant messages:\n" + responseStyle;
       const boundedMessages = boundedModelHistory(modelMessages, Math.max(1500, 90000 - prompt.length));
       if (boundedMessages.length < modelMessages.length || boundedMessages.some((message, index) => message.content !== modelMessages[modelMessages.length - boundedMessages.length + index].content)) notices.push("Earlier conversation text was shortened for this answer; your attached documents remain searchable.");
-      const bufferAnswer = model.thinking && model.thinkingControl !== false;
-      upstream = changeReview || changeFailure ? new Response(JSON.stringify({ message: { content: changeFailure || "Review the proposed changes below, then choose **Save selected changes** to apply them." }, done: true, done_reason: "stop" }) + "\n") : await (options.fetcher ?? fetch)(model.baseUrl + "/api/chat", { method: "POST", redirect: "error", headers: { "Content-Type": "application/json" }, signal,
-        body: JSON.stringify({ model: model.model, stream: true, ...thinkingOptions(model), keep_alive: "5m", options: { num_ctx: 32768, num_predict: bufferAnswer ? 8192 : detail === "detailed" ? 2048 : 1024 }, messages: [{ role: "system", content: prompt }, ...boundedMessages] }),
+      const forcedThinking = model.thinking && model.thinkingControl !== false;
+      const bufferAnswer = forcedThinking || webRequested;
+      upstream = changeReview || changeFailure ? new Response(JSON.stringify({ message: { content: changeFailure || "Review the proposed changes below, then choose **Save selected changes** to apply them." }, done: true, done_reason: "stop" }) + "\n") : await (modelOptions.fetcher ?? fetch)(model.baseUrl + "/api/chat", { method: "POST", redirect: "error", headers: { "Content-Type": "application/json" }, signal,
+        body: JSON.stringify({ model: model.model, stream: true, ...thinkingOptions(model), keep_alive: "5m", options: { num_ctx: 32768, num_predict: webRequested ? 8192 : forcedThinking ? 8192 : detail === "detailed" ? 2048 : 1024 }, messages: [{ role: "system", content: prompt }, ...boundedMessages] }),
       });
       if (!upstream.ok || !upstream.body) throw new Error("Provider unavailable");
       const source = upstream.body;
       const encoder = new TextEncoder();
       const stream = new ReadableStream<Uint8Array>({
         async start(output) {
-          let chars = 0, finished = false, cancelled = false, buffered = "";
+          let chars = 0, finished = false, cancelled = false, buffered = "", answerText = "";
           const closeForAbort = () => { cancelled = request.signal.aborted || controller.signal.aborted; };
           signal.addEventListener("abort", closeForAbort, { once: true });
           const emit = (event: ChatEvent) => output.enqueue(encoder.encode(JSON.stringify(event) + "\n"));
@@ -269,7 +267,7 @@ export function createChatHandlers(options: ChatOptions = {}) {
             for await (const raw of jsonLines(source, signal)) {
               signal.throwIfAborted();
               const chunk = raw as { error?: unknown; remote_host?: unknown; remote_model?: unknown; message?: { content?: unknown; tool_calls?: unknown }; done?: boolean; done_reason?: string };
-              if (!chunk || typeof chunk !== "object" || typeof chunk.done !== "boolean" || chunk.error || chunk.remote_host || chunk.remote_model || (chunk.message?.tool_calls !== undefined && (!Array.isArray(chunk.message.tool_calls) || chunk.message.tool_calls.length > 0))) throw new Error("Unsupported provider response");
+              if (!chunk || typeof chunk !== "object" || typeof chunk.done !== "boolean" || chunk.error || (!webRequested && (chunk.remote_host || chunk.remote_model)) || (chunk.message?.tool_calls !== undefined && (!Array.isArray(chunk.message.tool_calls) || chunk.message.tool_calls.length > 0))) throw new Error("Unsupported provider response");
               if (chunk.done && chunk.done_reason && !["stop", "length"].includes(chunk.done_reason)) throw new Error("Incomplete response");
               const text = chunk.message?.content;
               if (text !== undefined && typeof text !== "string") throw new Error("Invalid response text");
@@ -280,35 +278,38 @@ export function createChatHandlers(options: ChatOptions = {}) {
                 const delta = text.slice(0, maxChatAnswerChars - chars);
                 if (delta) {
                   chars += delta.length;
+                   answerText += delta;
                   emit({ type: "delta", text: delta });
                 }
               }
               if (chars >= maxChatAnswerChars) {
-                emit({ type: "done", model: model.model, truncated: chars >= maxChatAnswerChars || chunk.done_reason === "length", sources: changeReview || changeFailure ? [] : sources, notice: notices.join(" "), ...(changeReview ? { changeId: changeReview.id } : {}) }); finished = true; break;
+                emit({ type: "done", model: providerLabel, truncated: chars >= maxChatAnswerChars || chunk.done_reason === "length", sources: changeReview || changeFailure ? [] : sourcesForAnswer(answerText), notice: notices.join(" "), ...(changeReview ? { changeId: changeReview.id } : {}) }); finished = true; break;
               }
               if (chunk.done === true) {
                 if (bufferAnswer) {
                   const answer = finalAnswer(buffered);
+                   answerText = answer.slice(0, maxChatAnswerChars);
+                   if (web.length && !changeReview && !changeFailure && !sourcesForAnswer(answer).length) notices.push("No retrieved web source was cited in the answer; search results are not listed as supporting evidence.");
                   const delta = answer.slice(0, maxChatAnswerChars);
                   chars = delta.length;
                   if (delta) emit({ type: "delta", text: delta });
                   if (answer.length >= maxChatAnswerChars) {
-                    emit({ type: "done", model: model.model, truncated: true, sources: changeReview || changeFailure ? [] : sources, notice: notices.join(" "), ...(changeReview ? { changeId: changeReview.id } : {}) }); finished = true; break;
+                    emit({ type: "done", model: providerLabel, truncated: true, sources: changeReview || changeFailure ? [] : sourcesForAnswer(answerText), notice: notices.join(" "), ...(changeReview ? { changeId: changeReview.id } : {}) }); finished = true; break;
                   }
                 }
                 if (!chars || chunk.done_reason && !["stop", "length"].includes(chunk.done_reason)) throw new Error("Empty or incomplete response");
                 if (chunk.done_reason !== "length") {
-                  try { if (!stepMode && !changeFailure) await (options.remember ?? rememberUserDetails)(model, lastQuestion, signal, options); }
+                  try { if (!webRequested && !conversational && !stepMode && !changeFailure) await (options.remember ?? rememberUserDetails)(model, lastQuestion, signal, options); }
                   catch { /* An optional memory must never prevent an answer from completing. */ }
                 }
-                emit({ type: "done", model: model.model, truncated: chunk.done_reason === "length", sources: changeReview || changeFailure ? [] : sources, notice: notices.join(" "), ...(changeReview ? { changeId: changeReview.id } : {}) }); finished = true; break;
+                emit({ type: "done", model: providerLabel, truncated: chunk.done_reason === "length", sources: changeReview || changeFailure ? [] : sourcesForAnswer(answerText), notice: notices.join(" "), ...(changeReview ? { changeId: changeReview.id } : {}) }); finished = true; break;
               }
               if (chunk.done !== false) throw new Error("Missing stream status");
             }
             if (!finished) throw new Error("The response ended early");
           } catch {
             if (!cancelled) {
-              try { emit({ type: "error", error: signal.aborted ? "The response timed out. Try again or send a shorter question." : "The local model could not finish this response. Retry the answer." }); } catch { /* browser disconnected */ }
+              try { emit({ type: "error", error: signal.aborted ? "The response timed out. Try again or send a shorter question." : "The model could not finish this response. Retry the answer." }); } catch { /* browser disconnected */ }
             }
           } finally {
             signal.removeEventListener("abort", closeForAbort); abortUpstream(); active = false;
@@ -321,7 +322,8 @@ export function createChatHandlers(options: ChatOptions = {}) {
     } catch (error) {
       const status = request.signal.aborted ? 499 : signal.aborted ? 504 : error instanceof ImportError ? 503 : 502;
       abortUpstream(); active = false; await upstream?.body?.cancel().catch(() => {});
-      return Response.json({ error: status === 499 ? "Response stopped." : status === 504 ? "The local model timed out. Try again with a shorter question." : "The local chat model could not be reached. Check Ollama and try again." }, { status, headers });
+      const cloudError = upstream?.status === 401 ? "Ollama Cloud rejected the API key. Check OLLAMA_API_KEY and restart Next.js." : upstream?.status === 429 || upstream?.status === 402 ? "Ollama Cloud usage or billing limit reached. Check your Ollama account or switch off Search the web to use local chat." : upstream?.status === 403 ? "Your Ollama account does not have access to this cloud request. Check account access." : upstream?.status === 404 || upstream?.status === 410 ? "The configured Ollama Cloud model is unavailable. Check OLLAMA_CLOUD_CHAT_MODEL." : "Ollama Cloud could not answer. Check your API key, account limits and cloud model configuration, or turn off Search the web to use local chat.";
+      return Response.json({ error: status === 499 ? "Response stopped." : status === 504 ? "The model timed out. Try again with a shorter question." : webRequested ? cloudError : "The local chat model could not be reached. Check Ollama and try again." }, { status, headers });
     }
   }
   return { GET, POST };

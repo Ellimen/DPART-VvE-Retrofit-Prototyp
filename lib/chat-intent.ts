@@ -1,5 +1,6 @@
-import { isReadOnlyStepQuestion } from "./step-prompts.ts";
-import { decisionDraftFields, scenarioDecisionDraftFields } from "./decision-draft.ts";
+import { isReadOnlyStepQuestion, stepPrompt } from "./step-prompts.ts";
+import { statedEnergyLabel } from "./chat-energy-label.ts";
+import { decisionDraftFields, scenarioDecisionDraftFields, resolveScenarioDecisionDraft } from "./decision-draft.ts";
 
 // A greeting or capability question is not confirmation of a previous edit.
 // Match complete messages, so "Hi, please draft the reason" still works normally.
@@ -13,28 +14,28 @@ export function conversationOpening(text: string): "greeting" | "thanks" | "capa
   return null;
 }
 
-export function openingAnswer(kind: NonNullable<ReturnType<typeof conversationOpening>>) {
-  if (kind === "thanks") return "You're welcome! Let me know if you have another question.";
-  if (kind === "greeting") return "Hi! How can I help you with your renovation project today?";
-  return "Hi! I'm Mr VvE, your renovation assistant. I can explain your building information, help you navigate the renovation process, compare scenarios, and draft text or data for your review when you ask me to. What would you like to know?";
-}
-
-export function allowsChangePlanning(text: string, hasAttachments = false) {
-  if (isReadOnlyStepQuestion(text) || (!hasAttachments && (conversationOpening(text) || /^[\s?!.,;:]+$/.test(text.trim())))) return false;
-  // Do not turn ordinary questions about existing data into edits. Keep
-  // explicit draft requests, attachments, factual statements and short
-  // contextual confirmations eligible for the evidence-backed planner.
-  if (!hasAttachments && /^(?:hi[,! ]+|hello[,! ]+|hallo[,! ]+)?(?:why|where|when|who|what|how|warum|wieso|weshalb|wo|wann|wer|was|wie|waarom|waar|wanneer|wie|wat|hoe|noch (?:anderes|weitere[sn]?|etwas|mehr)|hast du|gibt es|is there|are there|anything else|any other|have you|do you|heb je|zijn er|is er|explain|erkläre|leg uit|summari[sz]e|fasse zusammen)\b/i.test(text.trim())
-    && !/(?:\b(?:please|bitte|alsjeblieft)\b.*\b(?:draft|write|fill|add|update|change|set|save|import|insert|prepare|erstell\w*|schreib\w*|trag\w*|füll\w*|änder\w*|übernimm\w*|voeg\w*|vul\w*)\b|\b(?:can|could|would|will|kannst|könntest|kun|kan)\s+(?:you|du|je|jij)\b.*\b(?:draft|write|fill|add|update|change|set|save|import|insert|prepare|suggest|erstell\w*|schreib\w*|eintrag\w*|füll\w*|änder\w*|übernehm\w*|opstell\w*|invull\w*|toevoeg\w*)\b)/i.test(text)) return false;
+// Default to conversation. Only current, explicit form requests may start a
+// change planner. Recent history resolves a target; it never creates intent.
+export function allowsChangePlanning(text: string, hasAttachments = false, history: import("./chat-model.ts").ChatInput[] = []) {
+  const clean = text.normalize("NFKC").trim();
+  if (isReadOnlyStepQuestion(clean) || conversationOpening(clean) || /^[\s?!.,;:]*$/.test(clean)) return false;
+  if (stepPrompt(clean)?.prepareChanges) return true;
+  if (/^(?:you (?:always|keep|already|just|still)|du (?:schreibst|sagst|machst)|i (?:do not|don't) want|ich (?:will|möchte) nicht)\b/i.test(clean)) return false;
+  if (decisionDraftFields(clean).length || scenarioDecisionDraftFields(clean).length) return true;
+  if (history.length && resolveScenarioDecisionDraft(history).fields.length) return true;
+  if (statedEnergyLabel(history.length ? history : [{ role: "user", content: clean }])) return true;
+  if (/^(?:please\s+)?(?:use|verwende|nutze|gebruik)\s+(?:these|the|this|diese|die|dit|deze)\s+(?:scenarios?|szenari\w*|ideas?|ideen?|values?|figures?|checks?|werte|document|pdf|file)\b/i.test(clean) && (hasAttachments || history.some(message => message.attachments?.length))) return true;
+  if (hasAttachments && /(?:^|\b)(?:use|import|extract|fill|add|apply|übernimm\w*|importier\w*|extrahier\w*|verwende\w*|vul|gebruik)\b/i.test(clean)
+    && !/^(?:how|why|what|wie|warum|was)\b/i.test(clean)) return true;
+  // A named form field combined with a request to enter/draft something, in
+  // either word order. "Can you write like a real chatbot?" is not an edit.
+  if (/^(?:how|why|what|where|when|who|wie|warum|was|wo|wann|wer|should i|soll(?:te)? ich|do i|can i)\b/i.test(clean)) return false;
+  const action = /\b(?:draft|write|prepare|formulate|fill|add|update|change|set|save|import|insert|populate|record|enter|correct|replace|create|select|erstell\w*|schreib\w*|entwirf|trag\w*|füll\w*|ausfüllen|eintragen|einfüg\w*|änder\w*|speicher\w*|übernimm\w*|übernehmen|ergänz\w*|voeg\w*|vul\w*|schrijf\w*|maak\w*)\b/i;
+  const target = /\b(?:fields?|form|scenarios?|szenari\w*|ideas?|components?|componenten|komponenten?|building (?:data|information|details|name|condition)|address|adresse|city|stadt|floor area|fläche|flaeche|homes|apartments|wohnungen|energy (?:label|use|savings|benefits?)|energielabel|condition|zustand|maintenance|wartung|costs?|kosten|investment|budget|estimates?|assumptions?|findings?|checks?|reason|questions?|remarks?|benefits?|entwurf|begründung|fragen|vorteile|anmerkungen|values?|werte|label)\b/i;
+  if (!action.test(clean) && !/^(?:please\s+)?(?:use|verwende|nutze|gebruik)\b.*\b(?:from|aus|van|uit)\b.*\b(?:pdf|document|file|datei|dokument|source|quelle)\b/i.test(clean)) return false;
+  if (!target.test(clean)) return false;
+  if (/\b(?:do not|don't|nicht|keine?|geen)\s+(?:draft|write|prepare|fill|add|update|change|set|save|import|insert|populate|record|enter|erstell\w*|schreib\w*|füll\w*|änder\w*)\b/i.test(clean)) return false;
   return true;
 }
 
-// Research mode should not re-run a previous editing request merely because
-// a follow-up is phrased as a short statement or asks for more information.
-export function allowsWebChangePlanning(text: string, hasAttachments = false) {
-  if (!allowsChangePlanning(text, hasAttachments)) return false;
-  if (hasAttachments || decisionDraftFields(text).length || scenarioDecisionDraftFields(text).length) return true;
-  const clean = text.normalize("NFKC").trim();
-  const action = "(?:draft|write|prepare|fill|add|update|change|set|save|import|insert|populate|erstell\\w*|schreib\\w*|trag\\w*|füll\\w*|änder\\w*|speicher\\w*|übernimm\\w*|voeg\\w*|vul\\w*|schrijf\\w*|maak\\w*)";
-  return new RegExp("^(?:(?:please|bitte|alsjeblieft)\\s+)?(?:(?:can|could|would|will|kannst|könntest|kun|kan)\\s+(?:you|du|je|jij)\\s+)?(?:(?:please|bitte|alsjeblieft)\\s+)?" + "(?:also\\s+|auch\\s+)?" + action + "\\b", "i").test(clean);
-}
+export const allowsWebChangePlanning = allowsChangePlanning;

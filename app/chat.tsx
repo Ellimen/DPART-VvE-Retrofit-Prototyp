@@ -1,7 +1,6 @@
 "use client";
 
 import { stepQuestionForScope, type StepQuestion } from "../lib/step-prompts";
-import { allowsChangePlanning } from "../lib/chat-intent";
 import { scenarioDocumentHelp } from "../lib/scenario-documents";
 import { useProject } from "./project-context";
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
@@ -18,7 +17,7 @@ import { focusAfterRender } from "./project-ui";
 import { demoResetStartEvent, isDemoResetReload } from "../lib/demo-browser";
 import { Icon } from "./icons";
 
-type Configuration = { configured: boolean; model: string; message?: string; webConfigured?: boolean };
+type Configuration = { configured: boolean; model: string; message?: string; webConfigured?: boolean; cloudModel?: string };
 const prompts = ["What do you know about our building?", "Explain my current step.", "Which information is still missing?"];
 
 export function VveChat({ hidden, view = "chat", detail = "compact", floating = false, focus = "", unsaved = false, onClose, questionRequest, onQuestionHandled, currentTodo = "", draftSummary = "", reviewConfirmation, onBusyChange, inline = false, expanded = true, onExpand, mode = "workspace", showSuggestions = true }: {
@@ -57,6 +56,7 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
   const pending = useRef<{ id: string; controller: AbortController } | null>(null);
   const receivedQuestion = useRef("");
   const handledQuestion = useRef("");
+  const canChat = Boolean(webEnabled ? configuration?.webConfigured : configuration?.configured);
   const currentThread = chat.threads.find(t => t.id === chat.active) ?? chat.threads[0];
   const attachments = draftFiles[currentThread.id] ?? [];
   const last = currentThread.messages.at(-1);
@@ -98,12 +98,12 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
     const question = mode === "step" ? stepQuestionForScope(questionRequest, { projectId: project.id, view }) : null;
     if (!question || handledQuestion.current === question.id) return;
     if (receivedQuestion.current !== question.id) { receivedQuestion.current = question.id; setDraftText(question.text); }
-    if (!hidden && loaded && configuration?.configured && !busy && !reading && !pending.current && !fileRead.current && currentTodo) {
+    if (!hidden && loaded && canChat && !busy && !reading && !pending.current && !fileRead.current && currentTodo) {
       handledQuestion.current = question.id;
       onQuestionHandled?.(question.id);
       void sendQuestion(question.text);
     }
-  }, [questionRequest, hidden, loaded, configuration?.configured, busy, reading, currentTodo, mode, project.id, view, onQuestionHandled]);
+  }, [questionRequest, hidden, loaded, canChat, busy, reading, currentTodo, mode, project.id, view, onQuestionHandled]);
 
   useEffect(() => {
     const documentHelp = scenarioDocumentHelp(view);
@@ -182,7 +182,7 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
   async function sendQuestion(text: string, retry = false) {
     onExpand?.();
     const question = text.trim();
-    if ((!question && !attachments.length && !retry) || pending.current || fileRead.current || !loaded || !configuration?.configured || mode === "step" && !currentTodo) return;
+    if ((!question && !attachments.length && !retry) || pending.current || fileRead.current || !loaded || !canChat || mode === "step" && !currentTodo) return;
     if (question.length > maxChatUserChars) {
       setError("Use a message of at most " + maxChatUserChars.toLocaleString("en-US") + " characters.");
       return;
@@ -208,7 +208,7 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
     }
     let completed = false;
     try {
-      const response = await project.request("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages: context.messages, documentIds: context.documentIds, context: { mode, view, detail, focus, unsaved, currentTodo, ...(reviewConfirmation ? { reviewConfirmation } : {}), ...(unsaved ? { draftSummary } : {}) }, webSearch: webEnabled, prepareChanges: allowsChangePlanning(context.messages.at(-1)!.content, Boolean(context.messages.at(-1)!.attachments?.length)) }), signal: controller.signal });
+      const response = await project.request("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages: context.messages, documentIds: context.documentIds, context: { mode, view, detail, focus, unsaved, currentTodo, ...(reviewConfirmation ? { reviewConfirmation } : {}), ...(unsaved ? { draftSummary } : {}) }, webSearch: webEnabled, prepareChanges: true }), signal: controller.signal });
       if (!response.ok) { const result = await response.json(); throw new Error(result.error ?? "The chat request failed."); }
       if (!response.body) throw new Error("The response has no readable text stream.");
       for await (const raw of jsonLines(response.body, controller.signal)) {
@@ -217,7 +217,7 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
         if (event.type === "delta" && typeof event.text === "string") updateAnswer(threadId, answerId, m => ({ ...m, content: m.content + event.text }));
         else if (event.type === "error") throw new Error(event.error);
         else if (event.type === "done") {
-          completed = true; updateAnswer(threadId, answerId, m => ({ ...m, status: "complete", sources: event.sources, changeId: event.changeId }));
+          completed = true; updateAnswer(threadId, answerId, m => ({ ...m, status: "complete", sources: event.sources, changeId: event.changeId, model: event.model }));
           setNotice([event.notice, event.truncated ? "The answer reached its length limit. You can ask the model to continue." : "", context.shortened ? "Only the recent part of this conversation was used." : ""].filter(Boolean).join(" "));
           break;
         } else throw new Error("The chat returned an unreadable response.");
@@ -272,12 +272,12 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
         {!inline && <ChatMemory />}
       </aside>
       <section className="card chat-conversation" aria-labelledby={elementId("thread-title")}>
-        {!configuration?.configured && <div className="chat-connection"><span role="status">{checking ? "Connecting…" : configuration?.message || "Connecting…"}</span><button type="button" className="quiet" disabled={checking || busy} onClick={() => void checkConfiguration()}>Try again</button></div>}
+        {!canChat && <div className="chat-connection"><span role="status">{checking ? "Connecting…" : configuration?.message || "Connecting…"}</span><button type="button" className="quiet" disabled={checking || busy} onClick={() => void checkConfiguration()}>Try again</button></div>}
         <h2 id={elementId("thread-title")} className="sr-only" tabIndex={-1}>{currentThread.title}</h2>
         <div id={elementId("log")} className="chat-log" hidden={inline && !expanded} ref={logRef} role="log" aria-label="Conversation" aria-live="off" onScroll={() => { const log = logRef.current; if (log) followLatest.current = log.scrollHeight - log.clientHeight - log.scrollTop < 60; }}>
           {currentThread.messages.length ? currentThread.messages.map(message => (
             <div key={message.id} className={"message " + (message.role === "user" ? "question" : "answer")}>
-              <span className="message-author">{message.role === "user" ? "You" : "Mr VvE"}</span>
+              <span className="message-author">{message.role === "user" ? "You" : "Mr VvE"}{message.role === "assistant" && message.model ? <small title={message.model}> · {message.model.startsWith("Ollama Cloud") ? "Cloud AI" : message.model === "Workspace guidance" ? "Workspace guidance" : "Local AI"}</small> : null}</span>
               {message.role === "user" ? <UserMessage text={message.content} />
                 : <ChatMarkdown text={message.content || (message.status === "generating" ? "Generating…" : "No answer received.")} />}
               {Boolean(message.attachments?.length) && <ChatAttachments files={message.attachments!} />}
@@ -293,11 +293,11 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
           )) : <div className="chat-empty"><h3>How can I help with your VvE?</h3><p className="muted">Ask about this screen or your building.</p></div>}
         </div>
         <div className="chat-composer">
-          {showSuggestions && !inline && !currentThread.messages.length && !attachments.length && <div className="suggestions" aria-label="Example questions">{prompts.map(prompt => <button key={prompt} className="secondary" type="button" disabled={busy || reading || !configuration?.configured || !loaded} onClick={() => void sendQuestion(prompt)}>{prompt}</button>)}</div>}
+          {showSuggestions && !inline && !currentThread.messages.length && !attachments.length && <div className="suggestions" aria-label="Example questions">{prompts.map(prompt => <button key={prompt} className="secondary" type="button" disabled={busy || reading || !canChat || !loaded} onClick={() => void sendQuestion(prompt)}>{prompt}</button>)}</div>}
           {error && <p className="form-error chat-error" role="alert">{error}</p>}
           {inline && storageError && <p className="form-error" role="status">This step conversation could not be saved in this browser. Keep the page open to retain it.</p>}
-          <p className="muted chat-status" role="status" aria-live="polite" hidden={!reading && !busy && !notice}><span>{reading ? "Reading attachment…" : busy ? "Preparing response…" : notice}</span></p>
-          {!busy && !reading && canRetry && <button className="quiet" type="button" disabled={!configuration?.configured} onClick={() => void sendQuestion("", true)}>Retry answer</button>}
+          <p className="muted chat-status" role="status" aria-live="polite" hidden={!reading && !busy && !notice}><span>{reading ? "Reading attachment…" : busy ? (webEnabled ? "Researching with Ollama Cloud…" : "Preparing response locally…") : notice}</span></p>
+          {!busy && !reading && canRetry && <button className="quiet" type="button" disabled={!canChat} onClick={() => void sendQuestion("", true)}>Retry answer</button>}
 
           <form id={elementId("form")} className="chat-form" onSubmit={submitQuestion}>
             <label htmlFor={elementId("input")}>Your message</label>
@@ -322,12 +322,12 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
                 <div className="chat-action-buttons">
                   <button className="secondary" type="button" disabled={!loaded || busy || reading || attachments.length >= maxChatAttachments} title="PDF, Word, Excel or screenshots. You can also paste screenshots. Up to 3 files of 25 MB." onClick={() => fileInputRef.current?.click()}>Attach files</button>
                   {busy ? <button className="secondary" type="button" onClick={() => pending.current?.controller.abort()}>Stop response</button>
-                    : <button className="primary" type="submit" disabled={!loaded || reading || !configuration?.configured || mode === "step" && !currentTodo}>Send</button>}
+                    : <button className="primary" type="submit" disabled={!loaded || reading || !canChat || mode === "step" && !currentTodo}>Send</button>}
                 </div>
-                <label className="chat-web-toggle" title={configuration?.webConfigured ? "Search Dutch VvE information." : "Web search is not configured."}>
-                  <input type="checkbox" checked={webEnabled} onChange={event => setWebEnabled(event.target.checked)} disabled={busy || !configuration?.webConfigured} aria-describedby={elementId("web-status")} /> Search the web
+                <label className="chat-web-toggle" title={configuration?.webConfigured ? "Search online and generate the answer using Ollama Cloud. Relevant project data and chat context are sent to Ollama." : "Cloud search is not configured."}>
+                  <input type="checkbox" checked={webEnabled} onChange={event => setWebEnabled(event.target.checked)} disabled={busy || !configuration?.webConfigured} aria-describedby={elementId("web-status")} /> Search the web (Cloud)
                 </label>
-                {(!configuration?.webConfigured || busy) && <span id={elementId("web-status")} className="chat-web-status">{!configuration ? "Checking web search availability…" : !configuration.webConfigured ? "Web search is not set up for this workspace." : "Web search is available after this response finishes."}</span>}
+                <span id={elementId("web-status")} className="chat-web-status">{!configuration ? "Checking availability…" : !configuration.webConfigured ? "Cloud search is not configured." : webEnabled ? "Cloud AI · relevant project data and chat context sent to Ollama" : "Local AI · project context stays local"}</span>
               </div>
             </div>
             {draftText.length > maxChatUserChars * 0.8 && <p className="muted composer-hint" id={elementId("composer-hint")}>

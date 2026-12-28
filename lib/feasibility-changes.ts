@@ -259,7 +259,7 @@ export async function proposeFeasibilityChanges(model: { model: string; baseUrl:
       }
       if (!response.ok) throw new FeasibilityRequestError("The local model could not start the scenario preview. Check Ollama and try again. No values were changed.");
       const output = await response.json();
-      if (output?.remote_host || output?.remote_model || output?.done !== true || output.done_reason && output.done_reason !== "stop" || output.message?.tool_calls?.length) throw new Error("Incomplete feasibility preview.");
+      if ((model.baseUrl !== "https://ollama.com" && (output?.remote_host || output?.remote_model)) || output?.done !== true || output.done_reason && output.done_reason !== "stop" || output.message?.tool_calls?.length) throw new Error("Incomplete feasibility preview.");
       let raw = parseOllamaJson(output.message?.content);
       if (scenarioDecisionFields.length) {
         const drafted = scenarioDraftSchema.parse(raw);

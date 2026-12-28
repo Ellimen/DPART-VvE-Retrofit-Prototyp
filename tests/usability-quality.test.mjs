@@ -73,13 +73,17 @@ test("ready guidance invites optional review with a direct route and does not in
   }
 });
 
-test("questions about optional benefits get useful guidance and a placeholder warning without invoking a model", async () => {
+test("optional-field questions go to the conversational model with actual placeholder warnings", async () => {
   const study = data(); study.decisionReason = "sdf"; study.decisionQuestions = "sdf"; saveStudy(study);
   const question = "Everything needed is saved. Choose Complete 2.1.5. -> Sollte ich nicht noch Benefit beschreiben?";
   assert.equal(asksAboutOptionalDecisionFields(question), true);
   assert.equal(asksAboutOptionalDecisionFields("Please draft additional benefits for the solar scenario."), false);
   assert.equal(asksAboutOptionalDecisionFields("Can you draft benefits?"), false);
-  const handlers = createChatHandlers({ fetcher: async () => { throw Error("No model call expected for this UI question"); } });
+  const handlers = createChatHandlers({ retrieve: () => [], remember: async () => {}, fetcher: async (url, init) => {
+    if (url.endsWith("/api/show")) return Response.json({ details: { format: "gguf" }, capabilities: ["completion"], model_info: { "qwen.context_length": 40960 } });
+    const body = JSON.parse(init.body); assert.equal(body.stream, true); assert.match(body.messages[0].content, /Reason for the proposed choice/); assert.match(body.messages[0].content, /placeholder/);
+    return new Response(JSON.stringify({ message: { content: "Replace the placeholder in Reason for the proposed choice. Review **Benefits and remarks**; add useful information or leave them blank if irrelevant." }, done: true, done_reason: "stop" }) + "\n");
+  } });
   const result = await handlers.POST(new Request("http://localhost/api/chat", { method: "POST", body: JSON.stringify({ messages: [{ role: "user", content: question }], context: { mode: "step", view: "feasibility-5", detail: "compact" }, prepareChanges: true }) }));
   assert.equal(result.status, 200);
   const events = []; for await (const event of jsonLines(result.body)) events.push(event);

@@ -10,7 +10,7 @@ The local configuration was checked on **14 December 2026**. Both models below a
 | Building PDF import in 1.3 | `qwen3:14b` | `OLLAMA_MJOP_MODEL=qwen3:14b` in the local configuration. |
 | Reading screenshots and images | `qwen3-vl:8b` | Default when `OLLAMA_VISION_MODEL` is unset. |
 | Finding relevant project information | SQLite FTS5 with BM25 ranking | Keyword retrieval; no embedding model or vector database is required. |
-| Optional web search | Ollama web-search service | Returns results to the configured local text model. |
+| Optional web research | Ollama Cloud text model and web-search service | Direct hosted query planning and answer generation; no local chat inference. |
 
 Ollama runs the models. **Qwen3** handles text; **Qwen3-VL** adds image understanding. Screenshot readings become text for the chat and change-planning flow. These are also the repository defaults; `.env.local` or process-level environment variables can override them.
 
@@ -100,7 +100,7 @@ Local AI needs no API key. For online search, add an Ollama web-search key to th
 OLLAMA_API_KEY=your_private_ollama_key
 ```
 
-Enable **Search the web** in the chat when needed. The local model can plan a query, which is sent to `https://ollama.com/api/web_search`. Retrieved results join the local answer context. Local inference and online search are separate operations. Never commit a real key.
+Enable **Search the web (Cloud)** only when online processing is appropriate. The app directly connects to Ollama Cloud (`https://ollama.com/api/chat`) for query planning and answer generation, using `OLLAMA_API_KEY`; the public search queries go to `/api/web_search` and selected result pages are read through `/api/web_fetch`. Each answer identifies the model route; online sources are listed only when cited in the answer. The default hosted model is `gemma4:31b`; set `OLLAMA_CLOUD_CHAT_MODEL` to another supported hosted model if needed. Relevant project records, message history and selected document excerpts may be sent to Ollama in this mode. With the checkbox off, the assistant uses the local model. Cloud failures do not silently fall back to local generation. Cloud access depends on the account and its quota. Cloud proposals are still validated and require explicit review before saving. Never commit a real key.
 
 ## Troubleshooting
 

@@ -143,7 +143,7 @@ export async function proposeBuildingChanges(model: Model, messages: ChatInput[]
   });
   if (!response.ok) throw new Error("Could not prepare building changes.");
   const result = await response.json();
-  if (result?.remote_host || result?.remote_model || result?.done !== true || result.done_reason && result.done_reason !== "stop" || result.message?.tool_calls?.length) throw new Error("Incomplete change preview.");
+  if ((model.baseUrl !== "https://ollama.com" && (result?.remote_host || result?.remote_model)) || result?.done !== true || result.done_reason && result.done_reason !== "stop" || result.message?.tool_calls?.length) throw new Error("Incomplete change preview.");
   plan = planSchema.parse(parseOllamaJson(result.message?.content));
   }
   if (!plan.requested || !plan.changes.length) return null;

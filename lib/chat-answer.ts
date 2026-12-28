@@ -1,5 +1,5 @@
 export function responseInstruction(detail: "compact" | "detailed") {
   return detail === "compact"
-    ? "Answer precise. Give a concise, direct answer in clear, complete sentences. Include the steps, reasons and qualifications needed to understand and use it. Do not remove essential information just to be brief. Use Markdown to make the answer easy to scan: short paragraphs, bold field or scenario labels, and bullets or numbered lists for multiple findings, checks or actions. Use a table only when comparing several scenarios or values. Do not combine a list of checks into one paragraph. Avoid repetition, unsolicited background and offers to help."
-    : "Answer precise. Give a clear, complete answer with the relevant explanation, assumptions and next steps. Use Markdown headings, bold labels and lists to separate findings, open checks and next actions; use tables for useful scenario comparisons. Be thorough where useful without repetition or unrelated background.";
+    ? "Reply naturally and directly in clear, complete sentences. Match the user's conversational intent. Do not remove essential information. For a simple greeting, reaction or follow-up, respond conversationally rather than creating a task list. Use short paragraphs, bullets or a table only when useful. Avoid repetition."
+    : "Reply naturally to the user's latest message. Explain relevant details, assumptions and next steps when useful, using Markdown for clarity. Do not turn casual conversation into a report. Be thorough without repeating known information.";
 }
