@@ -3,6 +3,7 @@ import { useProject } from "./project-context";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useDraftHistory } from "./use-draft-history";
 import { useAssessment } from "./assessment-state";
+import type { ChatApplyResult } from "../lib/chat-changes-model";
 import { feasibleCompleted, type FeasibilityData, type FeasibilityRecord } from "../lib/feasibility-model";
 import type { StepId } from "./prototype";
 import { isDemoResetReload } from "../lib/demo-browser";
@@ -59,14 +60,17 @@ function useFeasibilityRecord() {
     if (!record || !draft || saving) return;
     await mutate("PUT", { revision: record.revision, buildingRevision: record.buildingRevision, data: draft });
   }
-  async function saveChatChanges(id: string, selected: number[]) {
-    if (dirty || saving || loading || assessment.dirty || assessment.saving) throw new Error("Save or discard your unsaved building and feasibility edits before applying chat changes.");
+  async function saveChatChanges(id: string, selected: number[], comparison?: string): Promise<ChatApplyResult<FeasibilityRecord>> {
+    if (!record || !draft || saving || loading || assessment.saving) throw new Error("The feasibility record is still loading or saving. Please try again.");
+    if (assessment.dirty) throw new Error("Save or discard your separate building edits in 1.3 first; feasibility uses that saved record.");
     setSaving(true); setError("");
     try {
-      const response = await project.request("/api/chat/changes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, selected }) });
+      const response = await project.request("/api/chat/changes", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, selected, revision: record.revision, buildingRevision: record.buildingRevision, ...(dirty ? { draft } : {}), comparison }) });
       const result = await response.json();
+      if (response.status === 409 && result.saved === false) return result;
       if (!response.ok) throw new Error(result.error ?? "Could not save feasibility changes.");
-      setRecord(result); resetDraft(result.data); setMessage("Feasibility changes from chat saved. Review the draft before completing the step.");
+      setRecord(result.record); resetDraft(result.record.data); setMessage("Feasibility data and selected chat changes saved.");
+      return result;
     } finally { setSaving(false); }
   }
   async function complete(step: StepId, done: boolean) {

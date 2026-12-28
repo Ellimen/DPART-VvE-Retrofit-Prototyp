@@ -11,7 +11,8 @@ const info = { details: { format: "gguf" }, capabilities: ["completion", "thinki
 const encoder = new TextEncoder();
 const part = (text, done = false, extra = {}) => ({ message: { role: "assistant", content: text, tool_calls: [] }, done, ...(done ? { done_reason: "stop" } : {}), ...extra });
 const answer = (chunks = [part("Hallo "), part("Elias!", true)]) => new Response(chunks.map(x => JSON.stringify(x)).join("\n"), { headers: { "Content-Type": "application/x-ndjson" } });
-const request = (messages = [{ role: "user", content: "Hallo" }], options = {}) => new Request("http://localhost/api/chat", { method: "POST", body: JSON.stringify({ messages, context: { view: "chat", detail: "detailed" } }), ...options });
+// Exercise the model streaming path, not the lightweight conversational greeting handler.
+const request = (messages = [{ role: "user", content: "Explain the building information." }], options = {}) => new Request("http://localhost/api/chat", { method: "POST", body: JSON.stringify({ messages, context: { view: "chat", detail: "detailed" } }), ...options });
 async function events(response) { assert.ok(response.body); const items = []; for await (const event of jsonLines(response.body)) items.push(event); return items; }
 const options = (chat) => ({ retrieve: () => [], remember: async () => {}, model: "qwen3:14b", fetcher: async (url, init) => url.endsWith("/api/show") ? Response.json(info) : chat(url, init) });
 

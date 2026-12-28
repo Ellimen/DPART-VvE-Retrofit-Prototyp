@@ -10,7 +10,8 @@ import { newAssessment } from "../lib/assessment-model.ts";
 import { openFeasibilityDatabase } from "../lib/feasibility-db.ts";
 import { newScenario, scenarioSelectionPatch } from "../lib/feasibility-model.ts";
 import { proposeFeasibilityChanges, saveFeasibilityChanges } from "../lib/feasibility-changes.ts";
-import { proposeBuildingChanges, GET, POST } from "../lib/chat-changes.ts";
+import { allowsChangePlanning } from "../lib/chat-intent.ts";
+import { proposeBuildingChanges, GET, POST, PATCH } from "../lib/chat-changes.ts";
 import { createChatHandlers } from "../lib/chat-service.ts";
 import { jsonLines } from "../lib/chat-model.ts";
 import { decisionDraftFields, scenarioDecisionDraftFields, scenarioDecisionDraftTargets } from "../lib/decision-draft.ts";
@@ -389,4 +390,145 @@ test("real investment edits still require reopening completed 2.1.4", async () =
   assert.equal(result.status, 400);
   assert.match((await result.json()).error, /Open 2\.1\.4/);
   assert.deepEqual(study(), before);
+});
+
+const patch = body => PATCH(new Request("http://localhost/api/chat/changes", { method: "PATCH", body: JSON.stringify(body) }));
+const editRequest = (record, preview, draft, selected = [0], comparison) => ({
+  id: preview.id, selected, revision: record.revision, buildingRevision: record.buildingRevision, draft, comparison,
+});
+async function questionsPreview() {
+  return proposeFeasibilityChanges(model, messages("Draft meeting questions."), "feasibility-5", signal(), {
+    fetcher: async () => response([{ action: "setStudy", field: "decisionQuestions", value: "1. Which option should we investigate further?" }]),
+  });
+}
+
+test("a greeting or general capability question cannot replay an earlier meeting-question draft", async () => {
+  const before = study();
+  let calls = 0;
+  const handlers = createChatHandlers({ retrieve: () => [], remember: async () => {}, fetcher: async () => { calls++; throw Error("A greeting must not run a change planner"); } });
+  for (const text of ["hi", "Hi!", "hi :)", "hallo was kannst du mir erzählen?", "What can you do?", "Vielen Dank!"]) {
+    const history = [{ role: "user", content: "Draft meeting questions." }, { role: "assistant", content: "Review the proposed meeting questions below." }, { role: "user", content: text }];
+    const res = await handlers.POST(new Request("http://localhost/api/chat", { method: "POST", body: JSON.stringify({ messages: history, prepareChanges: true, context: { view: "feasibility-5", mode: "step", detail: "compact", currentTodo: "Draft meeting questions." } }) }));
+    const events = []; for await (const event of jsonLines(res.body)) events.push(event);
+    assert.equal(res.status, 200);
+    assert.equal(events.at(-1).type, "done"); assert.equal(events.at(-1).changeId, undefined);
+    assert.match(events[0].text, /Hi!|You're welcome/);
+    assert.doesNotMatch(events[0].text, /Review the proposed|1\. Which|specialist checks/);
+  }
+  assert.equal(calls, 0); assert.deepEqual(study(), before);
+  for (const request of ["hi", "hallo was kannst du mir erzählen?"]) {
+    assert.equal(await proposeFeasibilityChanges(model, messages(request), "feasibility-5", signal(), { fetcher: async () => { throw Error("Planner must not run."); } }), null);
+    assert.equal(await proposeBuildingChanges(model, messages(request), [], signal(), { fetcher: async () => { throw Error("Planner must not run."); } }), null);
+  }
+  assert.equal(allowsChangePlanning("Hi, draft meeting questions."), true);
+  assert.equal(allowsChangePlanning("Kannst du Szenarios erstellen?"), true);
+  assert.equal(allowsChangePlanning("Ich habe ein A+ :)"), true);
+  assert.equal(allowsChangePlanning("gerne"), true);
+});
+
+test("ordinary questions use the answer model, not the earlier decision planner", async () => {
+  const before = study();
+  const handlers = createChatHandlers({ retrieve: () => [], remember: async () => {}, fetcher: async (url, init) => {
+    if (url.endsWith("/api/show")) return Response.json({ details: { format: "gguf" }, capabilities: ["completion"], model_info: { "qwen.context_length": 40960 } });
+    const body = JSON.parse(init.body);
+    assert.equal(body.stream, true, "an ordinary question must not invoke a structured changes planner");
+    assert.match(body.messages[0].content, /Respond directly to the latest user message/);
+    assert.match(body.messages.at(-1).content, /Why is solar useful\?/);
+    return new Response(JSON.stringify({ message: { content: "Solar can generate electricity for shared use." }, done: true, done_reason: "stop" }) + "\n");
+  } });
+  const result = await handlers.POST(new Request("http://localhost/api/chat", { method: "POST", body: JSON.stringify({
+    messages: [{ role: "user", content: "Draft meeting questions." }, { role: "assistant", content: "Here is your review." }, { role: "user", content: "Why is solar useful?" }],
+    prepareChanges: true, context: { view: "feasibility-5", mode: "step", detail: "compact" },
+  }) }));
+  const events = []; for await (const event of jsonLines(result.body)) events.push(event);
+  assert.equal(events.at(-1).type, "done"); assert.equal(events.at(-1).changeId, undefined);
+  assert.match(events[0].text, /Solar can generate/);
+  assert.deepEqual(study(), before);
+});
+
+test("manual decision edits and selected AI questions save together in one revision without refresh", async () => {
+  const before = completeStudyThrough(), preview = await questionsPreview();
+  const draft = structuredClone(before.data);
+  draft.decisionReason = "My new reason."; draft.scenarios[0].decisionRemarks = "Keep this manually entered remark.";
+  const res = await patch(editRequest(before, preview, draft));
+  assert.equal(res.status, 200);
+  const result = await res.json(); assert.equal(result.saved, true); assert.equal(result.record.revision, before.revision + 1);
+  assert.equal(result.record.data.decisionReason, draft.decisionReason); assert.equal(result.record.data.scenarios[0].decisionRemarks, draft.scenarios[0].decisionRemarks);
+  assert.equal(result.record.data.decisionQuestions, preview.changes[0].after);
+  assert.deepEqual(result.record.completed, before.completed);
+  assert.equal((await patch(editRequest(result.record, preview))).status, 409);
+});
+
+test("a proposal remains usable after unrelated edits were already saved", async () => {
+  const preview = await questionsPreview();
+  const current = editStudy(data => { data.decisionReason = "New saved reason."; });
+  const res = await patch(editRequest(current, preview));
+  assert.equal(res.status, 200);
+  const result = await res.json();
+  assert.equal(result.record.data.decisionReason, "New saved reason.");
+  assert.equal(result.record.data.decisionQuestions, preview.changes[0].after);
+});
+
+test("an overlapping unsaved edit is shown for renewed selection before saving anything", async () => {
+  const preview = await questionsPreview(), before = study(), draft = structuredClone(before.data);
+  draft.decisionQuestions = "My own questions."; draft.decisionReason = "Keep my reason.";
+  const res = await patch(editRequest(before, preview, draft));
+  assert.equal(res.status, 409);
+  const conflict = await res.json();
+  assert.equal(conflict.saved, false); assert.deepEqual(conflict.conflicts, [0]);
+  assert.equal(conflict.preview.changes[0].before, "My own questions.");
+  assert.deepEqual(study(), before);
+  draft.decisionQuestions = "Even newer questions.";
+  const again = await patch(editRequest(before, preview, draft, [0], conflict.comparison));
+  assert.equal(again.status, 409, "an earlier comparison cannot authorise overwriting the changed form");
+  const fresh = await again.json();
+  assert.equal(fresh.preview.changes[0].before, draft.decisionQuestions);
+  const saved = await patch(editRequest(before, preview, draft, [0], fresh.comparison));
+  assert.equal(saved.status, 200);
+  assert.equal(study().data.decisionQuestions, preview.changes[0].after); assert.equal(study().data.decisionReason, draft.decisionReason);
+});
+
+test("a stale editor or a cross-site request cannot overwrite another saved record", async () => {
+  const preview = await questionsPreview(), before = study(), draft = structuredClone(before.data);
+  draft.decisionReason = "Old tab's edit.";
+  const other = editStudy(data => { data.decisionReason = "New tab's edit."; });
+  assert.equal((await patch(editRequest(before, preview, draft))).status, 409);
+  assert.deepEqual(study(), other);
+  const res = await PATCH(new Request("http://localhost/api/chat/changes", { method: "PATCH", headers: { "sec-fetch-site": "cross-site" }, body: JSON.stringify(editRequest(other, preview)) }));
+  assert.equal(res.status, 403);
+});
+
+test("building form and AI fields also save together; completed records stay protected", async () => {
+  const db = openAssessmentDatabase(); let before;
+  try { before = db.read(); db.setCompletion(before.building.revision, false); before = db.read(); } finally { db.close(); }
+  const phrase = "Set the number of homes to 30.";
+  const preview = await proposeBuildingChanges(model, messages(phrase), [], signal(), { fetcher: async () => response([{ action: "set", section: "building", id: before.building.id, field: "homes", value: 30, source: "user-0", quote: phrase }]) });
+  const draft = structuredClone(before); draft.building.city = "Venlo";
+  const res = await patch({ id: preview.id, selected: [0], revision: before.building.revision, draft });
+  assert.equal(res.status, 200);
+  const saved = (await res.json()).record;
+  assert.equal(saved.building.homes, 30); assert.equal(saved.building.city, "Venlo"); assert.equal(saved.building.revision, before.building.revision + 1);
+  const db2 = openAssessmentDatabase(); try { db2.setCompletion(saved.building.revision, true); } finally { db2.close(); }
+  const nextPhrase = "Set the number of homes to 31.";
+  const next = await proposeBuildingChanges(model, messages(nextPhrase), [], signal(), { fetcher: async () => response([{ action: "set", section: "building", id: before.building.id, field: "homes", value: 31, source: "user-0", quote: nextPhrase }]) });
+  const db3 = openAssessmentDatabase(); let locked; try { locked = db3.read(); } finally { db3.close(); }
+  assert.equal((await patch({ id: next.id, selected: [0], revision: locked.building.revision })).status, 400);
+});
+
+test("conflicting suggestions may be deselected while other AI changes and manual edits save in 2.1.5", async () => {
+  const before = completeStudyThrough(), preview = await sourcedDecisionDraft(), draft = structuredClone(before.data);
+  const target = preview.changes.findIndex(change => change.label === "solar · Additional benefits");
+  const other = preview.changes.findIndex(change => change.label === "pump · Additional benefits");
+  assert.notEqual(target, -1); assert.notEqual(other, -1);
+  draft.scenarios[0].additionalBenefits = "My own benefit."; draft.decisionReason = "My own reason.";
+  const res = await patch(editRequest(before, preview, draft, [target, other]));
+  assert.equal(res.status, 409);
+  const conflict = await res.json();
+  assert.deepEqual(conflict.conflicts, [target]);
+  const saved = await patch(editRequest(before, preview, draft, [other], conflict.comparison));
+  assert.equal(saved.status, 200);
+  assert.equal(study().data.scenarios[0].additionalBenefits, "My own benefit.");
+  assert.equal(study().data.scenarios[1].additionalBenefits, preview.changes[other].after);
+  assert.equal(study().data.decisionReason, "My own reason.");
+  assert.deepEqual(study().completed, before.completed);
 });

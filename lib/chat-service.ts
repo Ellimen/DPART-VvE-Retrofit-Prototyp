@@ -1,5 +1,6 @@
 import { technicalStatusHelp } from "./technical-drafts.ts";
-import { stepPrompt, isReadOnlyStepQuestion } from "./step-prompts.ts";
+import { stepPrompt } from "./step-prompts.ts";
+import { allowsChangePlanning, conversationOpening, openingAnswer } from "./chat-intent.ts";
 import { savedWorkflowHelp } from "./workflow-help.ts";
 import { asksAboutOptionalDecisionFields, optionalDecisionHelp } from "./optional-decision-help.ts";
 import { feasibilityTextIssues } from "./text-quality.ts";
@@ -72,6 +73,7 @@ const input = z.strictObject({
 });
 const system = [
   "You are Mr VvE, the renovation assistant inside the VvE workspace. Always answer in English by default, including when a user writes in German or Dutch. Switch language only if the user explicitly asks for another language. Use Markdown.",
+  "Respond directly to the latest user message. The current task and previous requests are background, not instructions to execute again. Never repeat an earlier draft or list when the user changes topic, asks a normal question, or greets you. Only prepare edits when requested now or clearly confirmed. For ordinary questions answer the question first; use step guidance only when relevant.",
   "Your visible response must contain only the final answer for the user. Do not narrate internal deliberation, reproduce thinking markers or expose raw JSON field names. Explain saved information in ordinary language.",
   "Every building and renovation case in this application is in the Netherlands. Use Dutch VvE terminology, Dutch energy labels, Dutch rules and Dutch funding schemes regardless of the user's language. Prefer official Dutch sources such as RVO, Rijksoverheid and energielabel.nl. Do not recommend German programmes, German authorities or German energy-label definitions.",
   "Help with Dutch homeowners associations and renovation, explain the current screen and building fields, and use the retrieved workspace evidence below.",
@@ -137,6 +139,12 @@ export function createChatHandlers(options: ChatOptions = {}) {
       signal.throwIfAborted();
       const lastMessage = data.messages.at(-1)!;
       const lastQuestion = lastMessage.content;
+      const hasAttachments = Boolean(lastMessage.role === "user" && lastMessage.attachments?.length);
+      const opening = !hasAttachments && conversationOpening(lastQuestion);
+      if (opening) {
+        active = false; abortUpstream();
+        return new Response(JSON.stringify({ type: "delta", text: openingAnswer(opening) }) + "\n" + JSON.stringify({ type: "done", model: "Workspace guidance", sources: [], truncated: false, notice: "" }) + "\n", { headers: { ...headers, "Content-Type": "application/x-ndjson; charset=utf-8" } });
+      }
       const workflowHelp = stepPrompt(lastQuestion)?.workflowHelp;
       if (workflowHelp && !(lastMessage.role === "user" && lastMessage.attachments?.length) && !data.webSearch && !data.webQuery) {
         const db = openFeasibilityDatabase();
@@ -195,7 +203,7 @@ export function createChatHandlers(options: ChatOptions = {}) {
       ];
       let changeReview: Awaited<ReturnType<typeof proposeBuildingChanges>> = null;
       let changeFailure = "";
-      if (data.prepareChanges && !isReadOnlyStepQuestion(lastQuestion)) {
+      if (data.prepareChanges && allowsChangePlanning(lastQuestion, hasAttachments)) {
         try { changeReview = useFeasibilityPlanner(data.messages, data.context?.view)
           ? await proposeFeasibilityChanges(model, data.messages, data.context?.view ?? "feasibility", signal, { ...options, evidence: { retrieved, documentIds } })
           : await proposeBuildingChanges(model, data.messages, retrieved, signal, options); }
@@ -211,7 +219,7 @@ export function createChatHandlers(options: ChatOptions = {}) {
           : item);
       });
       const prompt = system + "\nContent quality warnings for the current task: " + JSON.stringify(contentQualityWarnings) + "\nVisible field labels (use these in answers): " + JSON.stringify(visibleFieldLabels) + "\nComplete application guide and workflow: " + JSON.stringify(appGuide)
-        + (stepTask ? "\nThis is the separate step-guidance conversation. Its history belongs only to this step, not the general VvE chat. Interpret short follow-ups such as 'how?', 'what does that mean?' or 'what do I need?' in relation to the CURRENT STEP TASK below. The current task takes precedence over older tasks discussed in this conversation. The current contentQualityWarnings identify actual placeholders and take precedence over a stale task line claiming everything is ready. Explain how to replace them; never endorse placeholders as a meaningful completed answer. Explain the immediate next action using the relevant saved or explicitly unsaved data. Do not divert to an old chat topic or assign work from later stages.\nCURRENT STEP TASK: " + JSON.stringify(stepTask) : "")
+        + (stepTask ? "\nThis is the separate step-guidance conversation. Its history belongs only to this step, not the general VvE chat. Interpret short follow-ups such as 'how?', 'what does that mean?' or 'what do I need?' in relation to the CURRENT STEP TASK below. The current task takes precedence over older tasks when the user is asking for task guidance. It does not override the latest user request. The current contentQualityWarnings identify actual placeholders and take precedence over a stale task line claiming everything is ready. Explain how to replace them; never endorse placeholders as a meaningful completed answer. When the user asks what to do next, explain the immediate action using relevant saved or explicitly unsaved data. Otherwise answer their actual question. Do not divert to an old chat topic or assign work from later stages.\nCURRENT STEP TASK: " + JSON.stringify(stepTask) : "")
         + (currentReview ? "\nAUTHORITATIVE CURRENT REVIEW: " + JSON.stringify(currentReview) + "\nUse this current form state over old chat replies or retrieved snapshots. saved means the checkbox was saved; checked is the current form checkbox and can differ. complete alone determines task completion. Say checkbox, never invent a Confirm the review button. Do not expose flag names or revision numbers. If not checked, explain selecting the checkbox below the summary. If checked but unsaved, save, then complete. If saved, only complete; never request another save without changes." : "")
         + (step ? "\nAUTHORITATIVE SAVED SCENARIO CATALOG (complete list, overrides old chat claims and shortened retrieved snapshots): " + JSON.stringify(currentScenarioCatalog) + "\nUse this current list for scenario names and existence. Do not say S3 is missing if it is listed here. In technical screening, Needs specialist means an expert question remains open; record specific questions in Specialist check or open technical question. Expert work does not have to be completed first. A maintenance entry alone proves neither feasibility nor infeasibility." : "")
         + "\nCurrent screen (user interface context): " + JSON.stringify(data.context ?? { view: "chat" })

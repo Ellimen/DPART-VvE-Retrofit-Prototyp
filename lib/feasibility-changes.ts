@@ -1,6 +1,7 @@
 import { technicalFields as carriedTechnicalFields, technicalScopePatch } from "./technical-provenance.ts";
 import { isTechnicalDraftRequest, technicalDraftTargets } from "./technical-drafts.ts";
 import { isReadOnlyStepQuestion } from "./step-prompts.ts";
+import { conversationOpening } from "./chat-intent.ts";
 import { randomUUID } from "node:crypto";
 import * as z from "zod";
 import { openAssessmentDatabase, RevisionConflict } from "./assessment-db.ts";
@@ -11,7 +12,8 @@ import { openKnowledge, type KnowledgeSource } from "./chat-knowledge.ts";
 import { changeSources, changePassages, checkedEvidence, requireSourceNumber, sourceNumbers } from "./chat-change-evidence.ts";
 import { scenarioImportOptions, checkScenarioImport } from "./scenario-import.ts";
 import type { ChatInput } from "./chat-model.ts";
-import type { BuildingChangeReview } from "./chat-changes-model.ts";
+import type { BuildingChangeReview, ChatApplyInput, ChatApplyResult } from "./chat-changes-model.ts";
+import { checkedIndices, compareBeforeApply, fingerprint } from "./chat-apply.ts";
 import { parseOllamaJson, thinkingOptions } from "./ollama-response.ts";
 import { decisionDraftFields, decisionDraftInstruction, scenarioDecisionDraftFields, scenarioDecisionDraftTargets } from "./decision-draft.ts";
 import { decisionDraftInstructions, ownerDecisionText, ownerDecisionFields, hasDecisionNavigation } from "./decision-text.ts";
@@ -38,7 +40,7 @@ function ownerOperation(op: Operation): Operation {
   }
   return op;
 }
-type Stored = { review: BuildingChangeReview; operations: Operation[]; expires: number; sourceTitles?: Record<string, string> };
+type Stored = { review: BuildingChangeReview; operations: Operation[]; expires: number; sourceTitles?: Record<string, string>; guards?: string[] };
 export const isFeasibilityChangeId = (id: string) => /^study-change-[a-f0-9-]{36}$/.test(id);
 const names: Record<string, string> = { title: "Scenario name", measures: "Measures and scope", componentIds: "Building components in scope", technicalStatus: "Technical status", technicalFinding: "Technical finding", specialistCheck: "Specialist check", benefitType: "Energy benefit type", costBasis: "Investment basis", costLow: "Investment — low (EUR)", costHigh: "Investment — high (EUR)", savingsLow: "Annual benefit — low (kWh)", savingsHigh: "Annual benefit — high (kWh)", additionalBenefits: "Additional benefits", decisionRemarks: "Additional remarks", estimateNote: "Estimate assumptions", reviewNotes: "Review notes", selectedScenarioId: "Scenarios to develop further", selectedScenarioIds: "Scenarios to develop further", decisionReason: "Reason for the proposed choice", decisionQuestions: "Questions for the owners meeting" };
 
@@ -115,7 +117,8 @@ function boundedRows<T>(rows: T[], max: number) {
 class FeasibilityRequestError extends Error {}
 
 export async function proposeFeasibilityChanges(model: { model: string; baseUrl: string; thinking: boolean }, messages: ChatInput[], view: string, signal: AbortSignal, options: { fetcher?: typeof fetch; evidence?: { retrieved?: KnowledgeSource[]; documentIds?: string[] } } = {}) {
-  if (isReadOnlyStepQuestion(messages.at(-1)?.content ?? "")) return null;
+  const latest = messages.at(-1);
+  if (isReadOnlyStepQuestion(latest?.content ?? "") || (!latest?.attachments?.length && conversationOpening(latest?.content ?? ""))) return null;
   const current = currentRecords(), data = current.study.data;
   const sources = changeSources(messages, options.evidence?.retrieved, options.evidence?.documentIds);
   const sourceOptions = scenarioImportOptions(sources, messages);
@@ -342,7 +345,7 @@ export async function proposeFeasibilityChanges(model: { model: string; baseUrl:
   if (!prepared) return null;
   const { review, operations } = prepared;
   const knowledge = openKnowledge();
-  try { knowledge.put(review.id, "Feasibility change preview", JSON.stringify({ review, operations, sourceTitles, expires: Date.now() + 86400000 } satisfies Stored), "change"); }
+  try { knowledge.put(review.id, "Feasibility change preview", JSON.stringify({ review, operations, sourceTitles, guards: operations.map(op => studyGuard(data, op)), expires: Date.now() + 86400000 } satisfies Stored), "change"); }
   finally { knowledge.close(); }
   return review;
 }
@@ -443,7 +446,7 @@ export function refreshFeasibilityChanges(id: string): BuildingChangeReview {
   const review: BuildingChangeReview = { ...stored.review, id: nextId, revision: current.study.revision, buildingRevision: current.building.building.revision, changes,
     refreshNotice: "The current values have been updated from your saved data. The proposal and its evidence are unchanged and were prepared from the earlier information. Review the comparison again; ask Mr VvE for a new draft if its assumptions no longer apply." };
   const knowledge = openKnowledge();
-  try { knowledge.put(nextId, "Updated feasibility change preview", JSON.stringify({ ...stored, review }), "change"); }
+  try { knowledge.put(nextId, "Updated feasibility change preview", JSON.stringify({ ...stored, review, guards: stored.operations.map(op => studyGuard(data, op)) }), "change"); }
   finally { knowledge.close(); }
   return review;
 }
@@ -462,4 +465,66 @@ export function saveFeasibilityChanges(id: string, selected: number[]): Feasibil
   stored.review.status = "saved";
   try { const knowledge = openKnowledge(); try { knowledge.put(id, "Saved feasibility changes", JSON.stringify(stored), "change"); } finally { knowledge.close(); } } catch { /* Revisions prevent replay even if display status cannot be updated. */ }
   return saved;
+}
+
+function studyGuard(data: FeasibilityData, op: Operation) {
+  if (op.action === "addScenario") return fingerprint(null);
+  if (op.action === "setStudy") {
+    const selection = scenarioSelectionIds(data);
+    return fingerprint([data[op.field], ["selectedScenarioId", "selectedScenarioIds", "decisionReason", "decisionQuestions"].includes(op.field) ? selection : null,
+      op.field === "decisionReason" || op.field === "decisionQuestions" ? data.scenarios.filter(row => selection.includes(row.id)).map(row => [row.id, row.title, row.measures]) : null]);
+  }
+  const row = data.scenarios.find(row => row.id === op.id);
+  if (!row) throw new ValidationError("This scenario was removed. Unselect its changes or ask Mr VvE for a new proposal.");
+  const cost = ["costLow", "costHigh", "costBasis"].includes(op.field), energy = ["savingsLow", "savingsHigh", "benefitType"].includes(op.field);
+  return fingerprint([row.title, row[op.field],
+    ownerDecisionFields.includes(op.field) || (carriedTechnicalFields as readonly string[]).includes(op.field) ? [row.measures, row.componentIds] : null,
+    cost ? [row.costBasis, row.costLow, row.costHigh] : null, energy ? [row.benefitType, row.savingsLow, row.savingsHigh] : null,
+    op.evidence?.length && !ownerDecisionFields.includes(op.field) ? row.source : null,
+    row.estimateProvenance?.filter(entry => entry.field === op.field || op.costBasis && entry.field === "costBasis"),
+    row.technicalProvenance?.filter(entry => entry.field === op.field)]);
+}
+
+function studyComparison(data: FeasibilityData, building: Assessment, op: Operation, change: BuildingChangeReview["changes"][number]) {
+  if (op.action === "addScenario") return change;
+  const row = op.action === "setScenario" ? data.scenarios.find(row => row.id === op.id) : null;
+  if (op.action === "setScenario" && !row) throw new ValidationError("This scenario was removed. Unselect its changes or ask Mr VvE for a new proposal.");
+  const show = (field: string, value: unknown) => Array.isArray(value) ? value.map(id => field === "selectedScenarioIds" ? data.scenarios.find(row => row.id === id)?.title ?? id : building.components.find(row => row.id === id)?.name ?? id).join(", ") || (field === "selectedScenarioIds" ? "Not selected" : "No component links")
+    : field === "selectedScenarioId" ? data.scenarios.find(row => row.id === value)?.title ?? "Not selected" : value === null || value === "" || value === undefined ? "Not recorded" : String(value);
+  const before = op.action === "setStudy" ? data[op.field] : row![op.field];
+  return { ...change, before: show(op.field, before), label: [row?.title, names[op.field]].filter(Boolean).join(" · ") };
+}
+
+/** Combine the current feasibility form with the reviewed operations; no intermediate save. */
+export function applyFeasibilityWithDraft(input: ChatApplyInput): ChatApplyResult<FeasibilityRecord> {
+  const stored = storedPreview(input.id), current = currentRecords();
+  if (stored.review.status === "saved") throw new RevisionConflict("These changes were already saved.");
+  if (current.study.revision !== input.revision || current.building.building.revision !== input.buildingRevision) throw new RevisionConflict("Building or feasibility data changed in another tab. Your edits have been retained; reload before trying again.");
+  const draft = input.draft === undefined ? structuredClone(current.study.data) : validate(feasibilityDataSchema.parse(input.draft), current.building);
+  const selected = checkedIndices(input.selected, stored.operations.length), conflicts: number[] = [];
+  const changes = stored.operations.map((op, i) => {
+    const original = stored.review.changes[i];
+    try {
+      if (op.action === "addScenario" && draft.scenarios.some(row => row.id === input.id + "-" + i || row.title.toLocaleLowerCase() === op.title.toLocaleLowerCase())) throw new ValidationError("A scenario with this name is already recorded. Unselect it or ask Mr VvE for an updated proposal.");
+      const updated = studyComparison(draft, current.building, op, original);
+      const guard = studyGuard(draft, op), previousGuard = stored.guards?.[i];
+      const legacySensitive = op.action === "setScenario" && !ownerDecisionFields.includes(op.field) || op.action === "setStudy" && ["selectedScenarioId", "selectedScenarioIds", "decisionReason", "decisionQuestions"].includes(op.field);
+      if (updated.before !== original.before || updated.label !== original.label || (previousGuard ? guard !== previousGuard : guard !== studyGuard(current.study.data, op) || legacySensitive && stored.review.revision !== input.revision)
+          || stored.review.buildingRevision !== input.buildingRevision) conflicts.push(i);
+      return updated;
+    } catch (error) {
+      if (selected.includes(i)) throw error;
+      return { ...original, before: "Scenario unavailable — leave unselected" };
+    }
+  });
+  const result = compareBeforeApply(input, { ...stored.review, revision: input.revision, buildingRevision: input.buildingRevision, changes }, draft, conflicts);
+  if (result) return result;
+  for (const i of selected) apply(draft, stored.operations[i], input.id, i, current.building.building.revision, stored.sourceTitles, stored.review.view);
+  const data = validate(draft, current.building), db = openFeasibilityDatabase();
+  let saved: FeasibilityRecord;
+  try { saved = db.save(current.study.revision, current.building.building.revision, data); }
+  finally { db.close(); }
+  stored.review.status = "saved";
+  try { const knowledge = openKnowledge(); try { knowledge.put(input.id, "Saved feasibility changes", JSON.stringify(stored), "change"); } finally { knowledge.close(); } } catch { /* The form and selected operations were committed together. */ }
+  return { saved: true, record: saved };
 }
