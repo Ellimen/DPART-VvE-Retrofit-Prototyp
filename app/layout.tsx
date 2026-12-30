@@ -10,7 +10,7 @@ import { themeBootstrapScript } from "../lib/theme";
 
 export const metadata: Metadata = {
   title: "Renovation Compass",
-  description: "Guiding homeowners’ associations through renovation",
+  description: "Guiding VvEs through renovation",
   other: { google: "notranslate" },
 };
 

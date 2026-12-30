@@ -272,8 +272,8 @@ function WorkspaceContent() {
       <header className="top" data-phase={phaseForView(view)}>
         <div className="top-inner">
           <a className="brand" href="#dashboard">
-            <span className="brand-mark" aria-hidden="true">▥</span>
-            <span>Renovation Compass<small>Guiding homeowners’ associations through renovation</small></span>
+            <span className="brand-mark" aria-hidden="true"><img src="/icon.png" width={40} height={40} alt="" /></span>
+            <span>Renovation Compass<small>Guiding VvEs through renovation</small></span>
           </a>
           <nav aria-label="Main navigation">
             {navigation.map(([id, label]) => (

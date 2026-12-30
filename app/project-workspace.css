@@ -3,7 +3,8 @@
 .top .brand { min-width:0; }
 .top .brand > span:last-child { min-width:0; }
 .top .brand small { max-width:34ch; line-height:1.35; }
-.top .brand-mark { flex-shrink:0; }
+.top .brand-mark { flex-shrink:0; overflow:hidden; }
+.top .brand-mark img { display:block; border-radius:inherit; }
 .top nav a { border:1px solid var(--line); background:var(--paper); color:var(--ink); }
 .top nav a[aria-current] { border-color:var(--phase,var(--control-line,#a6bcb5)); color:var(--phase,var(--ink)); background:var(--phase-soft,var(--surface-hover,#eef1f4)); }
 .top nav a:hover { color:var(--phase,var(--ink)); background:var(--phase-soft,var(--surface-hover,#eef1f4)); }
