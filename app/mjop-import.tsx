@@ -20,6 +20,7 @@ export function MjopImport({ onApplied, detail = "compact" }: { onApplied: () =>
   const [configError, setConfigError] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [pdfUrl, setPdfUrl] = useState("");
+  const [uploadHighlighted, setUploadHighlighted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [diagnostics, setDiagnostics] = useState<ImportDiagnostics | null>(null);
@@ -28,6 +29,8 @@ export function MjopImport({ onApplied, detail = "compact" }: { onApplied: () =>
   const [checked, setChecked] = useState<string[]>([]);
   const controller = useRef<AbortController | null>(null);
   const statusRef = useRef<HTMLParagraphElement>(null);
+  const uploadRef = useRef<HTMLFormElement>(null);
+  const analyseButtonRef = useRef<HTMLButtonElement>(null);
   const latestDraft = useRef(draft);
   const [previewBase, setPreviewBase] = useState("");
   useEffect(() => { latestDraft.current = draft; }, [draft]);
@@ -42,10 +45,24 @@ export function MjopImport({ onApplied, detail = "compact" }: { onApplied: () =>
   }
   useEffect(() => { void checkConfiguration(); return () => controller.current?.abort(); }, []);
   useEffect(() => {
-    if (!file) { setPdfUrl(""); return; }
+    if (!file) { setPdfUrl(""); setUploadHighlighted(false); return; }
     const url = URL.createObjectURL(file);
     setPdfUrl(url);
-    return () => URL.revokeObjectURL(url);
+    setUploadHighlighted(true);
+    const panel = uploadRef.current?.closest<HTMLDetailsElement>("details.mjop-import");
+    if (panel) panel.open = true;
+    const frame = requestAnimationFrame(() => {
+      uploadRef.current?.scrollIntoView({ block: "center", behavior: "instant" });
+      const target = analyseButtonRef.current;
+      if (target && !target.disabled) target.focus({ preventScroll: true });
+      else uploadRef.current?.focus({ preventScroll: true });
+    });
+    const timeout = setTimeout(() => setUploadHighlighted(false), 3500);
+    return () => {
+      URL.revokeObjectURL(url);
+      cancelAnimationFrame(frame);
+      clearTimeout(timeout);
+    };
   }, [file]);
 
   async function analyse() {
@@ -105,13 +122,13 @@ export function MjopImport({ onApplied, detail = "compact" }: { onApplied: () =>
     <summary><Icon name="chevron" className="import-disclosure-arrow" /><h2 id="mjop-import-title" className="section-title"><Icon name="upload" />Import building information from PDF</h2></summary>
     <div className="mjop-import-content">
     <MoreInformation title="How PDF import works" preload={detailed}><p>Choose a PDF, review the extracted information, then add your selection to this building.</p>
-    <p className="muted">Analysis uses the local model on the app's computer. Scanned pages need searchable text (OCR). Keep the original PDF to check sources. Only applied and saved values become part of the building record.</p></MoreInformation>
+    </MoreInformation>
     {!configuration && !configError && <p role="status">Checking import availability…</p>}
     {configError && <p role="alert">{configError} <button type="button" className="quiet" onClick={() => void checkConfiguration()}>Retry</button></p>}
     {configuration && !configuration.configured && <p role="alert">PDF analysis is currently unavailable. <button type="button" className="quiet" disabled={busy} onClick={() => void checkConfiguration()}>Try again</button></p>}
-    <form className="import-upload" onSubmit={(event) => { event.preventDefault(); void analyse(); }}>
+    <form ref={uploadRef} tabIndex={-1} className={"import-upload" + (uploadHighlighted ? " import-upload-highlight" : "")} onSubmit={(event) => { event.preventDefault(); void analyse(); }}>
       <label className="assessment-field"><span>PDF · up to 10 MB and {maxPdfPages} pages</span><input id="building-pdf-file" type="file" accept="application/pdf,.pdf" disabled={busy || saving || loading} onChange={(event) => { setFile(event.target.files?.[0] ?? null); setPreview(null); setChecked([]); setError(""); setDiagnostics(null); setMessage(""); }} /></label>
-      <div className="assessment-buttons"><button type="submit" className="primary" disabled={!file || !configuration?.configured || busy || saving || !draft}>{busy ? "Analyzing PDF…" : "Analyze PDF"}</button>{busy && <button type="button" className="secondary" onClick={() => { controller.current?.abort(); setMessage("Analysis cancelled. No building data was changed."); }}>Cancel analysis</button>}{pdfUrl && <a className="secondary" href={pdfUrl} target="_blank" rel="noopener noreferrer">Open selected PDF</a>}</div>
+      <div className="assessment-buttons"><button ref={analyseButtonRef} type="submit" className="primary" disabled={!file || !configuration?.configured || busy || saving || !draft}>{busy ? "Analyzing PDF…" : "Analyze PDF"}</button>{busy && <button type="button" className="secondary" onClick={() => { controller.current?.abort(); setMessage("Analysis cancelled. No building data was changed."); }}>Cancel analysis</button>}{pdfUrl && <a className="secondary" href={pdfUrl} target="_blank" rel="noopener noreferrer">Open selected PDF</a>}</div>
     </form>
     <p className="import-message" role="status" aria-live="polite" ref={statusRef} tabIndex={-1}>{busy ? "" : message}</p>
     {error && <div className="form-error import-error" role="alert">{error}</div>}

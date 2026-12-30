@@ -32,7 +32,7 @@ test("an entered energy amount reports only its missing fields, then clears imme
   assert.equal(taskSnapshot(draft).completionChecks.find(item => item.id === "energy").done, true);
 });
 
-test("completion never combines partial readings and navigates to the closest actual entry", () => {
+test("completion never combines partial readings and navigates to the closest unfinished entry", () => {
   const record = newAssessment();
   record.energy = Array.from({ length: 15 }, (_, i) => ({ ...record.energy[0], id: "reading-" + i, amount: null, periodStart: "", periodEnd: "", source: "" }));
   record.energy[12].amount = 0;
@@ -43,7 +43,58 @@ test("completion never combines partial readings and navigates to the closest ac
   assert.deepEqual(check(record, "energy").missing, ["Period end"]);
   assert.equal(check(record, "energy").target.rowId, "reading-12");
   record.energy[12].periodEnd = "2025-12-31";
-  assert.equal(check(record, "energy").done, true, "zero is a recorded value");
+  assert.equal(check(record, "energy").done, false, "one completed reading cannot hide the other incomplete readings");
+  assert.equal(check(record, "energy").target.rowId, "reading-13");
+  for (const row of record.energy) {
+    row.amount = 0;
+    row.periodStart = "2025-01-01";
+    row.periodEnd = "2025-12-31";
+  }
+  assert.equal(check(record, "energy").done, true, "zero is a recorded value for each reading");
+});
+
+test("gas and electricity each require their own period, regardless of which is entered first", () => {
+  for (const first of ["gas", "electricity"]) {
+    const record = newAssessment();
+    record.energy = [
+      { ...record.energy[0], id: "gas", carrier: "Gas", amount: 15000, unit: "m³", periodStart: "", periodEnd: "" },
+      { ...record.energy[0], id: "electricity", carrier: "Electricity", amount: 4500, unit: "kWh", periodStart: "", periodEnd: "" },
+    ];
+    const completed = record.energy.find(row => row.id === first);
+    completed.periodStart = "2025-01-01";
+    completed.periodEnd = "2025-12-31";
+    const other = record.energy.find(row => row.id !== first);
+    let energy = check(record, "energy");
+    assert.equal(energy.done, false);
+    assert.deepEqual(energy.missing, ["Period start", "Period end"]);
+    assert.equal(energy.target.rowId, other.id);
+    assert.equal(taskSnapshot(record).completionChecks.find(item => item.id === "energy").done, false);
+    other.periodStart = "2025-01-01";
+    energy = check(record, "energy");
+    assert.equal(energy.done, false);
+    assert.deepEqual(energy.missing, ["Period end"]);
+    assert.equal(energy.target.rowId, other.id);
+    other.periodEnd = "2025-12-31";
+    assert.equal(check(record, "energy").done, true);
+  }
+});
+
+test("server completion stays blocked until every saved energy record has its full period", () => {
+  const db = openAssessmentDatabase(":memory:");
+  try {
+    const record = newAssessment();
+    record.building.address = "Teststraat 1";
+    record.energy.push({ ...record.energy[0], id: "electricity", carrier: "Electricity", amount: 4500, unit: "kWh", periodStart: "", periodEnd: "" });
+    let saved = db.save(record);
+    assert.throws(() => db.setCompletion(saved.building.revision, true), /required building information/);
+    assert.equal(db.completion(), false);
+    saved.energy[1].periodStart = "2025-01-01";
+    saved = db.save(saved);
+    assert.throws(() => db.setCompletion(saved.building.revision, true), /required building information/);
+    saved.energy[1].periodEnd = "2025-12-31";
+    saved = db.save(saved);
+    assert.equal(db.setCompletion(saved.building.revision, true), true);
+  } finally { db.close(); }
 });
 
 test("sources and an MJOP never block completion of otherwise complete building details", () => {

@@ -27,14 +27,14 @@ export function assessmentReadiness(a: Assessment): AssessmentCheck[] {
   const assessment = missingFields([["Assessment date", Boolean(b.assessmentDate)]]);
   const components = a.components.map(row => ({ row, missing: missingFields([["Component name", Boolean(row.name.trim())]]) })).sort((x, y) => x.missing.length - y.missing.length);
   const component = components[0];
-  // A complete baseline must belong to one reading, not to a mixture of rows.
+  // Every reading needs its own consumption, period and scope.
   const energyRows = a.energy.map(row => ({ row, missing: missingFields([
     ["Consumption", row.amount !== null],
     ["Period start", Boolean(row.periodStart)],
     ["Period end", Boolean(row.periodEnd)],
     ["Consumption scope", energyScopes.includes(row.scope)],
   ]) })).sort((x, y) => x.missing.length - y.missing.length || Number(y.row.amount !== null) - Number(x.row.amount !== null));
-  const energy = energyRows[0];
+  const energy = energyRows.find(entry => entry.missing.length > 0) ?? energyRows[0];
   return [
     { id: "identity", label: "Building name, address and city", done: !identity.length, missing: identity, help: "Add the missing building details.", target: { section: "Building", id: "assessment-building-identity", field: identity[0] } },
     { id: "basics", label: "Construction year and number of homes", done: !basics.length, missing: basics, help: "Add the missing building details.", target: { section: "Building", id: "assessment-building-identity", field: basics[0] } },

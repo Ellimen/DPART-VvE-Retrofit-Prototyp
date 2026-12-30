@@ -406,6 +406,7 @@ details.summary-component > summary::-webkit-details-marker { display:none; }
 .guidance-explanation { font-size:.94rem; font-weight:400; margin:9px 0; max-width:100ch; }
 .guidance-update { display:block; font-size:.8rem; margin-top:7px; }
 .task-target { display:inline-flex; margin-top:10px; font-size:.9rem; }
+.import-upload-highlight { outline:3px solid var(--focus,#aa560c); outline-offset:6px; border-radius:8px; }
 .task-breadcrumb { display:flex; flex-wrap:wrap; align-items:center; gap:10px; width:100%; }
 .task-breadcrumb > a { margin:0; padding:0; border:0; border-radius:0; background:transparent; color:var(--phase,var(--accent)); font-size:1rem; line-height:1.4; text-decoration:underline; text-underline-offset:3px; font-weight:700; }
 .task-breadcrumb > a:hover { background:var(--phase-soft,var(--green)); }
