@@ -412,7 +412,6 @@ details.summary-component > summary::-webkit-details-marker { display:none; }
 .task-breadcrumb > span { color:var(--muted); font-size:1.2rem; }
 .task-breadcrumb h1 { margin:0; font-size:clamp(1.3rem,2.4vw,2rem); line-height:1.3; }
 .task-breadcrumb h1:focus-visible { outline:2px solid var(--accent); outline-offset:4px; }
-.chat-web-status { display:block; color:var(--muted); font-size:.75rem; line-height:1.4; max-width:34ch; text-align:right; }
 .review-confirmation { margin-top:24px; padding-top:18px; border-top:1px solid var(--line); scroll-margin-top:100px; }
 .review-confirmation h3 { margin-top:0; }
 .field-error { color:var(--danger-text,#a12620); font-size:.875rem; font-weight:650; margin:4px 0; }

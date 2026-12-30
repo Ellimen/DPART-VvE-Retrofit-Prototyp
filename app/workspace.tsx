@@ -273,7 +273,7 @@ function WorkspaceContent() {
         <div className="top-inner">
           <a className="brand" href="#dashboard">
             <span className="brand-mark" aria-hidden="true">▥</span>
-            <span>Renovatie<small>VvE workspace</small></span>
+            <span>Renovation Compass<small>Guiding homeowners’ associations through renovation</small></span>
           </a>
           <nav aria-label="Main navigation">
             {navigation.map(([id, label]) => (

@@ -9,8 +9,8 @@ import "./project-workspace.css";
 import { themeBootstrapScript } from "../lib/theme";
 
 export const metadata: Metadata = {
-  title: "Renovatie · VvE workspace",
-  description: "Record a VvE building assessment and use its evidence to prepare a renovation feasibility study.",
+  title: "Renovation Compass",
+  description: "Guiding homeowners’ associations through renovation",
   other: { google: "notranslate" },
 };
 

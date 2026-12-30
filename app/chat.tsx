@@ -277,7 +277,7 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
         <div id={elementId("log")} className="chat-log" hidden={inline && !expanded} ref={logRef} role="log" aria-label="Conversation" aria-live="off" onScroll={() => { const log = logRef.current; if (log) followLatest.current = log.scrollHeight - log.clientHeight - log.scrollTop < 60; }}>
           {currentThread.messages.length ? currentThread.messages.map(message => (
             <div key={message.id} className={"message " + (message.role === "user" ? "question" : "answer")}>
-              <span className="message-author">{message.role === "user" ? "You" : "Mr VvE"}{message.role === "assistant" && message.model ? <small title={message.model}> · {message.model.startsWith("Ollama Cloud") ? "Cloud AI" : message.model === "Workspace guidance" ? "Workspace guidance" : "Local AI"}</small> : null}</span>
+              <span className="message-author">{message.role === "user" ? "You" : "Mr VvE"}</span>
               {message.role === "user" ? <UserMessage text={message.content} />
                 : <ChatMarkdown text={message.content || (message.status === "generating" ? "Generating…" : "No answer received.")} />}
               {Boolean(message.attachments?.length) && <ChatAttachments files={message.attachments!} />}
@@ -325,9 +325,8 @@ export function VveChat({ hidden, view = "chat", detail = "compact", floating = 
                     : <button className="primary" type="submit" disabled={!loaded || reading || !canChat || mode === "step" && !currentTodo}>Send</button>}
                 </div>
                 <label className="chat-web-toggle" title={configuration?.webConfigured ? "Search online and generate the answer using Ollama Cloud. Relevant project data and chat context are sent to Ollama." : "Cloud search is not configured."}>
-                  <input type="checkbox" checked={webEnabled} onChange={event => setWebEnabled(event.target.checked)} disabled={busy || !configuration?.webConfigured} aria-describedby={elementId("web-status")} /> Search the web (Cloud)
+                  <input type="checkbox" checked={webEnabled} onChange={event => setWebEnabled(event.target.checked)} disabled={busy || !configuration?.webConfigured} /> Search the web (Cloud)
                 </label>
-                <span id={elementId("web-status")} className="chat-web-status">{!configuration ? "Checking availability…" : !configuration.webConfigured ? "Cloud search is not configured." : webEnabled ? "Cloud AI · relevant project data and chat context sent to Ollama" : "Local AI · project context stays local"}</span>
               </div>
             </div>
             {draftText.length > maxChatUserChars * 0.8 && <p className="muted composer-hint" id={elementId("composer-hint")}>
