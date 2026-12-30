@@ -109,3 +109,71 @@ test("the actual workspace owns the step conversation inside its guidance panel 
     } finally { modules.close(); }
   }
 });
+
+test("automatic questions cannot be adopted by a different step or project before navigation cleanup", async () => {
+  const { stepPrompts, stepQuestionForScope } = await import("../lib/step-prompts.ts");
+  const prompt = stepPrompts("feasibility-5", { assessmentComplete: true, completed: [], hasPreferredScenario: true }).find(item => item.label === "Draft meeting questions");
+  assert.ok(prompt);
+  const question = Object.freeze({ id: "clicked-meeting-questions", projectId: "project-a", view: "feasibility-5", text: prompt.prompt });
+  for (const view of ["workflow", "assessment", "feasibility-1", "feasibility-2", "feasibility-3", "feasibility-4", "chat"]) {
+    assert.equal(stepQuestionForScope(question, { projectId: "project-a", view }), null, view);
+  }
+  assert.equal(stepQuestionForScope(question, { projectId: "project-b", view: question.view }), null);
+  assert.equal(stepQuestionForScope(null, { projectId: "project-a", view: question.view }), null);
+  assert.equal(stepQuestionForScope(undefined, { projectId: "project-a", view: question.view }), null);
+  assert.equal(stepQuestionForScope(question, { projectId: question.projectId, view: question.view }), question);
+  const workflow = { ...question, id: "workflow-next-step", view: "workflow", text: "Explain my next step." };
+  assert.equal(stepQuestionForScope(workflow, { projectId: "project-a", view: "workflow" }), workflow, "intentional workflow questions still work");
+});
+
+test("consumed automatic requests cannot reappear after remount and late acknowledgement preserves a newer click", async () => {
+  const { stepQuestionForScope, consumeStepQuestion } = await import("../lib/step-prompts.ts");
+  const scope = { projectId: "project-a", view: "feasibility-5" };
+  const first = { ...scope, id: "first-click", text: "Draft meeting questions." };
+  const second = { ...scope, id: "second-click", text: "Draft the reason." };
+  assert.equal(stepQuestionForScope(first, scope), first);
+  const consumed = consumeStepQuestion(first, first.id);
+  assert.equal(consumed, null);
+  assert.equal(stepQuestionForScope(consumed, scope), null, "remounting the originating step cannot replay a consumed request");
+  assert.equal(consumeStepQuestion(second, first.id), second, "completion of an old request must not erase a later click");
+  assert.equal(consumeStepQuestion(null, first.id), null);
+  assert.equal(first.text, "Draft meeting questions.");
+  assert.equal(second.text, "Draft the reason.");
+});
+
+test("the first render of a new workspace view never passes an old quick question into its newly mounted chat", async () => {
+  const workspace = resolve("app/workspace.tsx"), source = readFileSync(workspace, "utf8");
+  const { originalProject } = await import("../lib/project.ts");
+  const cases = [
+    ["workflow", "feasibility-5", originalProject, false],
+    ["feasibility-3", "feasibility-2", originalProject, false],
+    ["assessment", "feasibility-4", originalProject, false],
+    ["feasibility-5", "feasibility-5", "another-project", false],
+    ["feasibility-5", "feasibility-5", originalProject, true],
+    ["workflow", "workflow", originalProject, true],
+  ];
+  for (const [view, origin, projectId, expected] of cases) {
+    const request = { id: "pending-click", projectId, view: origin, text: "A pending question from the originating step." };
+    // This is the render before the parent's navigation useEffect clears its old state.
+    // The probe exposes exactly what a newly mounted chat would receive at that moment.
+    const changed = source.replace('useState<View>("dashboard")', 'useState<View>(' + JSON.stringify(view) + ')').replace("useState<StepQuestion | null>(null)", "useState<StepQuestion | null>(" + JSON.stringify(request) + ")");
+    assert.notEqual(changed, source);
+    const record = newAssessment(), data = emptyFeasibility();
+    const modules = uiModules({
+      [workspace]: changed,
+      [resolve("app/chat.tsx")]: "export function VveChat({mode='workspace',view,questionRequest,onQuestionHandled}) { return <section data-chat-probe={mode} data-view={view} data-pending-id={questionRequest?.id ?? ''} data-has-consumer={typeof onQuestionHandled === 'function' ? 'yes' : 'no'}><textarea readOnly value={questionRequest?.text ?? ''} /></section>; }",
+      [resolve("app/assessment-state.tsx")]: "const record=" + JSON.stringify(record) + ";export const AssessmentProvider=({children})=>children;export const useAssessment=()=>({record,draft:record,dirty:false,loading:false,saving:false,assessmentComplete:true,mjopAvailability:'later',mjopLoading:false,reload(){},setDraft(){},save(){},discard(){},completeAssessment(){}});",
+      [resolve("app/feasibility-state.tsx")]: "const data=" + JSON.stringify(data) + ";export const FeasibilityProvider=({children})=>children;export const useFeasibility=()=>({record:{data},draft:data,completed:[],dirty:false,saving:false,loading:false,save(){},complete(){}});",
+    });
+    try {
+      const { Workspace } = await modules.load(workspace);
+      const html = renderToStaticMarkup(h(Workspace));
+      const doc = new DOMParser().parseFromString("<div>" + html + "</div>", "text/html");
+      const chat = Array.from(doc.getElementsByTagName("section")).find(node => node.getAttribute("data-chat-probe") === "step");
+      assert.ok(chat, view);
+      assert.equal(chat.getAttribute("data-pending-id"), expected ? request.id : "", view + " / " + origin + " / " + projectId);
+      assert.equal(chat.getElementsByTagName("textarea")[0].textContent, expected ? request.text : "");
+      assert.equal(chat.getAttribute("data-has-consumer"), "yes");
+    } finally { modules.close(); }
+  }
+});

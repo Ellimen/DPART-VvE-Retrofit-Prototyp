@@ -1,6 +1,6 @@
 # Application architecture
 
-The prototype runs Next.js and Ollama on the same computer. React provides the browser interface. Next.js API routes run on Node.js and connect to a local SQLite database per project. Web search is the optional external connection.
+The prototype runs Next.js and Ollama on the same computer. React provides the browser interface. Next.js API routes run on Node.js and connect to a local SQLite database per project. Web research and Cloud chat are the optional external connections.
 
 ## System overview
 
@@ -29,11 +29,13 @@ flowchart TB
     Vision["Qwen3-VL vision model"]
   end
   Search["Optional Ollama web-search service"]
+  Cloud["Optional Ollama Cloud text model"]
   UI <-->|"HTTP requests and streamed replies"| API
   Chat <-->|"Chat, guidance and draft changes"| Text
   Documents <-->|"Structured PDF extraction"| Text
   Documents <-->|"Screenshot reading"| Vision
-  Chat -.->|"Search query and results"| Search
+  Chat <-->|"Public search queries and results"| Search
+  Chat <-->|"Opt-in Cloud research and answer generation"| Cloud
 ```
 
 The default model tags are `qwen3:14b` and `qwen3-vl:8b`. [The AI guide](AI.md) explains overrides and smaller alternatives. The local-model client accepts loopback addresses and checks downloaded-model metadata before inference.
@@ -87,4 +89,4 @@ Browser local storage holds conversations by project and preferences by browser.
 
 All browsers with access to the server can open all projects. This prototype is intended for private local use. Detailed editors cover 1.3 and 2.1; the interface provides orientation through the full renovation process.
 
-Local inference does not send documents to an external model service. If web search is enabled and used, a model-planned query goes to the external Ollama web-search endpoint. This is separate from local inference and matters when entering project information.
+Local chat does not send documents to an external model service. If Search the web (Cloud) is enabled, query planning, answer generation and any requested change draft run on Ollama Cloud. Relevant project information and selected document passages are sent to the hosted model. Public queries go to the web-search endpoint. The app does not silently switch to a local model if Cloud fails.

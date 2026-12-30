@@ -2,24 +2,30 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { needsWelcome, onboardingStorageKey } from "../lib/onboarding.ts";
+import { needsWelcome, onboardingStorageKey, resetWelcome, workspaceOnboardingEnabled } from "../lib/onboarding.ts";
 import { clearDemoBrowserData, projectStorageKey } from "../lib/demo-browser.ts";
 import { uiModules } from "./helpers/render-ui.mjs";
 import { workspaceTourSteps } from "../lib/workspace-tour.ts";
+import { projectKey } from "../lib/project.ts";
+import { taskIntroductionStorageKey, taskIntroductionSessionKey } from "../lib/task-introduction.ts";
+import { chatStorageKey } from "../lib/chat-model.ts";
 
-test("the introduction is shown once per browser, including browsers with existing preferences, and returns after demo reset", () => {
+test("the welcome stays paused by default and retains once-per-browser behavior when re-enabled", () => {
   const values = new Map([[projectStorageKey, JSON.stringify({ detail: "detailed", delivery: "manual", completed: ["2.1.1"] })], ["other-app", "keep"]]);
   const storage = { get length() { return values.size; }, key: i => [...values.keys()][i], removeItem: key => values.delete(key) };
   const read = key => values.get(key) ?? null;
-  assert.equal(needsWelcome(read), true);
+  assert.equal(workspaceOnboardingEnabled, false);
+  assert.equal(needsWelcome(read), false, "new visits must not show the paused introduction");
+  assert.equal(needsWelcome(() => { throw Error("Storage blocked"); }), false);
+  assert.equal(needsWelcome(read, true), true);
   values.set(onboardingStorageKey, "complete");
-  assert.equal(needsWelcome(read), false);
+  assert.equal(needsWelcome(read, true), false);
   values.set(onboardingStorageKey, "invalid");
-  assert.equal(needsWelcome(read), true);
-  assert.equal(needsWelcome(() => { throw Error("Storage blocked"); }), true);
+  assert.equal(needsWelcome(read, true), true);
+  assert.equal(needsWelcome(() => { throw Error("Storage blocked"); }, true), true);
   values.set(onboardingStorageKey, "complete");
   clearDemoBrowserData(storage);
-  assert.equal(needsWelcome(read), true);
+  assert.equal(needsWelcome(read, true), true);
   assert.equal(values.get("other-app"), "keep");
 });
 
@@ -45,13 +51,13 @@ test("welcome and settings share working choices without replacing completion pr
   } finally { modules.close(); }
 });
 
-test("welcome offers a tour or direct entry, and disabling suggestions keeps chat available", async () => {
+test("the short welcome offers direct entry or an optional tour, and disabling suggestions keeps chat available", async () => {
   const modules = uiModules();
   try {
     const { WorkspaceWelcome, WorkspaceTour } = await modules.load("app/workspace-onboarding.tsx");
     const welcome = renderToStaticMarkup(h(WorkspaceWelcome, { value: { detail: "detailed", delivery: "manual" }, onChange() {}, onFinish() {} }));
-    assert.match(welcome, /Get started without a tour/);
-    assert.match(welcome, /Take a short tour/);
+    assert.match(welcome, /Understood — get started/);
+    assert.match(welcome, /Take an optional tour/);
     assert.match(welcome, /at any time in <strong>Settings/);
     assert.match(welcome, /aria-labelledby="welcome-title"/);
     const tour = renderToStaticMarkup(h(WorkspaceTour, { view: "dashboard", onNavigate() {}, onFinish() {} }));
@@ -97,15 +103,58 @@ test("the tour explains the top menu and shows the entry link before opening eac
   } finally { modules.close(); }
 });
 
-test("settings can restart the tour but cannot reopen the first-visit introduction", async () => {
+test("settings hide the paused introduction, tour and participant reset while their content is retained", async () => {
   const modules = uiModules();
   try {
     const { Workspace } = await modules.load("app/workspace.tsx");
     const html = renderToStaticMarkup(h(Workspace));
-    assert.match(html, /Restart tour/);
-    assert.doesNotMatch(html, /Open introduction|Revisit the welcome/);
+    assert.doesNotMatch(html, /Introduction and tour|Restart tour|View introduction|Reset introduction for next participant|Prepare for the next participant/);
+    assert.doesNotMatch(html, /class="workspace-welcome"|class="workspace-tour"/);
+    assert.match(html, /Would you like AI suggestions/);
     const { WorkspaceWelcome } = await modules.load("app/workspace-onboarding.tsx");
     const welcome = renderToStaticMarkup(h(WorkspaceWelcome, { value: { detail: "compact", delivery: "auto" }, onChange() {}, onFinish() {} }));
-    assert.doesNotMatch(welcome, /restart this introduction/);
+    assert.match(welcome, /revisit this introduction/);
+  } finally { modules.close(); }
+});
+
+test("resetting the welcome prepares another participant without clearing prepared project data, preferences or task guides", () => {
+  const values = new Map([
+    [onboardingStorageKey, "complete"],
+    [projectStorageKey, JSON.stringify({ delivery: "manual", completed: ["1.3"] })],
+    [projectKey("validation", taskIntroductionStorageKey), '["1.3"]'],
+    [projectKey("validation", taskIntroductionSessionKey), '["1.3"]'],
+    [projectKey("validation", chatStorageKey), "saved chat"],
+    ["another-app", "keep"],
+  ]);
+  const expected = [...values].filter(([key]) => key !== onboardingStorageKey);
+  const removed = [];
+  const storage = { removeItem: key => { removed.push(key); values.delete(key); } };
+  const read = key => values.get(key) ?? null;
+  assert.equal(needsWelcome(read, true), false);
+  resetWelcome(storage);
+  assert.deepEqual(removed, [onboardingStorageKey]);
+  assert.equal(needsWelcome(read), false, "a pending reset must not bypass the pause");
+  assert.equal(needsWelcome(read, true), true, "a reset is retained for later reactivation");
+  assert.deepEqual([...values], expected, "completed 1.3, chats, preferences and task-specific introductions are retained");
+  values.set(onboardingStorageKey, "complete");
+  assert.equal(needsWelcome(read, true), false, "finishing the introduction remembers the participant's visit");
+  resetWelcome(storage);
+  assert.equal(needsWelcome(read, true), true, "the researcher can prepare the same browser for another participant");
+  assert.throws(() => resetWelcome({ removeItem() { throw Error("Storage blocked"); } }), /Storage blocked/, "failed resets must not be reported as ready");
+});
+
+test("the quick introduction explains the timeline, current to-do and the difference between saving and completing", async () => {
+  const modules = uiModules();
+  try {
+    const { WorkspaceWelcome } = await modules.load("app/workspace-onboarding.tsx");
+    const html = renderToStaticMarkup(h(WorkspaceWelcome, { value: { delivery: "auto" }, onChange() {}, onFinish() {} }));
+    const guide = html.match(/<ol class="welcome-guide"[^>]*>([\s\S]*?)<\/ol>/)[1];
+    assert.equal((guide.match(/<li>/g) ?? []).length, 3);
+    for (const phrase of ["Use the project timeline", "previous, current and next task", "Follow the Current to-do", "Review, save and complete", "Save only if you change something", "Saving alone does not complete it"]) assert.ok(html.includes(phrase), phrase);
+    assert.match(html, /building record \(1\.3\) is already prepared and completed, continue with the next open task/);
+    assert.match(html, /You do not need to fill it in again/);
+    assert.match(html, /<details class="welcome-options"><summary>AI assistance options \(optional\)<\/summary>/);
+    assert.doesNotMatch(html, /<details class="welcome-options" open/);
+    assert.equal((guide.match(/<svg /g) ?? []).length, 3);
   } finally { modules.close(); }
 });

@@ -1,3 +1,4 @@
+import { visibleFieldNames } from "../lib/visible-field-names";
 import { Fragment, type ReactNode } from "react";
 import { Lexer, type MarkedToken } from "marked";
 import { finalAnswer } from "../lib/ollama-response";
@@ -27,7 +28,7 @@ function render(tokens: Token[], depth = 0): ReactNode {
       case "strong": node = <strong>{inline(token.tokens)}</strong>; break;
       case "em": node = <em>{inline(token.tokens)}</em>; break;
       case "del": node = <del>{inline(token.tokens)}</del>; break;
-      case "codespan": node = <code>{token.text}</code>; break;
+      case "codespan": node = visibleFieldNames(token.text) === token.text ? <code>{token.text}</code> : visibleFieldNames(token.text); break;
       case "code": node = <pre><code>{token.text}</code></pre>; break;
       case "blockquote": node = <blockquote>{inline(token.tokens)}</blockquote>; break;
       case "list": {
@@ -41,14 +42,14 @@ function render(tokens: Token[], depth = 0): ReactNode {
         break;
       case "link": {
         const href = safeLink(token.href);
-        node = href ? <a href={href} target={href.startsWith("#") ? undefined : "_blank"} rel="noopener noreferrer">{inline(token.tokens)}</a> : inline(token.tokens);
+        node = href ? <a href={href} target={href.startsWith("#") ? undefined : "_blank"} rel="noopener noreferrer">{token.text === token.href ? token.text : inline(token.tokens)}</a> : inline(token.tokens);
         break;
       }
       case "image": node = <span>{token.text}</span>; break;
       case "br": node = <br />; break;
       case "hr": node = <hr />; break;
       case "space": node = null; break;
-      default: node = "tokens" in token && token.tokens ? inline(token.tokens as Token[]) : "text" in token ? String(token.text) : token.raw;
+      default: node = "tokens" in token && token.tokens ? inline(token.tokens as Token[]) : "text" in token ? visibleFieldNames(String(token.text)) : visibleFieldNames(token.raw);
     }
     return <Fragment key={index}>{node}</Fragment>;
   });

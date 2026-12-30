@@ -31,7 +31,7 @@ test("the dashboard cannot skip an unfinished 1.3, even with old feasibility pro
   const html = await dashboard(false, ["2.1.1"]);
   assert.match(html, /1.3 · Assess the building/);
   assert.match(html, /href="#assessment"/);
-  assert.doesNotMatch(html, /2.1.1|2.1 Study feasibility|Open 1.3 Assess the building/);
+  assert.doesNotMatch(html, /2\.1\.1|2\.1 Study feasibility|Open 1\.3 Assess the building/);
   assert.equal((html.match(/href="#assessment"/g) ?? []).length, 1);
 });
 
@@ -39,7 +39,7 @@ test("after completing 1.3 the dashboard shows only the first unfinished feasibi
   assert.equal(nextWorkspaceStep(true, []).id, "2.1.1");
   const html = await dashboard(true, ["2.1.1"]);
   assert.match(html, /2.1.2 · Define renovation scenarios/);
-  assert.doesNotMatch(html, /href="#assessment"|2.1.1|Current step/);
+  assert.doesNotMatch(html, /href="#assessment"|2\.1\.1|Current step/);
   assert.equal(nextWorkspaceStep(true, feasibilitySteps.map(step => step.id)), undefined);
   const done = await dashboard(true, feasibilitySteps.map(step => step.id));
   assert.match(done, /2\.1 completed/);

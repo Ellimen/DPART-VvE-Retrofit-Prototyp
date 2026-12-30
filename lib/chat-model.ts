@@ -64,7 +64,7 @@ export function attachmentForRequest(file: ChatAttachment): ChatAttachment {
 }
 
 export type ChatSource = { title: string; url?: string; kind: string };
-export type ChatMessage = { id: string; role: "user" | "assistant"; content: string; status?: "complete" | "generating" | "stopped" | "error"; attachments?: ChatAttachment[]; sources?: ChatSource[]; changeId?: string };
+export type ChatMessage = { id: string; role: "user" | "assistant"; content: string; status?: "complete" | "generating" | "stopped" | "error"; attachments?: ChatAttachment[]; sources?: ChatSource[]; changeId?: string; model?: string };
 export type ChatThread = { id: string; title: string; messages: ChatMessage[] };
 export type ChatState = { active: string; threads: ChatThread[] };
 export type ChatInput = Pick<ChatMessage, "role" | "content" | "attachments">;
@@ -94,6 +94,7 @@ export function readChatState(raw: string | null): ChatState {
         role: m.role,
         content: m.role === "assistant" ? finalAnswer(m.content) : m.content,
         status: m.status === "generating" ? "stopped" as const : m.status,
+        ...(m.role === "assistant" && typeof m.model === "string" && m.model.length <= 180 ? { model: m.model } : {}),
         ...(m.role === "assistant" && typeof m.changeId === "string" && /^(?:study-)?change-[a-f0-9-]{36}$/.test(m.changeId) ? { changeId: m.changeId } : {}),
         ...(Array.isArray(m.sources) ? { sources: m.sources.filter(s => s && typeof s.title === "string" && typeof s.kind === "string") } : {}),
         ...(m.role === "user" && Array.isArray(m.attachments) ? {

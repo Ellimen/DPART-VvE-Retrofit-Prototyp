@@ -1,3 +1,5 @@
+import { isReadOnlyStepQuestion } from "./step-prompts.ts";
+import { conversationOpening } from "./chat-intent.ts";
 import { isEnergyRatingName, type RatingComparison } from "./ratings.ts";
 import { randomUUID } from "node:crypto";
 import * as z from "zod";
@@ -6,12 +8,14 @@ import { parseAssessment, ValidationError, componentKinds, energyCarriers, energ
 import { openKnowledge, type KnowledgeSource } from "./chat-knowledge.ts";
 import { ChatBodyLimitError, readChatBody } from "./chat-body.ts";
 import type { ChatInput } from "./chat-model.ts";
-import type { BuildingChangeReview } from "./chat-changes-model.ts";
+import type { BuildingChangeReview, ChatApplyInput, ChatApplyResult } from "./chat-changes-model.ts";
+import { checkedIndices, compareBeforeApply, fingerprint } from "./chat-apply.ts";
+import { maxAssessmentRequestBytes } from "./record-limits.ts";
 import { energyLabels, energyLabelState } from "./energy-label.ts";
 import { statedEnergyLabel } from "./chat-energy-label.ts";
 import { statedComponentCondition } from "./chat-component-condition.ts";
 import { parseOllamaJson, thinkingOptions, type ThinkingModel } from "./ollama-response.ts";
-import { feasibilityChangeReview, isFeasibilityChangeId, saveFeasibilityChanges } from "./feasibility-changes.ts";
+import { feasibilityChangeReview, isFeasibilityChangeId, saveFeasibilityChanges, refreshFeasibilityChanges, applyFeasibilityWithDraft } from "./feasibility-changes.ts";
 
 const fields = {
   building: ["name", "city", "address", "constructionYear", "homes", "floorAreaM2", "heritageStatus", "assessmentDate", "summary", "maintenancePlan", "energyAdvice"],
@@ -30,7 +34,7 @@ const operation = z.discriminatedUnion("action", [
 ]);
 const planSchema = z.strictObject({ requested: z.boolean(), changes: z.array(operation).max(40) });
 type Operation = z.infer<typeof operation>;
-type Stored = { review: BuildingChangeReview; operations: Operation[]; expires: number };
+type Stored = { review: BuildingChangeReview; operations: Operation[]; expires: number; guards?: string[] };
 type Source = { id: string; title: string; text: string };
 type Model = ThinkingModel & { model: string; baseUrl: string };
 
@@ -77,6 +81,8 @@ function apply(a: Assessment, op: Operation, source: string, index: number, id: 
 
 /** Prepare evidence-backed changes; never write building values here. */
 export async function proposeBuildingChanges(model: Model, messages: ChatInput[], retrieved: KnowledgeSource[], signal: AbortSignal, options: { fetcher?: typeof fetch } = {}) {
+  const latest = messages.at(-1);
+  if (isReadOnlyStepQuestion(latest?.content ?? "") || (!latest?.attachments?.length && conversationOpening(latest?.content ?? ""))) return null;
   const record = currentAssessment();
   const recent = messages.slice(-5);
   const sources: Source[] = recent.flatMap((m, i) => m.role === "user" ? [{ id: "user-" + i, title: "Your message", text: m.content.slice(-12000) }] : []);
@@ -137,7 +143,7 @@ export async function proposeBuildingChanges(model: Model, messages: ChatInput[]
   });
   if (!response.ok) throw new Error("Could not prepare building changes.");
   const result = await response.json();
-  if (result?.remote_host || result?.remote_model || result?.done !== true || result.done_reason && result.done_reason !== "stop" || result.message?.tool_calls?.length) throw new Error("Incomplete change preview.");
+  if ((model.baseUrl !== "https://ollama.com" && (result?.remote_host || result?.remote_model)) || result?.done !== true || result.done_reason && result.done_reason !== "stop" || result.message?.tool_calls?.length) throw new Error("Incomplete change preview.");
   plan = planSchema.parse(parseOllamaJson(result.message?.content));
   }
   if (!plan.requested || !plan.changes.length) return null;
@@ -166,7 +172,7 @@ export async function proposeBuildingChanges(model: Model, messages: ChatInput[]
   }
   if (!operations.length) return null;
   parseAssessment(draft);
-  const stored: Stored = { review: { id, revision: record.building.revision, status: "pending", changes }, operations, expires: Date.now() + 86400000 };
+  const stored: Stored = { review: { id, revision: record.building.revision, status: "pending", changes }, operations, guards: operations.map(op => buildingGuard(record, op)), expires: Date.now() + 86400000 };
   const knowledge = openKnowledge();
   try { knowledge.put(id, "Building change preview", JSON.stringify(stored), "change"); } finally { knowledge.close(); }
   return stored.review;
@@ -183,6 +189,87 @@ function getStored(id: string): Stored {
     return stored;
   } finally { db.close(); }
 }
+
+function refreshBuildingChanges(id: string): BuildingChangeReview {
+  const stored = getStored(id), current = currentAssessment(), draft = structuredClone(current), nextId = "change-" + randomUUID();
+  if (stored.review.status === "saved") throw new RevisionConflict("These changes were already saved.");
+  const changes = stored.operations.map((op, index) => {
+    const previous = stored.review.changes[index];
+    const value = op.action === "set" ? target(draft, op)[op.field] : null;
+    const before = op.action === "add" ? "New entry" : op.field === "componentId" ? value ? draft.components.find(row => row.id === value)?.name ?? "Unknown component" : "Whole building" : display(value);
+    apply(draft, op, previous.source + " — " + previous.quote, index, nextId);
+    return { ...previous, before, ...(previous.rating ? { rating: { ...previous.rating, before: value as string | number | null } as RatingComparison } : {}) };
+  });
+  parseAssessment(draft);
+  const review: BuildingChangeReview = { ...stored.review, id: nextId, revision: draft.building.revision, changes,
+    refreshNotice: "The current values have been updated from your saved data. The proposal and its evidence are unchanged and were prepared from the earlier information. Review the comparison again before saving." };
+  const knowledge = openKnowledge();
+  try { knowledge.put(nextId, "Updated building change preview", JSON.stringify({ ...stored, review, guards: stored.operations.map(op => buildingGuard(current, op)) }), "change"); }
+  finally { knowledge.close(); }
+  return review;
+}
+
+
+function buildingGuard(a: Assessment, op: Operation) {
+  if (op.action === "add") return fingerprint(null);
+  const row = target(a, op);
+  const sourceField = op.field === "maintenancePlan" ? "maintenanceSource" : op.field === "energyAdvice" ? "energyAdviceSource" : ["summary", "assessmentDate"].includes(op.field) ? "assessmentSource" : null;
+  return fingerprint([row[op.field], op.section === "building" ? null : [row.name, row.action, row.carrier, row.componentId],
+    op.section === "building" ? sourceField && row[sourceField] : row.source,
+    op.section === "properties" ? [row.valueText, row.valueNumber, row.unit] : null]);
+}
+
+function buildingComparison(a: Assessment, op: Operation, change: BuildingChangeReview["changes"][number]) {
+  if (op.action === "add") return change;
+  const row = target(a, op), value = row[op.field];
+  const before = op.field === "componentId" ? value ? a.components.find(c => c.id === value)?.name ?? "Unknown component" : "Whole building" : display(value);
+  return { ...change, before, label: [op.section === "building" ? "" : row.name ?? row.action ?? op.section, labels[op.field] ?? op.field].filter(Boolean).join(" · "),
+    ...(change.rating ? { rating: { ...change.rating, before: value as string | number | null } as RatingComparison } : {}) };
+}
+
+/** Save the form and the selected, server-stored operations in one transaction. */
+function applyBuildingWithDraft(input: ChatApplyInput): ChatApplyResult<Assessment> {
+  const stored = getStored(input.id), current = currentAssessment();
+  if (stored.review.status === "saved") throw new RevisionConflict("These changes were already saved.");
+  if (current.building.revision !== input.revision) throw new RevisionConflict("Building data changed in another tab. Your edits have been retained; reload the saved record before trying again.");
+  const draft = input.draft === undefined ? structuredClone(current) : parseAssessment(input.draft);
+  if (draft.building.revision !== input.revision || draft.building.id !== current.building.id) throw new RevisionConflict("The building form is out of date. Your edits have been retained.");
+  const selected = checkedIndices(input.selected, stored.operations.length), conflicts: number[] = [];
+  const changes = stored.operations.map((op, i) => {
+    const original = stored.review.changes[i];
+    try {
+      if (op.action === "add") {
+        const rows = draft[op.section] as unknown as Record<string, unknown>[];
+        if (rows.some(row => row.id === input.id + "-" + i || Object.entries(op.values).every(([key, value]) => row[key] === value)
+          || op.section === "properties" && isEnergyRatingName(String(op.values.name ?? "")) && isEnergyRatingName(String(row.name ?? "")))) {
+          throw new ValidationError("This entry is already recorded. Unselect it or ask for an updated proposal.");
+        }
+      }
+      const updated = buildingComparison(draft, op, original);
+      const guard = buildingGuard(draft, op);
+      const previousGuard = stored.guards?.[i];
+      if (updated.before !== original.before || updated.label !== original.label || (previousGuard ? guard !== previousGuard : guard !== buildingGuard(current, op)
+        || (stored.review.revision !== input.revision && op.action === "set" && op.section !== "building"))) conflicts.push(i);
+      return updated;
+    } catch (error) {
+      if (selected.includes(i)) throw error;
+      return { ...original, before: "Entry unavailable — leave unselected" };
+    }
+  });
+  const result = compareBeforeApply(input, { ...stored.review, revision: input.revision, changes }, draft, conflicts);
+  if (result) return result;
+  for (const i of selected) {
+    const op = stored.operations[i], change = stored.review.changes[i];
+    apply(draft, op, change.source + " — " + change.quote, i, input.id);
+  }
+  const validated = parseAssessment(draft), db = openAssessmentDatabase();
+  let saved: Assessment;
+  try { saved = db.save(validated); } finally { db.close(); }
+  stored.review.status = "saved";
+  try { const knowledge = openKnowledge(); try { knowledge.put(input.id, "Saved building changes", JSON.stringify(stored), "change"); } finally { knowledge.close(); } } catch { /* The form and all selected operations have already been committed. */ }
+  return { saved: true, record: saved };
+}
+
 const headers = { "Cache-Control": "no-store" };
 export async function GET(request: Request) {
   try { const id = new URL(request.url).searchParams.get("id") ?? ""; return Response.json(isFeasibilityChangeId(id) ? feasibilityChangeReview(id) : getStored(id).review, { headers }); }
@@ -192,12 +279,18 @@ export async function POST(request: Request) {
   if (request.headers.get("sec-fetch-site") === "cross-site") return Response.json({ error: "Save changes from this workspace." }, { status: 403, headers });
   try {
     const body = await readChatBody(request, 16000, request.signal);
-    const input = z.strictObject({ id: z.string().regex(/^(?:study-)?change-[a-f0-9-]{36}$/), selected: z.array(z.number().int().min(0).max(99)).min(1).max(100) }).parse(JSON.parse(body.toString("utf8")));
+    const raw = JSON.parse(body.toString("utf8"));
+    if (raw?.action === "refresh") {
+      const input = z.strictObject({ id: z.string().regex(/^(?:study-)?change-[a-f0-9-]{36}$/), action: z.literal("refresh") }).parse(raw);
+      request.signal.throwIfAborted();
+      return Response.json(isFeasibilityChangeId(input.id) ? refreshFeasibilityChanges(input.id) : refreshBuildingChanges(input.id), { headers });
+    }
+    const input = z.strictObject({ id: z.string().regex(/^(?:study-)?change-[a-f0-9-]{36}$/), selected: z.array(z.number().int().min(0).max(99)).min(1).max(100) }).parse(raw);
     if (isFeasibilityChangeId(input.id)) { request.signal.throwIfAborted(); return Response.json(saveFeasibilityChanges(input.id, input.selected), { headers }); }
     const stored = getStored(input.id);
     if (stored.review.status === "saved") throw new RevisionConflict("These changes were already saved.");
     const current = currentAssessment();
-    if (current.building.revision !== stored.review.revision) throw new RevisionConflict("Building data changed after this preview. Ask Mr VvE for a new preview before saving.");
+    if (current.building.revision !== stored.review.revision) throw new RevisionConflict("Building data changed after this preview. Update the preview with your saved data, then review it again.");
     const selected = [...new Set(input.selected)];
     if (selected.some(i => !stored.operations[i])) throw new ValidationError("Invalid change selection.");
     for (const i of selected) { const c = stored.review.changes[i]; apply(current, stored.operations[i], c.source + " — " + c.quote, i, input.id); }
@@ -213,5 +306,27 @@ export async function POST(request: Request) {
   } catch (error) {
     const status = error instanceof RevisionConflict ? 409 : error instanceof ChatBodyLimitError ? 413 : error instanceof ValidationError || error instanceof z.ZodError || error instanceof SyntaxError ? 400 : request.signal.aborted ? 499 : 500;
     return Response.json({ error: status === 400 || status === 409 ? error instanceof ValidationError || error instanceof RevisionConflict ? error.message : "Check the selected changes." : "Could not save building changes. Please try again." }, { status, headers });
+  }
+}
+
+/** Combined form + proposal save. Keep the legacy POST preview API unchanged. */
+export async function PATCH(request: Request) {
+  if (request.headers.get("sec-fetch-site") === "cross-site") return Response.json({ error: "Save changes from this workspace." }, { status: 403, headers });
+  try {
+    const body = await readChatBody(request, maxAssessmentRequestBytes + 16000, request.signal);
+    const input = z.strictObject({
+      id: z.string().regex(/^(?:study-)?change-[a-f0-9-]{36}$/),
+      selected: z.array(z.number().int().min(0).max(99)).min(1).max(100),
+      revision: z.number().int().min(0),
+      buildingRevision: z.number().int().min(0).optional(),
+      draft: z.unknown().optional(), comparison: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+    }).parse(JSON.parse(body.toString("utf8")));
+    request.signal.throwIfAborted();
+    if (isFeasibilityChangeId(input.id) && body.length > 516000) throw new ChatBodyLimitError();
+    const result = isFeasibilityChangeId(input.id) ? applyFeasibilityWithDraft(input) : applyBuildingWithDraft(input);
+    return Response.json(result, { status: result.saved ? 200 : 409, headers });
+  } catch (error) {
+    const status = error instanceof RevisionConflict ? 409 : error instanceof ChatBodyLimitError ? 413 : error instanceof ValidationError || error instanceof z.ZodError || error instanceof SyntaxError ? 400 : request.signal.aborted ? 499 : 500;
+    return Response.json({ error: status === 400 || status === 409 ? error instanceof ValidationError || error instanceof RevisionConflict ? error.message : "Check the selected changes and form values." : "Could not save your edits and selected changes. Please try again." }, { status, headers });
   }
 }

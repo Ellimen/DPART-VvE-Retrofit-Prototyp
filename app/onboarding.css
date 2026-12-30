@@ -1,5 +1,7 @@
 .workspace-welcome {
-  width:min(660px,calc(100vw - 32px));
+  width:min(720px,calc(100vw - 32px));
+  max-height:calc(100dvh - 48px);
+  overflow:auto;
   border:1px solid var(--line);
   border-radius:18px;
   padding:28px;
@@ -42,3 +44,17 @@ dialog.workspace-tour { position:fixed; inset:0; width:100%; height:100dvh; max-
   .workspace-welcome .onboarding-actions { flex-direction:column-reverse; align-items:stretch; }
   .tour-card { right:12px; bottom:12px; width:calc(100% - 24px); max-height:60dvh; padding:18px; }
 }
+
+.welcome-guide { list-style:none; display:grid; gap:16px; margin:20px 0; padding:0; }
+.welcome-guide li { display:grid; grid-template-columns:26px minmax(0,1fr); align-items:start; gap:12px; }
+.welcome-guide .icon { width:24px; height:24px; color:var(--accent); margin-top:1px; }
+.welcome-guide strong { display:block; line-height:1.4; }
+.welcome-guide p { margin:4px 0 0; line-height:1.5; font-size:.94rem; }
+.welcome-prepared-note { padding:10px 14px; border-left:3px solid var(--accent); background:var(--green); border-radius:0 8px 8px 0; font-size:.9rem; }
+.welcome-options > summary { cursor:pointer; text-decoration:underline; text-underline-offset:3px; font-weight:700; }
+.welcome-options .information-preferences { margin-top:12px; }
+.introduction-reset { border-top:1px solid var(--line); margin-top:18px; padding-top:16px; }
+.introduction-reset h4 { margin:0 0 8px; }
+.introduction-reset p { font-size:.9rem; line-height:1.5; }
+.introduction-reset-status { display:flex; align-items:flex-start; gap:8px; color:var(--accent); }
+.introduction-reset-status .icon { flex:none; margin-top:2px; }

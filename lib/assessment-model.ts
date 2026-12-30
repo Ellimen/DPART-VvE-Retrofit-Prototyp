@@ -173,7 +173,6 @@ export type AssessmentGap = { id: string; text: string; componentId?: string };
 /** A check belongs to a record, not its editable display name. */
 export function assessmentGaps(a: Assessment): AssessmentGap[] {
   const gaps: AssessmentGap[] = [];
-  if (!a.building.summary) gaps.push({ id: "building:summary", text: "Building assessment summary is missing." });
   if (!a.components.length) gaps.push({ id: "building:components", text: "No building components have been recorded." });
   if (!a.energy.some(row => row.amount !== null)) gaps.push({ id: "building:energy", text: "No energy consumption value has been recorded." });
 

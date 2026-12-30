@@ -9,11 +9,15 @@
   --accent:#135b4b;
   --green:#e7f3ec;
   --paper:#fff;
+  --positive-fill:#135b4b;
+  --positive-hover:#0b493b;
 }
 
 
 .mjop-intake h2 { font-size:18px; margin:0 0 8px; }
-.mjop-intake p { margin:0 0 14px; max-width:85ch; }
+.mjop-intake p, .mjop-intake-inline p { margin:0 0 14px; max-width:85ch; }
+.mjop-intake-inline { margin-top:12px; }
+.mjop-intake-inline .assessment-buttons { flex-wrap:wrap; gap:10px; }
 .building-evidence .reading-body { padding:0 16px 16px; }
 * {
   box-sizing:border-box;
@@ -237,7 +241,7 @@ ul {
 
 .primary {
   background:var(--primary-bg,var(--accent));
-  color:var(--on-accent,white);
+  color:var(--phase-on-solid,var(--on-accent,white));
   border:1px solid var(--primary-bg,var(--accent));
 }
 
@@ -1395,7 +1399,7 @@ fieldset p {
 .vivi-launcher {
   position:fixed; top:90px; left:12px; z-index:40;
   border:1px solid var(--positive-line,#c1d9cd); border-radius:999px; padding:8px 13px;
-  background:var(--primary-bg,var(--accent)); color:var(--on-accent,white); box-shadow:0 3px 14px #183e3226;
+  background:var(--primary-bg,var(--accent)); color:var(--phase-on-solid,var(--on-accent,white)); box-shadow:0 3px 14px #183e3226;
 }
 .vivi-floating {
   position:fixed; top:137px; left:12px; z-index:41;
@@ -1537,7 +1541,7 @@ fieldset p {
 .chat-files + dialog { width:min(1100px,94vw); max-width:94vw; }
 .chat-image-full { display:block; width:100%; height:auto; max-height:76dvh; object-fit:contain; }
 .task-assistant { display:flex; gap:16px; padding:20px; margin:0 0 24px; border:1px solid var(--line,#c9ded4); background:linear-gradient(115deg,var(--surface-soft,#edf6f1),var(--paper,#fff) 85%); border-radius:16px; }
-.task-assistant-avatar { flex:none; width:46px; height:52px; border-radius:13px; background:var(--primary-bg,var(--accent)); color:var(--on-accent,#fff); display:flex; flex-direction:column; justify-content:center; align-items:center; font-size:20px; font-weight:750; }
+.task-assistant-avatar { flex:none; width:46px; height:52px; border-radius:13px; background:var(--primary-bg,var(--accent)); color:var(--phase-on-solid,var(--on-accent,#fff)); display:flex; flex-direction:column; justify-content:center; align-items:center; font-size:20px; font-weight:750; }
 .task-assistant-avatar span { font-size:10px; letter-spacing:1px; }
 .task-assistant-body { flex:1; min-width:0; }
 .task-assistant-heading { display:flex; justify-content:space-between; align-items:center; gap:10px; }

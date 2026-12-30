@@ -45,7 +45,7 @@ test("the five steps persist real project inputs, ordered completion and an actu
   try {
     const brief = decisionBriefText(building.read(), completed.data);
     assert.match(brief, /Actual VvE/); assert.match(brief, /Roof and wall insulation/);
-    assert.ok(brief.includes("| Additional investment | 40,000–60,000 EUR |")); assert.match(brief, /No vote or approval/); assert.match(brief, /Check moisture/);
+    assert.ok(brief.includes("| Extra cost above planned maintenance | 40,000–60,000 EUR |")); assert.match(brief, /does not record an owners.*vote/); assert.match(brief, /Check moisture/);
     assert.equal(building.read().building.floorAreaM2, null);
   } finally { building.close(); }
 });
@@ -95,7 +95,7 @@ test("sources are optional, unknown estimates are explained and a technically re
   data.scenarios[0].estimateNote = "Awaiting an indicative quote and energy assessment.";
   assert.deepEqual(feasibilityMissing(data, "2.1.4"), []);
   data.scenarios[1].technicalStatus = "Not feasible";
-  assert.match(feasibilityMissing(data, "2.1.5")[0], /Choose a scenario/);
+  assert.match(feasibilityMissing(data, "2.1.5")[0], /Remove scenarios marked Not feasible/);
   data.selectedScenarioId = "option-0";
   assert.deepEqual(feasibilityMissing(data, "2.1.5"), []);
   data.scenarios[0].specialistCheck = "";
@@ -107,17 +107,17 @@ test("completed edits are rejected until explicit reopen, preserving later data"
   try {
     saveData(db, readyData()); finish(db);
     let data = db.read().data; data.scenarios[0].technicalFinding = "Updated technical finding.";
-    assert.throws(() => saveData(db, data), /Reopen 2\.1\.3/);
+    assert.throws(() => saveData(db, data), /Open 2\.1\.3 and choose Reopen this step/);
     assert.deepEqual(db.read().completed, stepIds);
     db.complete(db.read().revision, "2.1.3", false);
     let result = saveData(db, data); assert.deepEqual(result.completed, ["2.1.1", "2.1.2"]);
     assert.equal(result.data.selectedScenarioId, "option-1"); assert.equal(result.data.scenarios[1].costHigh, 60000);
     finish(db); data = db.read().data; data.scenarios[0].costHigh = 35000;
-    assert.throws(() => saveData(db, data), /Reopen 2\.1\.4/);
+    assert.throws(() => saveData(db, data), /Open 2\.1\.4 and choose Reopen this step/);
     db.complete(db.read().revision, "2.1.4", false);
     result = saveData(db, data); assert.deepEqual(result.completed, stepIds.slice(0, 3));
     finish(db); data = db.read().data; data.decisionReason = "Updated reason.";
-    assert.throws(() => saveData(db, data), /Reopen 2\.1\.5/);
+    assert.throws(() => saveData(db, data), /Open 2\.1\.5 and choose Reopen this step/);
     db.complete(db.read().revision, "2.1.5", false);
     result = saveData(db, data); assert.deepEqual(result.completed, stepIds.slice(0, 4));
     assert.throws(() => db.save(result.revision - 1, result.buildingRevision, data), /another tab/);
@@ -133,9 +133,9 @@ test("a changed 1.3 record requires a new review without deleting feasibility da
     try { const data = building.read(); building.setCompletion(data.building.revision, false); data.building.homes = 30; const saved = building.save(data); building.setCompletion(saved.building.revision, true); } finally { building.close(); }
     let current = db.read(); assert.deepEqual(current.completed, []); assert.equal(current.data.reviewed, false); assert.equal(current.data.scenarios.length, 2);
     assert.throws(() => db.save(old.revision, old.buildingRevision, old.data), /building record changed/);
-    assert.throws(() => db.complete(current.revision, "2.1.1", true), /confirm the review/);
+    assert.throws(() => db.complete(current.revision, "2.1.1", true), /select the checkbox below the summary/);
     current.data.reviewed = true; current = saveData(db, current.data);
-    assert.deepEqual(db.complete(current.revision, "2.1.1", true).completed, ["2.1.1"]);
+    assert.deepEqual(db.complete(current.revision, "2.1.1", true).completed, stepIds, "valid completed successors return after the renewed building review");
   } finally { db.close(); }
 });
 
@@ -226,11 +226,334 @@ test("API rejects changes to a completed review and accepts them after Reopen", 
   } finally { db.close(); }
   const data = { ...original.data, reviewNotes: "A new review note." };
   let response = await PUT(request("PUT", { revision: original.revision, buildingRevision: original.buildingRevision, data }));
-  assert.equal(response.status, 400); assert.match((await response.json()).error, /Reopen 2\.1\.1/);
+  assert.equal(response.status, 400); assert.match((await response.json()).error, /Open 2\.1\.1 and choose Reopen this step/);
   assert.deepEqual(await GET().json(), original, "a rejected edit changes neither data nor completion");
   response = await POST(request("POST", { revision: original.revision, step: "2.1.1", complete: false }));
   assert.equal(response.status, 200);
   const reopened = await response.json();
   response = await PUT(request("PUT", { revision: reopened.revision, buildingRevision: reopened.buildingRevision, data }));
   assert.equal(response.status, 200); assert.equal((await response.json()).data.reviewNotes, data.reviewNotes);
+});
+
+test("reclosing a reopened task restores only previously completed valid successors, including after reload", () => {
+  let db = openFeasibilityDatabase();
+  saveData(db, readyData()); finish(db);
+  let current = db.complete(db.read().revision, "2.1.2", false);
+  assert.deepEqual(current.completed, ["2.1.1"]);
+  db.close(); db = openFeasibilityDatabase();
+  try {
+    current = db.read();
+    assert.deepEqual(db.complete(current.revision, "2.1.2", true).completed, stepIds);
+  } finally { db.close(); }
+});
+
+test("adding a scenario keeps newly required downstream work open until its fields are filled", () => {
+  const db = openFeasibilityDatabase();
+  try {
+    saveData(db, readyData()); finish(db);
+    let current = db.complete(db.read().revision, "2.1.2", false);
+    current.data.scenarios.push({ ...newScenario("new"), title: "Heating", measures: "Replace shared heating." });
+    current = saveData(db, current.data);
+    current = db.complete(current.revision, "2.1.2", true);
+    assert.deepEqual(current.completed, stepIds.slice(0,2));
+    current.data.scenarios.at(-1).technicalStatus = "Needs specialist";
+    current.data.scenarios.at(-1).technicalFinding = "Equipment space needs checking.";
+    current.data.scenarios.at(-1).specialistCheck = "Check equipment room and connections.";
+    current = saveData(db, current.data);
+    current = db.complete(current.revision, "2.1.3", true);
+    assert.deepEqual(current.completed, stepIds.slice(0,3));
+    current.data.scenarios.at(-1).estimateNote = "Awaiting an equipment quote.";
+    current = saveData(db, current.data);
+    current = db.complete(current.revision, "2.1.4", true);
+    assert.deepEqual(current.completed, stepIds, "the previously finished decision can return once comparison requirements pass");
+  } finally { db.close(); }
+});
+
+test("reclosing does not complete successors that were never completed by the user", () => {
+  const db = openFeasibilityDatabase();
+  try {
+    let current = saveData(db, readyData());
+    current = db.complete(current.revision,"2.1.1",true);
+    current = db.complete(current.revision,"2.1.2",true);
+    current = db.complete(current.revision,"2.1.2",false);
+    current = db.complete(current.revision,"2.1.2",true);
+    assert.deepEqual(current.completed, stepIds.slice(0,2));
+  } finally { db.close(); }
+});
+
+test("range errors identify both the scenario and high field without saving invalid amounts", async () => {
+  const db = openFeasibilityDatabase();
+  try {
+    const current = saveData(db, readyData()), data = structuredClone(current.data);
+    data.scenarios[1].costHigh = 1;
+    data.scenarios[0].savingsHigh = 1;
+    const response = await PUT(request("PUT",{ revision:current.revision, buildingRevision:current.buildingRevision,data }));
+    assert.equal(response.status,400);
+    const result = await response.json();
+    assert.ok(result.fieldErrors.some(issue => issue.scenarioId === "option-1" && issue.field === "costHigh" && issue.label.includes("Roof and wall insulation") && issue.message.includes("high investment")));
+    assert.ok(result.fieldErrors.some(issue => issue.scenarioId === "option-0" && issue.field === "savingsHigh"));
+    assert.deepEqual(db.read(),current);
+  } finally { db.close(); }
+});
+
+test("saved feasibility gaps receive an AI explanation with the actual scenario and required action", async () => {
+  const db = openFeasibilityDatabase();
+  try { const data = readyData(); data.scenarios[1].technicalFinding = ""; saveData(db,data); } finally { db.close(); }
+  let context;
+  const post = createTaskGuidance({ fetcher:async(url,init) => {
+    if(url.endsWith("/api/show")) return Response.json({details:{format:"gguf"},capabilities:["completion","thinking"],model_info:{"qwen.context_length":40960}});
+    context = JSON.parse(JSON.parse(init.body).messages[1].content);
+    return Response.json({done:true,done_reason:"stop",message:{content:JSON.stringify({todo:"Explain the recorded roof condition and flag the missing wall construction details before confirming suitability."})}});
+  }});
+  const response = await post(new Request("http://localhost/api/guidance",{method:"POST",body:JSON.stringify({view:"feasibility-3",detail:"compact",completed:[],dirty:false})}));
+  assert.equal(response.status,200);
+  assert.match((await response.json()).todo,/wall construction/);
+  assert.match(context.requiredNextAction,/Roof and wall insulation/);
+  assert.ok(context.study.scenarios.some(row=>row.title === "Roof and wall insulation"));
+  assert.equal(context.scenarioNotice,undefined);
+});
+
+test("the first scenario guidance offers document import without a model call or changing saved data", async () => {
+  const { scenarioStartTodo } = await import("../lib/scenario-documents.ts");
+  const db = openFeasibilityDatabase(); const before = db.read(); db.close();
+  const post = createTaskGuidance({ fetcher: async () => { throw Error("The document/manual choice must be visible before AI generation"); } });
+  const response = await post(new Request("http://localhost/api/guidance", { method: "POST", body: JSON.stringify({ view: "feasibility-2", detail: "compact", completed: ["2.1.1"], dirty: false }) }));
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).todo, scenarioStartTodo);
+  const reopened = openFeasibilityDatabase();
+  try { assert.deepEqual(reopened.read(), before); } finally { reopened.close(); }
+});
+
+test("scenario upload is in Current to-do before manual creation, with no second upload banner", async () => {
+  const { scenarioStartTodo } = await import("../lib/scenario-documents.ts");
+  const record = newAssessment(), data = { ...emptyFeasibility(), reviewed: true };
+  const modules = uiModules({
+    [resolve("app/assessment-state.tsx")]: "const record=" + JSON.stringify(record) + ";export const useAssessment=()=>({record,draft:record,dirty:false,loading:false,assessmentComplete:true});",
+    [resolve("app/feasibility-state.tsx")]: "const data=" + JSON.stringify(data) + ";export const useFeasibility=()=>({record:{data,revision:1},draft:data,completed:['2.1.1'],dirty:false,loading:false,saving:false,setDraft(){},save(){},discard(){},complete(){}});",
+  });
+  try {
+    const { TaskAssistant, TaskAssistantCard } = await modules.load("app/task-assistant.tsx");
+    const { Feasibility } = await modules.load("app/feasibility.tsx");
+    const state = { completed: ["2.1.1"], delivery: "manual", detail: "compact" };
+    const assistant = h(TaskAssistant, { view: "feasibility-2", state, paused: false, onTodo() {} });
+    const html = renderToStaticMarkup(h(Feasibility, { view: "feasibility-2", state, assistant }));
+    const todo = html.match(/<div class="task-assistant-todo"[\s\S]*?<div class="step-chat-slot">/)[0];
+    assert.ok(todo.includes(scenarioStartTodo));
+    assert.ok(todo.indexOf("Upload scenario document") < todo.indexOf("Create a scenario myself"));
+    assert.equal((todo.match(/Upload scenario document/g) ?? []).length, 1);
+    assert.match(todo, /How document import works/);
+    assert.match(todo, /carried forward to the cost comparison in 2.1.4/);
+    assert.doesNotMatch(html, /class="scenario-document"/);
+    const completed = renderToStaticMarkup(h(TaskAssistantCard, { todo: scenarioStartTodo, documentUpload: { view: "feasibility-2", initial: true }, complete: true, stepId: "2.1.2", busy: false, error: "", disabled: false, onRefresh() {} }));
+    assert.doesNotMatch(completed, /Upload scenario document|Create a scenario myself|How document import works/);
+    for (const [view, title] of [["feasibility-3", "Upload technical document"], ["feasibility-4", "Upload cost or energy document"]]) {
+      const otherAssistant = h(TaskAssistant, { view, state, paused: false, onTodo() {} });
+      const other = renderToStaticMarkup(h(Feasibility, { view, state, assistant: otherAssistant }));
+      assert.doesNotMatch(other, /class="scenario-document"/);
+      assert.ok(other.includes(title));
+    }
+  } finally { modules.close(); }
+});
+
+test("the top upload action targets the current step chat and the manual alternative remains independent", async () => {
+  const { taskTarget } = await import("../lib/task-target.ts");
+  const { scenarioStartTodo, openScenarioDocumentUpload } = await import("../lib/scenario-documents.ts");
+  const modules = uiModules(), previousWindow = globalThis.window, events = []; let manual = 0;
+  globalThis.window = { dispatchEvent: event => { events.push(event); return true; } };
+  try {
+    const { TaskAssistantCard } = await modules.load("app/task-assistant.tsx");
+    const element = TaskAssistantCard({ todo: scenarioStartTodo, documentUpload: { view: "feasibility-2", initial: true }, target: taskTarget("feasibility-2", null, emptyFeasibility()), onOpen: () => manual++, busy: false, error: "", disabled: false, onRefresh() {} });
+    const buttons = [];
+    function walk(node) { if (Array.isArray(node)) return node.forEach(walk); if (!node?.props) return; if (node.type === "button") buttons.push(node); walk(node.props.children); }
+    walk(element);
+    const upload = buttons.find(button => Array.isArray(button.props.children) && button.props.children.at(-1) === "Upload scenario document");
+    assert.ok(upload); upload.props.onClick();
+    assert.equal(events.length, 1); assert.equal(events[0].type, "vve:attach-step-files"); assert.equal(events[0].detail.view, "feasibility-2");
+    assert.equal(manual, 0);
+    buttons.find(button => button.props.children === "Create a scenario myself").props.onClick();
+    assert.equal(manual, 1); assert.equal(events.length, 1);
+    openScenarioDocumentUpload("assessment"); assert.equal(events.length, 1, "unrelated views cannot trigger the scenario picker");
+  } finally { if (previousWindow === undefined) delete globalThis.window; else globalThis.window = previousWindow; modules.close(); }
+});
+
+test("technical and comparison guidance immediately offer their document routes without a model call", async () => {
+  const { scenarioDocumentStartTodo } = await import("../lib/scenario-documents.ts");
+  for (const [view, step] of [["feasibility-3", "2.1.3"], ["feasibility-4", "2.1.4"]]) {
+    const db = openFeasibilityDatabase(); let before;
+    try {
+      const current = db.read();
+      const row = { ...newScenario("roof"), title: "Roof insulation", measures: "Insulate the shared roof." };
+      if (step === "2.1.4") Object.assign(row, { technicalStatus: "Needs specialist", technicalFinding: "The roof build-up requires verification.", specialistCheck: "Check moisture and load capacity." });
+      before = db.save(current.revision, current.buildingRevision, { ...emptyFeasibility(), reviewed: true, scenarios: [row] });
+    } finally { db.close(); }
+    const post = createTaskGuidance({ fetcher: async () => { throw Error("The document/manual choice must be immediate"); } });
+    const response = await post(new Request("http://localhost/api/guidance", { method: "POST", body: JSON.stringify({ view, detail: "compact", completed: ["2.1.1", "2.1.2"], dirty: false }) }));
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).todo, scenarioDocumentStartTodo(step, before.data));
+    const reopened = openFeasibilityDatabase();
+    try { assert.deepEqual(reopened.read(), before); } finally { reopened.close(); }
+  }
+});
+
+test("technical and cost uploads are top actions with working step-specific manual alternatives", async () => {
+  const { taskTarget } = await import("../lib/task-target.ts");
+  const { scenarioDocumentStartTodo, scenarioDocumentHelp } = await import("../lib/scenario-documents.ts");
+  const previousWindow = globalThis.window, events = []; let manual = 0;
+  globalThis.window = { dispatchEvent: event => { events.push(event); return true; } };
+  try {
+    for (const [view, step, upload] of [["feasibility-3", "2.1.3", "Upload technical document"], ["feasibility-4", "2.1.4", "Upload cost or energy document"]]) {
+      const record = newAssessment(), row = { ...newScenario("roof"), title: "Roof insulation", measures: "Insulate the shared roof." };
+      if (step === "2.1.4") Object.assign(row, { technicalStatus: "Needs specialist", technicalFinding: "Check the roof build-up.", specialistCheck: "Confirm the insulation specification." });
+      const data = { ...emptyFeasibility(), reviewed: true, scenarios: [row] };
+      const completed = step === "2.1.3" ? ["2.1.1", "2.1.2"] : ["2.1.1", "2.1.2", "2.1.3"];
+      const modules = uiModules({
+        [resolve("app/assessment-state.tsx")]: "const record=" + JSON.stringify(record) + ";export const useAssessment=()=>({record,draft:record,dirty:false,loading:false,assessmentComplete:true});",
+        [resolve("app/feasibility-state.tsx")]: "const data=" + JSON.stringify(data) + ",completed=" + JSON.stringify(completed) + ";export const useFeasibility=()=>({record:{data,revision:1},draft:data,completed,dirty:false,loading:false,saving:false,setDraft(){},save(){},discard(){},complete(){}});",
+      });
+      try {
+        const { TaskAssistant, TaskAssistantCard } = await modules.load("app/task-assistant.tsx"), { Feasibility } = await modules.load("app/feasibility.tsx");
+        const state = { completed, delivery: "manual", detail: "compact" };
+        const html = renderToStaticMarkup(h(Feasibility, { view, state, assistant: h(TaskAssistant, { view, state, paused: false, onTodo() {} }) }));
+        const todo = html.match(/<div class="task-assistant-todo"[\s\S]*?<div class="step-chat-slot">/)[0], help = scenarioDocumentHelp(view);
+        assert.ok(todo.includes(scenarioDocumentStartTodo(step, data)));
+        assert.ok(todo.indexOf(upload) < todo.indexOf(help.manual));
+        assert.match(todo, /How document import works/);
+        assert.doesNotMatch(html, /class="scenario-document"/);
+        const element = TaskAssistantCard({ todo: scenarioDocumentStartTodo(step, data), documentUpload: { view, initial: true }, target: taskTarget(view, record, data), onOpen: () => manual++, busy: false, error: "", disabled: false, onRefresh() {} });
+        const buttons = [];
+        function walk(node) { if (Array.isArray(node)) return node.forEach(walk); if (!node?.props) return; if (node.type === "button") buttons.push(node); walk(node.props.children); }
+        walk(element);
+        buttons.find(button => Array.isArray(button.props.children) && button.props.children.at(-1) === upload).props.onClick();
+        assert.equal(events.at(-1).type, "vve:attach-step-files");
+        assert.equal(events.at(-1).detail.view, view);
+        buttons.find(button => button.props.children === help.manual).props.onClick();
+        const finished = renderToStaticMarkup(h(TaskAssistantCard, { todo: "", documentUpload: { view, initial: true }, complete: true, stepId: step, busy: false, error: "", disabled: false, onRefresh() {} }));
+        assert.ok(!finished.includes(upload));
+        assert.ok(!finished.includes(help.manual));
+      } finally { modules.close(); }
+    }
+    assert.equal(events.length, 2);
+    assert.equal(manual, 2);
+  } finally { if (previousWindow === undefined) delete globalThis.window; else globalThis.window = previousWindow; }
+});
+
+test("document entry choices do not replace guidance for imported or partially recorded technical and cost values", async () => {
+  const { scenarioDocumentStartTodo } = await import("../lib/scenario-documents.ts");
+  const { feasibilityTaskStatus } = await import("../lib/feasibility-model.ts");
+  const data = readyData(), before = JSON.stringify(data);
+  assert.equal(scenarioDocumentStartTodo("2.1.3", data), null);
+  assert.equal(scenarioDocumentStartTodo("2.1.4", data), null);
+  const review = feasibilityTaskStatus(data, "2.1.4", undefined, { completed: ["2.1.1", "2.1.2", "2.1.3"], dirty: false, assessmentComplete: true });
+  assert.match(review, /Review the investment basis, cost and energy estimates/);
+  assert.doesNotMatch(review, /Do you already have/);
+  const blank = { ...emptyFeasibility(), scenarios: [{ ...newScenario("blank"), title: "Roof", measures: "Roof insulation" }] };
+  blank.scenarios[0].costLow = 0;
+  assert.equal(scenarioDocumentStartTodo("2.1.4", blank), null, "an explicit zero is a recorded value");
+  blank.scenarios[0].costLow = null; blank.scenarios[0].estimateNote = "The cost is unknown until quotes are received.";
+  assert.equal(scenarioDocumentStartTodo("2.1.4", blank), null, "recorded uncertainty is useful input");
+  blank.scenarios[0].specialistCheck = "Confirm the roof structure.";
+  assert.equal(scenarioDocumentStartTodo("2.1.3", blank), null, "keep already imported technical checks visible");
+  blank.scenarios[0].technicalStatus = "Not feasible";
+  assert.equal(scenarioDocumentStartTodo("2.1.4", blank), null, "do not ask for estimates of excluded scenarios");
+  assert.equal(scenarioDocumentStartTodo("2.1.3", emptyFeasibility()), null, "scenarios must exist first");
+  assert.equal(JSON.stringify(data), before);
+});
+
+test("decision guidance cannot replace the missing reason with the review checkbox from 2.1.1", async () => {
+  const data = readyData();
+  data.selectedScenarioId = "option-0";
+  data.selectedScenarioIds = ["option-0", "option-1"];
+  data.decisionReason = "";
+  const db = openFeasibilityDatabase();
+  let before;
+  try {
+    before = saveData(db, data);
+    for (const step of stepIds.slice(0, 4)) before = db.complete(before.revision, step, true);
+  } finally { db.close(); }
+  let calls = 0;
+  const post = createTaskGuidance({ fetcher: async url => {
+    calls++;
+    if (url.endsWith("/api/show")) return Response.json({ details: { format: "gguf" }, capabilities: ["completion"], model_info: { "qwen.context_length": 40960 } });
+    return Response.json({ done: true, done_reason: "stop", message: { content: JSON.stringify({ todo: "Review the scenario decision brief and confirm the recommended option for the owners' vote by checking the 'I have reviewed the building information' checkbox." }) } });
+  } });
+  const result = await post(new Request("http://localhost/api/guidance", { method: "POST", body: JSON.stringify({ view: "feasibility-5", detail: "compact", completed: before.completed, dirty: false }) }));
+  assert.equal(result.status, 200);
+  const { todo } = await result.json();
+  assert.match(todo, /Reason for the proposed choice/);
+  assert.match(todo, /draft the reason/i);
+  assert.doesNotMatch(todo, /checkbox|I have reviewed|2\.1\.1/);
+  assert.equal(calls, 0, "fixed decision instructions must not be rewritten by the model");
+  const reopened = openFeasibilityDatabase();
+  try { assert.deepEqual(reopened.read(), before); } finally { reopened.close(); }
+});
+
+test("decision to-do uses real selection, reason, optional fields and completion state", async () => {
+  const { feasibilityTaskStatus } = await import("../lib/feasibility-model.ts");
+  const { taskTarget } = await import("../lib/task-target.ts");
+  const state = { completed: stepIds.slice(0, 4), dirty: false, assessmentComplete: true };
+  const data = readyData();
+  data.selectedScenarioIds = [];
+  data.selectedScenarioId = "";
+  data.decisionReason = "";
+  const todo = () => feasibilityTaskStatus(data, "2.1.5", undefined, state);
+  assert.match(todo(), /Scenarios to develop further/);
+  assert.equal(taskTarget("feasibility-5", null, data).field, "Scenarios to develop further");
+  data.selectedScenarioIds = ["option-0", "option-1"];
+  assert.match(todo(), /Reason for the proposed choice/);
+  assert.equal(taskTarget("feasibility-5", null, data).field, "Reason for the proposed choice");
+  data.decisionReason = "sdf";
+  assert.match(todo(), /Replace the placeholder in Reason for the proposed choice/);
+  data.decisionReason = "Both options deserve further investigation; their benefits and uncertainties differ.";
+  assert.match(todo(), /review Benefits and remarks and the optional meeting questions/);
+  state.dirty = true;
+  assert.match(todo(), /Save feasibility data/);
+  state.dirty = false;
+  state.completed.push("2.1.5");
+  assert.equal(todo(), "No to-dos open for this step.");
+});
+
+test("decision missing-reason guidance is settled immediately, while Mr VvE drafting is still available", async () => {
+  const record = newAssessment(), data = { ...readyData(), decisionReason: "", selectedScenarioIds: ["option-0", "option-1"] };
+  const completed = stepIds.slice(0, 4);
+  const modules = uiModules({
+    [resolve("app/assessment-state.tsx")]: "const record=" + JSON.stringify(record) + ";export const useAssessment=()=>({record,draft:record,dirty:false,loading:false,assessmentComplete:true});",
+    [resolve("app/feasibility-state.tsx")]: "const data=" + JSON.stringify(data) + ";export const useFeasibility=()=>({record:{data,revision:1},draft:data,completed:" + JSON.stringify(completed) + ",dirty:false,loading:false,saving:false,setDraft(){},save(){},discard(){},complete(){}});",
+  });
+  try {
+    const { TaskAssistant } = await modules.load("app/task-assistant.tsx");
+    const html = renderToStaticMarkup(h(TaskAssistant, { view: "feasibility-5", state: { completed, delivery: "auto", detail: "compact" }, paused: false, onTodo() {}, onAsk() {} }));
+    assert.match(html, /Reason for the proposed choice/);
+    assert.match(html, /Open the scenario choice and reason/);
+    assert.match(html, />Draft the reason</);
+    assert.doesNotMatch(html, /Refresh next to-do|Preparing your next instruction|I have reviewed the building information/);
+  } finally { modules.close(); }
+});
+
+test("review confirmation stays in 2.1.1 and the same instruction is rejected during technical checks", async () => {
+  const db = openFeasibilityDatabase();
+  let before;
+  try {
+    const data = readyData();
+    data.reviewed = false;
+    data.scenarios[1].technicalFinding = "";
+    before = saveData(db, data);
+  } finally { db.close(); }
+  const prompts = [];
+  const post = createTaskGuidance({ fetcher: async (url, init) => {
+    if (url.endsWith("/api/show")) return Response.json({ details: { format: "gguf" }, capabilities: ["completion"], model_info: { "qwen.context_length": 40960 } });
+    prompts.push(JSON.parse(init.body).messages[0].content);
+    return Response.json({ done: true, done_reason: "stop", message: { content: JSON.stringify({ todo: "Select I have reviewed the building information and choose Complete 2.1.1." }) } });
+  } });
+  const ask = view => post(new Request("http://localhost/api/guidance", { method: "POST", body: JSON.stringify({ view, detail: "compact", completed: [], dirty: false }) }));
+  const review = await ask("feasibility-1");
+  assert.equal(review.status, 200);
+  assert.match((await review.json()).todo, /I have reviewed the building information/);
+  assert.equal(prompts.length, 0);
+  const technical = await ask("feasibility-3");
+  assert.equal(technical.status, 200);
+  assert.match((await technical.json()).todo, /Record the technical status and finding for Roof and wall insulation/);
+  assert.equal(prompts.length, 1, "technical scenarios still support contextual AI guidance");
+  assert.doesNotMatch(prompts[0], /I have reviewed the building information|Complete 2\.1\.1|Complete 1\.3|If mjopAvailability/);
+  const reopened = openFeasibilityDatabase();
+  try { assert.deepEqual(reopened.read(), before); } finally { reopened.close(); }
 });

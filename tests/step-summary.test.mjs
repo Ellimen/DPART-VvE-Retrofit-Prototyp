@@ -80,7 +80,7 @@ test("upcoming-only summary excludes past-only, undated-only and empty component
 test("feasibility guidance explains data entry, saving, prerequisites and explicit completion", () => {
   const data = emptyFeasibility(), step = "2.1.2";
   const state = { completed: [], dirty: false, assessmentComplete: true };
-  assert.match(feasibilityTaskStatus(data, step, undefined, state), /at least one scenario/);
+  assert.match(feasibilityTaskStatus(data, step, undefined, state), /document.*Upload.*or create a scenario/);
   assert.match(feasibilityTaskStatus(data, step, undefined, { ...state, buildingDirty: true }), /Save or discard.*1.3/);
   data.scenarios = ["Roof"].map((title, i) => ({ ...newScenario("option-" + i), title, measures: "Insulate the shared surfaces." }));
   assert.match(feasibilityTaskStatus(data, step, undefined, { ...state, dirty: true }), /Save feasibility data.*Complete 2.1.2/);
@@ -100,13 +100,14 @@ test("all substeps omit the repeated task menu and bottom checklist; only Detail
     for (const detail of ["compact", "detailed"]) {
       const state = { completed: [], detail, delivery: "auto" };
       const overview = renderToStaticMarkup(h(Feasibility, { view: "feasibility", state }));
-      assert.equal((overview.match(/What you need/g) ?? []).length, detail === "detailed" ? 5 : 0);
+      assert.equal((overview.match(/How to do it/g) ?? []).length, detail === "detailed" ? 5 : 0);
       for (let i = 1; i <= 5; i++) {
         const html = renderToStaticMarkup(h(Feasibility, { view: "feasibility-" + i, state }));
         assert.doesNotMatch(html, /aria-label="Feasibility steps"|Before completing|feasibility-side/);
         if (i === 1) {
-          assert.ok(html.indexOf("Saved building summary") < html.indexOf("Edit building data in 1.3"));
-          assert.ok(html.indexOf("Edit building data in 1.3") < html.indexOf("I reviewed the saved building"));
+          assert.ok(html.indexOf("Saved building summary") < html.indexOf("Confirm your review"));
+          assert.ok(html.indexOf("I reviewed the saved building") < html.indexOf("Update building information in 1.3"));
+          assert.match(html, /Need to correct building information/);
           assert.doesNotMatch(html, /Review the saved record from/);
         }
       }

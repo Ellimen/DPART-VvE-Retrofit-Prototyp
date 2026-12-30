@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "./icons";
 import { useEffect, useRef, useState, type CSSProperties, type Ref } from "react";
 import { InformationPreferences, type InformationPreferencesValue } from "./information-preferences";
 import type { View } from "./prototype";
@@ -20,12 +21,18 @@ export function WorkspaceWelcome({ value, onChange, onFinish }: {
   return <dialog ref={dialog} className="workspace-welcome" aria-labelledby="welcome-title" aria-describedby="welcome-description" onCancel={event => { event.preventDefault(); onFinish(false); }}>
     <p className="eyebrow">LET'S GET STARTED</p>
     <h2 id="welcome-title" tabIndex={-1} autoFocus>Welcome to your VvE workspace</h2>
-    <p id="welcome-description">Keep your building information together and prepare your renovation step by step. Choose whether to see suggested questions while you work.</p>
-    <InformationPreferences value={value} onChange={onChange} prefix="welcome" />
-    <p className="onboarding-settings-note">You can change this choice at any time in <strong>Settings</strong>. You can also restart the tour there.</p>
+    <p id="welcome-description">Use the timeline and Current to-do to work through the renovation process.</p>
+    <ol className="welcome-guide" aria-label="How to work in this workspace">
+      <li><Icon name="layers" /><div><strong>Use the project timeline</strong><p>Open <b>Project workflow</b> to find the next open task. The bottom timeline inside a task shows the previous, current and next task.</p></div></li>
+      <li><Icon name="target" /><div><strong>Follow the Current to-do</strong><p>At the top of each task, <b>Current to-do</b> explains what to do next. Use Mr VvE if you need help or want to upload a document. Review any AI suggestions before accepting them.</p></div></li>
+      <li><Icon name="check" /><div><strong>Review, save and complete</strong><p>Check any pre-filled information. Save only if you change something, then choose <b>Complete</b> to finish the task. Saving alone does not complete it.</p></div></li>
+    </ol>
+    <p className="welcome-prepared-note">If the building record (1.3) is already prepared and completed, continue with the next open task. You do not need to fill it in again.</p>
+    <details className="welcome-options"><summary>AI assistance options (optional)</summary><InformationPreferences value={value} onChange={onChange} prefix="welcome" /></details>
+    <p className="onboarding-settings-note">You can revisit this introduction, restart the tour or change AI suggestions at any time in <strong>Settings</strong>.</p>
     <div className="onboarding-actions">
-      <button type="button" className="secondary" onClick={() => onFinish(false)}>Get started without a tour</button>
-      <button type="button" className="primary" onClick={() => onFinish(true)}>Take a short tour</button>
+      <button type="button" className="secondary" onClick={() => onFinish(true)}>Take an optional tour</button>
+      <button type="button" className="primary" onClick={() => onFinish(false)}>Understood — get started</button>
     </div>
     <p className="muted onboarding-storage-note">Your preference is saved in this browser.</p>
   </dialog>;

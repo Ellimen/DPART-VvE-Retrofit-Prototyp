@@ -34,6 +34,7 @@ function estimates(rows: string[][]) {
 export function decisionWord(building: Assessment, data: FeasibilityData, projectName?: string) {
   const body = decisionBriefBlocks(building, data).map(block => {
     if (block.kind === "table") return estimates(block.rows);
+    if (block.kind === "status") return '<w:p><w:pPr><w:keepNext/><w:shd w:fill="EEF2F5"/><w:spacing w:before="130" w:after="120"/></w:pPr>' + run(block.label + " " + block.text, true, 24, "20383B") + "</w:p>";
     if (block.kind === "text") {
       return '<w:p><w:pPr><w:spacing w:before="90" w:after="110" w:line="288" w:lineRule="auto"/></w:pPr>' +
         (block.label ? run(block.label + " ", true) : "") + run(block.text) + "</w:p>";
@@ -43,7 +44,7 @@ export function decisionWord(building: Assessment, data: FeasibilityData, projec
     return '<w:p><w:pPr><w:keepNext/><w:spacing w:before="280" w:after="100"/><w:outlineLvl w:val="' +
       level + '"/></w:pPr>' + run(block.text, true, size, "155948") + "</w:p>";
   }).join("");
-  const heading = "VvE   /   2.1   /   FEASIBILITY STUDY" + (projectName ? "     ·     " + projectName : "");
+  const heading = "VvE   /   RENOVATION OPTIONS" + (projectName ? "     ·     " + projectName : "");
   const document = xml + '<w:document xmlns:w="' + word + '" xmlns:r="' + relationships +
     '"><w:body><w:p><w:pPr><w:keepNext/></w:pPr>' + run(heading, true, 19, "48675F") + "</w:p>" + body +
     '<w:sectPr><w:footerReference w:type="default" r:id="footer"/><w:pgSz w:w="11906" w:h="16838"/>' +
@@ -60,6 +61,6 @@ export function decisionWord(building: Assessment, data: FeasibilityData, projec
     "word/document.xml": strToU8(document),
     "word/_rels/document.xml.rels": rel("footer", "footer", "footer1.xml"),
     "word/footer1.xml": strToU8(xml + '<w:ftr xmlns:w="' + word + '"><w:p><w:pPr><w:jc w:val="right"/></w:pPr>' +
-      run("Scenario decision brief    /    ", false, 18, "48675F") + '<w:fldSimple w:instr="PAGE"/></w:p></w:ftr>'),
+      run("Renovation options    /    ", false, 18, "48675F") + '<w:fldSimple w:instr="PAGE"/></w:p></w:ftr>'),
   });
 }

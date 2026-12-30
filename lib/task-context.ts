@@ -7,6 +7,11 @@ import { feasibilityTaskStatus, type FeasibilityData } from "./feasibility-model
 
 export const noOpenTasks = "No to-dos open for this step.";
 
+/** Use generated guidance only while it belongs to the current saved task state. */
+export function currentTaskGuidance(fallback: string, key: string, generated: { key: string; todo: string } | null, contextual: boolean): string {
+  return contextual && generated?.key === key && generated.todo.trim() ? generated.todo.trim() : fallback;
+}
+
 /** Overview guidance follows saved progress and distinguishes drafts from completed work. */
 export function overviewTaskStatus(view: "workflow" | "feasibility", state: { completed: StepId[]; assessmentComplete: boolean; buildingDirty?: boolean; studyDirty?: boolean }, data?: FeasibilityData | null, building?: Assessment | null): string {
   if (state.buildingDirty) return "Save or discard your unsaved building edits in 1.3 before continuing.";
@@ -28,7 +33,7 @@ export function overviewTaskStatus(view: "workflow" | "feasibility", state: { co
 /** Completion facts override generated prose, including while a draft is being edited. */
 export function assessmentTaskStatus(checks: AssessmentCheck[], dirty: boolean, complete: boolean): string | null {
   if (complete && !dirty) return noOpenTasks;
-  if (checks.length === 5 && checks.every(check => check.done)) return dirty ? "Save building data to keep your changes." : noOpenTasks;
+  if (checks.length === 5 && checks.every(check => check.done)) return dirty ? "Save building data in the bottom bar to keep your changes." : "All required information is saved. Choose Complete 1.3 to finish this task.";
   return null;
 }
 export function draftCompletionChecks(summary: string | undefined): AssessmentCheck[] | null {
