@@ -129,7 +129,14 @@ export function feasibilityTaskStatus(data: FeasibilityData, step: StepId, asses
       : "The cost and energy information is already saved. ")
       + "Review the investment basis, cost and energy estimates, sources and assumptions for each scenario you are comparing. Correct and save anything that needs changing, then choose Complete 2.1.4 in the bottom bar.";
   }
-  if (step === "2.1.5") return "The required information is saved. Before completing, review Benefits and remarks and the optional meeting questions. Add useful information or leave these fields blank when they are not relevant, then choose Complete 2.1.5.";
+  if (step === "2.1.5") {
+    const optionalSections: string[] = [];
+    if (data.scenarios.some(row => !row.additionalBenefits?.trim() || !row.decisionRemarks?.trim())) optionalSections.push("Benefits and remarks");
+    if (!data.decisionQuestions.trim()) optionalSections.push("the optional meeting questions");
+    return optionalSections.length
+      ? "The required information is saved. Before completing, review " + optionalSections.join(" and ") + ". Add useful information or leave these fields blank when they are not relevant, then choose Complete 2.1.5."
+      : "The required information is saved. Review the decision brief, then choose Complete 2.1.5.";
+  }
   return `Everything needed is saved. Choose Complete ${step} in the bottom bar to finish this task.`;
 }
 /** Locate the earliest edited step, including changes to scenario membership. */

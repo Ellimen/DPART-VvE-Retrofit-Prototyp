@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, beforeEach, test } from "node:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { createElement as h } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { openAssessmentDatabase } from "../lib/assessment-db.ts";
@@ -71,6 +71,45 @@ test("ready guidance invites optional review with a direct route and does not in
     assert.ok(feasibilityTextIssues(next).some(issue => issue.field));
     assert.match(taskTarget(view, null, next).label, /Review/);
   }
+});
+
+test("decision guidance and review buttons follow only the optional fields still blank in the live draft", async () => {
+  const building = newAssessment(), completed = steps.slice(0, 4);
+  const modules = uiModules({
+    [resolve("app/assessment-state.tsx")]: "const data=" + JSON.stringify(building) + ";export const useAssessment=()=>({record:data,draft:data,assessmentComplete:true,dirty:false,loading:false});",
+    [resolve("app/feasibility-state.tsx")]: "let draft,dirty=false;export const update=(value,edited)=>{draft=value;dirty=edited};export const useFeasibility=()=>({draft,record:{revision:1},completed:" + JSON.stringify(completed) + ",dirty,loading:false});",
+  });
+  try {
+    const { TaskAssistant } = await modules.load("app/task-assistant.tsx");
+    const store = await modules.load("app/feasibility-state.tsx");
+    for (const remarksMissing of [false, true]) for (const questionsMissing of [false, true]) {
+      const study = data();
+      study.scenarios.push({ ...study.scenarios[0], id: "facade", title: "Facade insulation", measures: "Insulate the shared facade." });
+      for (const row of study.scenarios) {
+        row.additionalBenefits = "Potential improvement in shared building performance.";
+        row.decisionRemarks = "Specialist verification is needed before detailed planning.";
+      }
+      if (remarksMissing) study.scenarios[1].decisionRemarks = " ";
+      study.decisionQuestions = questionsMissing ? " " : "Which option should we investigate further?";
+      const status = feasibilityTaskStatus(study, "2.1.5", undefined, { completed, dirty: false, assessmentComplete: true });
+      assert.equal(status.includes("Benefits and remarks"), remarksMissing);
+      assert.equal(status.includes("optional meeting questions"), questionsMissing);
+      for (const dirty of [false, true]) {
+        store.update(study, dirty);
+        const html = renderToStaticMarkup(h(TaskAssistant, { view: "feasibility-5", state: { completed, delivery: "manual", detail: "compact" }, paused: false, onTodo() {} }));
+        assert.equal(html.includes("Review optional benefits and remarks"), remarksMissing);
+        assert.equal((html.match(/Review optional meeting questions/g) ?? []).length, Number(questionsMissing));
+        if (dirty) assert.match(html, /Save feasibility data/);
+        else {
+          assert.equal(html.includes("Benefits and remarks"), remarksMissing);
+          assert.equal(html.includes("optional meeting questions"), questionsMissing);
+        }
+        if (!remarksMissing && !questionsMissing) assert.match(html, /Review the decision brief/);
+        assert.match(html, /Current to-do/);
+        assert.doesNotMatch(html, /Step completed/);
+      }
+    }
+  } finally { modules.close(); }
 });
 
 test("optional-field questions go to the conversational model with actual placeholder warnings", async () => {
